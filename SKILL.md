@@ -5,6 +5,8 @@ description: 在 MoonAssetForge 中查找、编写和复用 MoonBit 部件与布
 
 ## 按任务选入口
 
+- **只细化附近一片**　给原来的批量 `refine` 加 `"within":{"center":[34.4,0,44.52],"radius":8}`。按原摆位锚点选取，区内米制，单独 ID 条目优先。先查 `overview`，再构建。见[范围和例外](docs/refinement.md#按范围精修)。
+
 - **把刚做的部件带到新场景**　用 `find` 追到本地资产名，按[选件登记](docs/discovery.md)执行 `collect FILE NAMESPACE ASSET ...`，核对结果后登记。带走少量依赖，实例例外单独处理。看[木桥和叶轮的跨题材使用](studies/transfer/README.md)。
 - **查一路上有没有变糟**　用 `scripts/sightline.py --before 旧包 --after 新包 --watch ID --views 机位文件`。先查 regressed 和 uncertain，再看关键帧。项目的复用经验按题材或症状在 studies 下找。[树冠遮挡反例](studies/tide/lesson.md)附可重复的候选和机位。
 - **接收人类反馈**　[回顾与手记](scripts/journey/README.md)可选。收到手记时，用 `python3 scripts/journey/check_notes.py STORY NOTES --pack 候选包`。保留项冲突时继续其他工作，保留原稿。喜欢与普通建议仅供参考。只把明确的偏好用于指定范围。无需等待问卷或回复。

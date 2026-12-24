@@ -74,7 +74,14 @@ def study(temp):
     selected = {f'district/r{r}c{c}' for r in [3, 4] for c in [3, 4]}
     assert selected <= baseline.keys()
     common = dict(asset='placeholder', use='shop')
-    near = [dict(common, id=k, at=baseline[k][0]) for k in sorted(selected)]
+    manual = [dict(common, id=k, at=baseline[k][0]) for k in sorted(selected)]
+    # One local, metre-based rule. Only the independent oracle above needs grid IDs.
+    center = [4 * width + 3.5 * spacing, 0, 4 * depth + 3.5 * spacing]
+    near = [dict(common, within=dict(center=center, radius=8))]
+    source.write_text(json.dumps(dict(doc, refine=manual)))
+    reference = temp / 'manual'
+    forge('pack', source, reference)
+    forge('build', source, reference)
     results = []
     for n, changes in [(0, []), (4, near), (64, [common])]:
         source.write_text(json.dumps(dict(doc, refine=changes)))
@@ -98,6 +105,15 @@ def study(temp):
             previous = stats
         else:
             results.append(dict(detailed=n, zones=1, medianMs=round(median(durations), 1), **stats))
+            if n == 4:
+                assert forge('overview', source)['refined'] == 4
+                forge('build', source, path)
+                expected = {f.relative_to(reference) for f in reference.rglob('*') if f.is_file()}
+                assert expected == {f.relative_to(path) for f in path.rglob('*') if f.is_file()}
+                for filename in expected:
+                    assert (reference / filename).read_bytes() == (path / filename).read_bytes(), filename
+                results[-1]['within'] = near[0]['within']
+                results[-1]['matchesManual'] = True
 
     # Keep the same site positions, changing ownership to four explicitly authored zones.
     w, d = 4 * (width + spacing), 4 * (depth + spacing)

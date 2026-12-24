@@ -186,3 +186,117 @@ test "class, exception retaining the proxy, stale and duplicate refinements" {
     "requires instance id",
   )
 }
+
+///|
+test "range uses original anchors in 3D, includes its boundary and keeps exact exceptions" {
+  fn near(center : Json, radius : Double) -> Json {
+    {
+      "asset": "plot",
+      "use": "kit",
+      "within": { "center": center, "radius": radius },
+    }
+  }
+  let first : Json = { "id": "row/r0c0", "asset": "plot", "use": "kit" }
+  let keep : Json = {
+    "id": "row/r0c0",
+    "asset": "plot",
+    "use": "plot",
+    "at": [0.5, 0, 0.5],
+  }
+  let region = near([0.5, 1, 0.5], 1.0)
+  let original = refine_row([]).layout()
+  assert_eq(refine_row([region]).layout(), refine_row([first]).layout())
+  assert_eq(refine_row([region], draft=true).layout(), original)
+  assert_eq(refine_row([near([0.5, 1, 0.5], 0.9)]).layout(), original)
+  assert_eq(refine_row([region, keep]).layout(), original)
+  assert_eq(refine_row([keep, region]).layout(), original)
+  assert_eq(
+    refine_row([first, near([1.5, 0, 0.5], 0.25)]).layout(),
+    refine_row([{ "asset": "plot", "use": "kit" }]).layout(),
+  )
+  fails_with(() => ignore(refine_row([near([0, 0, 0], 0)])), ".within.radius")
+  fails_with(() => ignore(refine_row([near([0, 0, 0], -1)])), ".within.radius")
+  fails_with(() => ignore(refine_row([near([0, 0], 1)])), ".within.center")
+  fails_with(
+    () => {
+      ignore(
+        refine_row([
+          { "id": "row/r0c1", "asset": "plot", "use": "kit", "within": {} },
+        ]),
+      )
+    },
+    "separate id",
+  )
+  fails_with(
+    () => {
+      ignore(
+        refine_row([
+          {
+            "asset": "plot",
+            "use": "kit",
+            "within": { "center": [0, 0, 0], "radius": 1, "raduis": 1 },
+          },
+        ]),
+      )
+    },
+    ".raduis",
+  )
+}
+
+///|
+test "zone-local range, kept edits, swaps and stale detailed children" {
+  let book = @project.catalog()
+  let raw = refinement_case({ "id": "kit", "source": "studio/case@1" })
+  guard raw is Object(doc) else { fail("recipe") }
+  doc.remove("refine")
+  let range : Json = {
+    "asset": "plot",
+    "use": "kit",
+    "within": { "center": [1, 0, 1], "radius": 0.2 },
+  }
+  let world = @recipe.World::new({
+    "format": 1,
+    "seed": 22,
+    "zones": [
+      {
+        "id": "street",
+        "recipe": "a.json",
+        "width": 3,
+        "depth": 3,
+        "position": [14, 0, -40],
+        "yaw": 90,
+        "scale": 2,
+        "refine": [range],
+      },
+    ],
+  })
+  let zone = world.zone("street")
+  let live = zone.build(raw, book)
+  assert_true(live.count() > 10)
+  assert_eq(zone.build(raw, book, draft=true).count(), 1)
+  let (changed, _) = live.swap(raw, "slot", { "use": "plot" })
+  let after = zone.build(changed, book)
+  live.check_swap(after, "slot")
+  assert_eq(after.count(), 1)
+  doc["refine"] = [range]
+  doc["edits"] = [
+    {
+      "id": "slot/boss",
+      "asset": "forge/lathe@1.0.0",
+      "params": { "sides": 24 },
+    },
+  ]
+  let detail = @recipe.build(raw, book)
+  assert_eq(detail.find("slot/boss", exact=true).length(), 1)
+  doc["refine"] = [
+    {
+      "asset": "plot",
+      "use": "kit",
+      "within": { "center": [10, 0, 0], "radius": 0.1 },
+    },
+  ]
+  fails_with(
+    () => ignore(@recipe.build(raw, book, draft=true)),
+    "stale target slot/boss",
+  )
+}

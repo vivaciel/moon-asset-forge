@@ -5,7 +5,22 @@ priv struct Refinement {
   asset : String
   target : String
   at : @forge.Vec?
+  within : RefinementArea?
   path : String
+}
+
+///|
+/// Test the original anchor in scene (or zone-local) metres. Never feed
+/// the size of a replacement back into selection or into the layout rule.
+priv struct RefinementArea {
+  center : @forge.Vec
+  radius : Double
+}
+
+///|
+fn RefinementArea::contains(self : RefinementArea, p : @forge.Vec) -> Bool {
+  let d = p.plus(self.center.times(-1))
+  d.x * d.x + d.y * d.y + d.z * d.z <= self.radius * self.radius
 }
 
 ///|
@@ -31,7 +46,7 @@ fn refinements(root : Obj, assets : Map[String, Asset]) -> Refinements raise {
   }
   for i, item in arr(root, "refine", "recipe") {
     let path = "refine[\{i}]"
-    let row = obj(item, path, "asset use id at")
+    let row = obj(item, path, "asset use id at within")
     let asset = str(row, "asset", path)
     let target = str(row, "use", path)
     ignore(asset_at(assets, asset, path))
@@ -39,6 +54,9 @@ fn refinements(root : Obj, assets : Map[String, Asset]) -> Refinements raise {
       raise @forge.Invalid(path + ".use: missing asset " + target)
     }
     let (table, key) = if row.contains("id") {
+      if row.contains("within") {
+        raise @forge.Invalid(path + ".within: use a separate id exception")
+      }
       (plan.singles, str(row, "id", path))
     } else {
       if row.contains("at") {
@@ -54,7 +72,29 @@ fn refinements(root : Obj, assets : Map[String, Asset]) -> Refinements raise {
     } else {
       None
     }
-    table[key] = { asset, target, at, path, }
+    let within : RefinementArea? = if row.get("within") is Some(spec) {
+      let p = path + ".within"
+      let area = obj(spec, p, "center radius")
+      let center = @forge.vector(
+        value(area, "center"),
+        p + ".center",
+        -1.0e12,
+        1.0e12,
+      )
+      let radius = @forge.number(
+        value(area, "radius"),
+        p + ".radius",
+        0.0,
+        1.0e12,
+      )
+      if radius <= 0 {
+        raise @forge.Invalid(p + ".radius: expected positive distance")
+      }
+      Some({ center, radius, })
+    } else {
+      None
+    }
+    table[key] = { asset, target, at, within, path, }
   }
   for _, r in plan.kinds {
     if r.asset == r.target {
@@ -79,7 +119,15 @@ fn Refinements::choose(
   if self.kinds.contains(name) {
     self.matched[name] = true
   }
-  guard self.singles.get(id) is Some(r) else { return self.kinds.get(name) }
+  guard self.singles.get(id) is Some(r) else {
+    let rule = self.kinds.get(name)
+    if rule is Some(r) &&
+      r.within is Some(area) &&
+      !area.contains(pose.position) {
+      return None
+    }
+    return rule
+  }
   if r.asset != name {
     raise @forge.Invalid(r.path + ".asset: target changed " + id)
   }
