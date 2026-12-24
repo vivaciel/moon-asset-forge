@@ -43,6 +43,9 @@ def verify(d):
         call("take", picks[0], intent, *options)
         result = call("reuse", intent, output, "--style", style, "--to", picks[1])
         assert result["applied"] == 1 and not result["conflicts"]
+        if name == "both":
+            target = result["targets"][0]
+            assert target["exact"] and target["before"]["seed"] == 12 and "style" not in result
         manifest = read(output / "pack.json")
         after = rows(manifest)
         changed = {roots[1] + "/" + key for key in fields}
@@ -65,6 +68,7 @@ def verify(d):
         save(d / "steps.json", steps)
 
     check("one", ["--work", work], ["seat"])
+    check("both", ["--look"], ["seat", "pad"])
 
 
 if __name__ == "__main__":

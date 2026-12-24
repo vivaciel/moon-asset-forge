@@ -15,10 +15,10 @@ def pick(file, key, path):
     return path
 
 
-def check_pack(directory):
+def check_pack(directory, *style):
     # Rebuild from the editable copy, independently of the transfer report.
     rebuilt = directory.parent / (directory.name + "-rebuilt")
-    run("pack", directory / "result.json", rebuilt)
+    run("pack", directory / "result.json", rebuilt, *style)
     manifest = read(directory / "pack.json")
     assert manifest == read(rebuilt / "pack.json")
     for mesh in manifest["meshes"].values():
@@ -162,10 +162,80 @@ def repeated(d):
     print("OK  courtyard: 94 rotated and seeded pairs, one field per target, distinct actual prototypes")
 
 
+def appearance(d):
+    file, style = ROOT / "examples/luggage.json", ROOT / "worlds/lacquer.json"
+    old = file.read_bytes(), style.read_bytes()
+    base, output, intent = d / "trunks", d / "boxes", d / "case.json"
+    origin, target = "pair/r0c1", "pair/r0c0"
+    run("pack", file, base, style)
+    before = rows(read(base / "pack.json"))
+    run("take", pick(file, origin, d / "trunk.json"), intent, "--look")
+
+    def attempt(directory, bindings, *args):
+        return json.loads(run("reuse", intent, directory, "--style", bindings, *args, "--ids", target))
+
+    report = attempt(output, style)
+    counts(report, 1, 0, 0, 0)
+    row = report["targets"][0]
+    assert row["exact"] and row["before"]["material"] == 1 and row["before"]["mesh"] == 3
+    assert set(row["edit"]) == {".", "boss"}  # lid and body follow, not pinned
+    new_style = output / "style.json"
+    expected = read(style)
+    expected["paths"][target + "/boss"] = {"material": "jade"}
+    assert read(new_style) == expected
+    after = check_pack(output, new_style)
+    unchanged(before, after, {target + suffix for suffix in ("", "/boss", "/lid", "/body")})
+    assert after[target + "/boss"]["material"] == "jade"
+    for k, node in before.items():
+        if k == origin or k.startswith(origin + "/"):
+            other = after[target + k[len(origin):]]
+            if k != origin:
+                for field in ("position", "rotation", "scale", "material"):
+                    assert node[field] == other[field]
+                mesh = "meshes/" + node["mesh"] + ".json"
+                assert (base / mesh).read_bytes() == (output / "meshes" / (other["mesh"] + ".json")).read_bytes()
+    copy = output / "result.json"
+    counts(attempt(d / "matched", new_style, "--file", copy), 0, 1, 0, 0)
+    # Using the old style on the candidate leaves just one path difference.
+    only = d / "only-style"
+    counts(attempt(only, style, "--file", copy), 1, 0, 0, 0)
+    assert read(only / "result.json") == read(copy) and read(only / "style.json") == expected
+    alt = d / "bad-style.json"
+    for name, binding, tally in [
+        ("external", {"external": "case/model", "version": "1"}, (0, 0, 0, 1)),
+        ("protect", {"material": "paint"}, (0, 0, 1, 0)),
+    ]:
+        data = read(style)
+        data["paths"][target if name == "external" else target + "/boss"] = binding
+        save(alt, data)
+        failed = attempt(d / name, alt)
+        counts(failed, *tally)
+        assert "exact" not in failed["targets"][0] and not (d / name / "result.json").exists()
+    data = read(style)
+    del data["materials"]["jade"]
+    save(alt, data)
+    reject("reuse", intent, d / "missing", "--style", alt, "--ids", target)
+    assert (file.read_bytes(), style.read_bytes()) == old
+    print("OK  luggage: actual local meshes, poses, preserved placement, one jade path and no false external match")
+
+
+def different_seed(d):
+    file, template = ROOT / "examples/vegetation.json", d / "grass.json"
+    run("take", pick(file, "lawn/p0", d / "tuft.json"), template, "--look")
+    report = json.loads(run("reuse", template, d / "random", "--ids", "lawn/p1"))
+    counts(report, 0, 0, 1, 0)
+    row = report["targets"][0]
+    assert row["before"]["params"] == 0 and row["before"]["mesh"] == 1 and "seed" in row["reason"]
+    assert "exact" not in row
+    print("OK  grass: same params, different seed and actual prototype; no claim of a match")
+
+
 def verify(d):
     cafe(d)
     lamp(d)
     repeated(d)
+    appearance(d)
+    different_seed(d)
 
 
 if __name__ == "__main__":

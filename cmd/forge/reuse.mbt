@@ -3,6 +3,7 @@ fn take_basis(
   book : @core.Catalog,
   pick : Json,
   work : Json,
+  look~ : Bool = false,
 ) -> (Selection, String, String, Json) raise {
   let (selection, id, file) = resolve_pick(book, "source", pick)
   guard selection.region is None else {
@@ -26,7 +27,15 @@ fn take_basis(
     }
     _ => raise @core.Invalid("invalid work")
   }
-  (selection, id, file, selection.scene.take(id, writes?))
+  let basis = selection.scene.take(id, writes?)
+  if look && basis is Object(m) {
+    if work != Json::null() {
+      raise @core.Invalid("choose either --look or --work")
+    }
+    m["mode"] = "look"
+    m["edit"] = Json::empty_object()
+  }
+  (selection, id, file, basis)
 }
 
 ///|
@@ -35,14 +44,15 @@ fn take_edit(
   path : String,
   dest : String,
   work : Json,
+  look~ : Bool = false,
 ) -> Unit raise {
   ensure_new(dest)
   check_destination(dest)
   let pick = read(path)
-  let (_, _, _, basis) = take_basis(book, pick, work)
+  let (_, _, _, basis) = take_basis(book, pick, work, look~)
   guard basis is Object(m) &&
     m.get("edit") is Some(Object(edit)) &&
-    !edit.is_empty() else {
+    (look || !edit.is_empty()) else {
     raise @core.Invalid("no explicit edits in selection")
   }
   let record : Json = {
@@ -93,7 +103,9 @@ fn reuse_edit(
     m.get("edit") is Some(Object(edit)) else {
     raise @core.Invalid("expected saved take record")
   }
-  let (original, id, origin, basis) = take_basis(book, pick, work)
+  let look = m.get("basis") is Some(Object(record)) &&
+    record.get("mode") == Some("look")
+  let (original, id, origin, basis) = take_basis(book, pick, work, look~)
   guard m.get("basis") == Some(basis) &&
     basis is Object(b) &&
     b.get("edit") is Some(Object(allowed)) else {
@@ -148,10 +160,19 @@ fn reuse_edit(
     Json::object(edit),
     targets,
     style?,
+    look~,
   )
   guard batch.report is Object(report) &&
     report.get("targets") is Some(Array(rows)) else {
     raise @core.Invalid("invalid reuse report")
+  }
+  if look {
+    report["mode"] = "look"
+    report["styleInput"] = if style is None {
+      Json::string("default")
+    } else {
+      Json::string("provided")
+    }
   }
   @fs.create_dir(dir)
   if batch.copy is Some(doc) && batch.pack is Some(pack) {
@@ -164,6 +185,14 @@ fn reuse_edit(
     }
     report["copy"] = Json::string(copy)
     report["pack"] = Json::string(manifest)
+    if batch.style is Some(bindings) {
+      let path = dir + "/style.json"
+      save_new(path, bindings)
+      if read(path) != bindings {
+        raise @core.Invalid("candidate style mismatch")
+      }
+      report["style"] = Json::string(path)
+    }
   }
   report["report"] = Json::string(dir + "/report.json")
   report["intent"] = Json::string(path)

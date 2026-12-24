@@ -64,6 +64,7 @@ fn Scene::relative_nodes(self : Scene, id : String) -> Map[String, Node] raise {
 /// Recipe aliases may differ; every invoked generator must still match.
 fn Scene::compatible(
   self : Scene,
+  origin : Scene,
   source : Map[String, Node],
   id : String,
 ) -> Map[String, Node] raise {
@@ -72,14 +73,14 @@ fn Scene::compatible(
     guard dest.get(key) is Some(t) else {
       raise @forge.Invalid(id + ": missing child " + key)
     }
-    if self.node_source(n) != self.node_source(t) ||
+    if origin.node_source(n) != self.node_source(t) ||
       (
         key != "." &&
         relative_key(source["."].id, n.parent.unwrap()) !=
         relative_key(id, t.parent.unwrap())
       ) {
       raise @forge.Invalid(
-        t.id + ": source or parent mismatch, expected " + self.node_source(n),
+        t.id + ": source or parent mismatch, expected " + origin.node_source(n),
       )
     }
   }
@@ -126,6 +127,7 @@ pub struct Reuse {
   report : Json
   copy : Json?
   pack : Pack?
+  style : Json?
 }
 
 ///|
@@ -140,12 +142,15 @@ pub fn Scene::reuse(
   edit : Json,
   targets : Array[String],
   style~ : Json = Json::empty_object(),
+  look~ : Bool = false,
 ) -> Reuse raise {
   let source = self.relative_nodes(id)
   let patch = obj(edit, "edit", "")
-  guard !targets.is_empty() && !patch.is_empty() else {
+  guard !targets.is_empty() && look == patch.is_empty() else {
     raise @forge.Invalid("expected targets and edits")
   }
+  let appearance = if look { Some(look_index(self.pack(style~))) } else { None }
+  let bindings : Obj = Map([])
   let occupied : Map[String, Bool] = Map([])
   for _, n in source {
     occupied[n.id] = true
@@ -155,6 +160,7 @@ pub fn Scene::reuse(
   let changes : Array[Json] = []
   let mut same = 0
   let mut conflicts = 0
+  let mut unknown = 0
   for target in targets {
     for key, _ in self.branch(target) {
       if occupied.contains(key) {
@@ -162,46 +168,102 @@ pub fn Scene::reuse(
       }
       occupied[key] = true
     }
-    let row : Json = try {
-      let dest = self.compatible(source, target)
-      let delta = self.sparse_patch(dest, patch)
-      if delta is Object(items) && items.is_empty() {
+    let row : Obj = { "id": target }
+    try {
+      let dest = self.compatible(self, source, target)
+      let snapshot = self.focus(expanded, target)
+      let (delta, paths) = match appearance {
+        None => (self.sparse_patch(dest, patch), Map([]))
+        Some(index) => {
+          let diff = index.compare(source, index, dest)
+          row["before"] = diff
+          let delta = if diff is Object(m) && m["mesh"] == 0 && m["pose"] == 0 {
+            Json::empty_object()
+          } else {
+            self.look_patch(source, dest, snapshot, book)
+          }
+          (delta, index.materials(source, dest, style))
+        }
+      }
+      if delta is Object(items) && items.is_empty() && paths.is_empty() {
+        if appearance is Some(index) {
+          ignore(
+            index.compare(
+              source,
+              index,
+              dest,
+              require_mesh=true,
+              require_material=true,
+            ),
+          )
+        }
         same += 1
-        { "id": target, "status": "same" }
+        row["status"] = "same"
       } else {
-        let (preview, writes) = preview_focus(
-          self.focus(expanded, target),
-          delta,
-          book,
-        )
+        let (preview, writes) = preview_focus(snapshot, delta, book)
+        if appearance is Some(index) {
+          let isolated = look_index(preview.pack())
+          ignore(
+            index.compare(
+              source,
+              isolated,
+              preview.compatible(self, source, target),
+              require_mesh=true,
+            ),
+          )
+        }
+        for key, v in paths {
+          bindings[key] = v
+        }
+        if !paths.is_empty() {
+          row["paths"] = Json::object(paths)
+        }
         changes.append(writes)
         accepted[target] = preview
-        { "id": target, "status": "applied", "edit": delta }
+        row["status"] = "applied"
+        row["edit"] = delta
+      }
+      if look {
+        row["exact"] = true
       }
     } catch {
+      MissingGeometry(msg) => {
+        unknown += 1
+        row["status"] = "unchecked"
+        row["reason"] = Json::string(msg)
+      }
       @forge.Invalid(msg) => {
         conflicts += 1
-        { "id": target, "status": "conflict", "reason": msg }
+        row["status"] = "conflict"
+        row["reason"] = Json::string(msg)
       }
       e => raise e
     }
-    rows.push(row)
+    rows.push(Json::object(row))
   }
   let info : Obj = {
     "source": id,
     "applied": accepted.length(),
     "same": same,
     "conflicts": conflicts,
-    "unchecked": 0,
+    "unchecked": unknown,
     "targets": rows,
-    "uncheckedAspects": ["visibility", "appearance"],
+    "uncheckedAspects": if look {
+      ["visibility"]
+    } else {
+      ["visibility", "appearance"]
+    },
   }
   let report = Json::object(info)
-  if changes.is_empty() {
-    return { report, copy: None, pack: None, }
+  if accepted.is_empty() {
+    return { report, copy: None, pack: None, style: None, }
   }
-  let result = merge_edits(raw, changes)
-  let next = build(merge_edits(expanded, changes), book)
+  let result = if changes.is_empty() { raw } else { merge_edits(raw, changes) }
+  let next = if changes.is_empty() {
+    self
+  } else {
+    build(merge_edits(expanded, changes), book)
+  }
   let roots = accepted.keys().collect()
   self.check_branches(next, roots, false, false)
   for target, preview in accepted {
@@ -216,15 +278,39 @@ pub fn Scene::reuse(
       )
     }
     let original = self.relative_nodes(target)
-    for _, n in next.compatible(original, target) {
+    for _, n in next.compatible(self, original, target) {
       let prev = original[relative_key(target, n.id)]
       if n.seed != prev.seed || n.asset != prev.asset {
         raise @forge.Invalid(n.id + ": seed or binding changed")
       }
     }
   }
-  let before = self.pack(style~)
-  let after = next.pack(style~)
+  let before = match appearance {
+    Some(index) => index.pack
+    None => self.pack(style~)
+  }
+  let revised = if bindings.is_empty() {
+    None
+  } else {
+    let doc = obj(style, "style", "").copy()
+    doc["paths"] = Json::object(merge(params(doc, "paths", "style"), bindings))
+    Some(Json::object(doc))
+  }
+  let after = next.pack(style=revised.unwrap_or(style))
+  if appearance is Some(index) {
+    let final_index = look_index(after)
+    for target in roots {
+      ignore(
+        index.compare(
+          source,
+          final_index,
+          next.compatible(self, source, target),
+          require_mesh=true,
+          require_material=true,
+        ),
+      )
+    }
+  }
   info["impact"] = self.pack_diff(next, roots, before, after)
-  { report, copy: Some(result), pack: Some(after), }
+  { report, copy: Some(result), pack: Some(after), style: revised, }
 }
