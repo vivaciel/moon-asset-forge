@@ -67,12 +67,16 @@ def scene(root, base):
     live = dict(base, refine=changes)
     save(root / "live.json", live)
     child = run(root, "find", "live.json", "--id", "end/cap")
-    assert "refine" not in child
+    assert "refine" not in child and child["edit"]["params"] == {} and child["params"]["height"] == .1
     paint = dict(child["edit"], params=dict(color=RED))
     live["edits"] = base["edits"] + [paint]
     save(root / "live.json", live)
     run(root, "build", "live.json", "after")
     after = nodes(root / "after/layout.json")
+    hit = run(root, "find", "live.json", "--id", "end/cap")
+    assert hit["params"] == after["end/cap"]["params"] and hit["edit"] == paint
+    fuzzy = run(root, "find", "live.json", "end/cap")
+    assert "params" not in fuzzy and fuzzy["edit"]["params"] == {}
     assert set(after) == set(before) | {"end/body", "end/cap"}
     refined = {k for k, n in before.items() if n["asset"] == "bay"}
     assert 1 < len(refined) < len(before) - 1  # both candidates drawn

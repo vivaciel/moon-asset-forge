@@ -26,6 +26,7 @@ pub struct Scene {
   priv mut calls : Int32
   priv seen : Map[String, Bool]
   priv edits : Map[String, Edit]
+  priv overrides : Map[String, Obj]
   priv refinements : Refinements
   warnings : Array[String]
 }
@@ -194,6 +195,7 @@ fn assemble(data : Json, book : @forge.Catalog) -> Scene raise {
     calls: 0,
     seen: Map([]),
     edits,
+    overrides: Map([]),
     refinements: refinements(root, assets),
     runtime,
     warnings: [],
@@ -209,11 +211,11 @@ fn assemble(data : Json, book : @forge.Catalog) -> Scene raise {
       if scene.edits.contains(id) {
         raise @forge.Invalid(path + ".id: duplicate " + id)
       }
-      scene.edits[id] = {
-        asset: str(m, "asset", path),
-        params: params(m, "params", path),
-        path,
-      }
+      // The pending edit is consumed by either the recipe or the SDK
+      // runtime. Keep its sparse patch available for exact inspection.
+      let patch = params(m, "params", path)
+      scene.overrides[id] = patch
+      scene.edits[id] = { asset: str(m, "asset", path), params: patch, path, }
     }
   }
   let spaces = read_spaces(root, "recipe")
@@ -462,8 +464,15 @@ pub fn Scene::find(
       "edit": {
         "id": node.id,
         "asset": node.asset,
-        "params": Json::empty_object(),
+        "params": if exact && self.overrides.get(node.id) is Some(patch) {
+          Json::object(patch.copy())
+        } else {
+          Json::empty_object()
+        },
       },
+    }
+    if exact {
+      hit["params"] = Json::object(node.config.copy())
     }
     if exact && node.parent is None {
       hit["refine"] = {
