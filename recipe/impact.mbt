@@ -37,7 +37,13 @@ pub fn Scene::impact(self : Scene, next : Scene, id : String) -> Json raise {
           changed.push(key)
         }
         if self.overrides.contains(key) {
+          let moved = if row is Object(a) && other is Object(b) {
+            a.get("relative") != b.get("relative")
+          } else {
+            false
+          }
           retained.push({
+            "moved": moved,
             "id": key,
             "before": Json::object(self.overrides[key]),
             "after": Json::object(next.overrides.get_or_default(key, Map([]))),

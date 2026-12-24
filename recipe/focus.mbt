@@ -519,3 +519,19 @@ pub fn preview_focus(
   before.check_scope(result, id, true)
   (result.isolate(id), edits)
 }
+
+///|
+/// Overlay a candidate on the current working draft without mutating it.
+/// The same two-level rule merge applies to saved edits and trial edits.
+pub fn overlay_focus(base : Json, delta : Json) -> Json raise {
+  let merged = obj(base, "edit.json", "").copy()
+  for key, patch in obj(delta, "candidate.edit", "") {
+    merged[key] = Json::object(
+      overlay(
+        params(merged, key, "edit.json"),
+        obj(patch, "candidate.edit." + key, ""),
+      ),
+    )
+  }
+  Json::object(merged)
+}

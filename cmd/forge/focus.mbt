@@ -270,14 +270,23 @@ fn revise_zone(
 }
 
 ///|
-fn apply_focus(
+priv struct Workspace {
+  original : Selection
+  zone : String?
+  id : String
+  copy : String
+  snapshot : Json
+  swap : Json?
+  delta : Json
+}
+
+///|
+fn load_workspace(
   book : @core.Catalog,
   work : String,
   target : String?,
-  preview_key? : String?,
-  review? : String,
-  geometry~ : Bool = true,
-) -> Unit raise {
+  writing : Bool,
+) -> Workspace raise {
   let saved = read(work + "/context.json")
   guard saved is Object(m) &&
     m.get("file") is Some(String(file)) &&
@@ -298,7 +307,7 @@ fn apply_focus(
       ".focus.json"
     },
   )
-  if review is None && preview_key is None {
+  if writing {
     ensure_new(copy)
   }
   guard copy.has_suffix(".json") else {
@@ -310,7 +319,7 @@ fn apply_focus(
       "world copy must be beside original to preserve relative recipe paths",
     )
   }
-  if review is None && preview_key is None {
+  if writing {
     check_destination(copy)
   }
   let original = select_instance(book, file, zone, id)
@@ -319,11 +328,45 @@ fn apply_focus(
     raise @core.Invalid(id + ": stale focus, prepare again from " + file)
   }
   let swap = optional_doc(work + "/swap.json")
+  let delta = read(work + "/edit.json")
+  { original, zone, id, copy, snapshot: Json::object(spec), swap, delta, }
+}
+
+///|
+fn apply_focus(
+  book : @core.Catalog,
+  work : String,
+  target : String?,
+  preview_key? : String?,
+  review? : String,
+  geometry~ : Bool = true,
+) -> Unit raise {
+  let job = load_workspace(
+    book,
+    work,
+    target,
+    review is None && preview_key is None,
+  )
+  if execute_round(book, work, job, preview_key, review, geometry)
+    is Some(report) {
+    println(report.stringify(escape_slash=false))
+  }
+}
+
+///|
+fn execute_round(
+  book : @core.Catalog,
+  work : String,
+  job : Workspace,
+  preview_key : String??,
+  review : String?,
+  geometry : Bool,
+) -> Json? raise {
+  let { original, zone, id, copy, swap, delta, .. } = job
   let (selection, snapshot) = match swap {
-    None => (original, Json::object(spec))
+    None => (original, job.snapshot)
     Some(request) => swap_selection(book, original, id, zone, request)
   }
-  let delta = read(work + "/edit.json")
   // Empty keys in the old scaffold need not exist in the replacement.
   let patch = if swap is Some(_) && delta is Object(items) {
     let sparse = items.copy()
@@ -366,11 +409,14 @@ fn apply_focus(
     raise @core.Invalid(id + ": applied model differs from isolated preview")
   }
   if preview_key is Some(key) {
-    return focus_output(isolated, work + "/preview", work, key)
+    focus_output(isolated, work + "/preview", work, key)
+    return None
   }
   if review is Some(dir) {
-    return review_focus(
-      dir, work, original, scene, id, delta, swap, changes, geometry, book,
+    return Some(
+      review_focus(
+        dir, work, original, scene, id, delta, swap, changes, geometry, book,
+      ),
     )
   }
   if @fs.path_exists(work + "/report.json") {
@@ -389,5 +435,5 @@ fn apply_focus(
     "edits": changes,
     "warnings": scene.warnings,
   }
-  println(report.stringify(escape_slash=false))
+  Some(report)
 }

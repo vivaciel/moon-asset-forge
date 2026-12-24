@@ -135,7 +135,7 @@ fn review_focus(
   changes : Array[Json],
   geometry : Bool,
   book : @core.Catalog,
-) -> Unit raise {
+) -> Json raise {
   ensure_new(dir)
   let intent = optional_doc(work + "/intent.json").unwrap_or(
     Json::empty_object(),
@@ -178,7 +178,7 @@ fn review_focus(
     "context": context,
     "impact": impact,
   }
-  println(summary.stringify(escape_slash=false))
+  summary
 }
 
 ///|

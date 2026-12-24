@@ -17,6 +17,8 @@ pub fn legacy_parts(@moon_asset_forge.Call, @json.Json, frame? : @moon_asset_for
 
 pub fn merge_edits(@json.Json, Array[@json.Json]) -> @json.Json raise
 
+pub fn overlay_focus(@json.Json, @json.Json) -> @json.Json raise
+
 pub fn preview_focus(@json.Json, @json.Json, Map[String, @moon_asset_forge.Entry]) -> (Scene, Array[@json.Json]) raise
 
 // Errors
