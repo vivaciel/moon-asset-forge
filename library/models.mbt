@@ -68,7 +68,11 @@ fn tree(p : @forge.Params) -> @forge.Mesh {
   let r = @forge.num(p, "radius")
   let c = @forge.color(p, "crownColor")
   let trunk = (h * 0.07).min(r * 0.45)
-  box(m, @forge.vec(trunk, h * 0.6, trunk), @forge.color(p, "trunkColor"))
+  append_box(
+    m,
+    @forge.vec(trunk, h * 0.6, trunk),
+    @forge.color(p, "trunkColor"),
+  )
   let start = m.vertices.length()
   m.vertex(@forge.vec(0, h * 0.32, 0), c.times(0.55))
   let taper = @forge.num(p, "taper")

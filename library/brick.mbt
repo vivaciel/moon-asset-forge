@@ -8,7 +8,11 @@ fn dimensions(p : @forge.Params) -> @forge.Vec {
 }
 
 ///|
-fn box(mesh : @forge.Mesh, size : @forge.Vec, color : @forge.Vec) -> Unit {
+fn append_box(
+  mesh : @forge.Mesh,
+  size : @forge.Vec,
+  color : @forge.Vec,
+) -> Unit {
   let i = mesh.vertices.length()
   let x = size.x / 2
   let z = size.z / 2
@@ -39,7 +43,7 @@ fn brick(p : @forge.Params, seed : Int32) -> @forge.Mesh {
   fn shade(n : Double) -> Double {
     (n + diff).clamp(min=0, max=255).round()
   }
-  box(
+  append_box(
     m,
     dimensions(p),
     @forge.vec(shade(color.x), shade(color.y), shade(color.z)),
@@ -115,4 +119,20 @@ pub fn catalog() -> @forge.Catalog raise {
   register_models(book)
   register_radial(book)
   book
+}
+
+///|
+pub fn box(size : @forge.Vec, color : @forge.Vec) -> @forge.Mesh raise {
+  if !size.finite() ||
+    !color.finite() ||
+    size.x <= 0 ||
+    size.y <= 0 ||
+    size.z <= 0 {
+    raise @forge.Invalid(
+      "box: expected positive finite dimensions and finite color",
+    )
+  }
+  let m = @forge.Mesh::new()
+  append_box(m, size, color)
+  m
 }

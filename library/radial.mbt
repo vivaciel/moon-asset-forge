@@ -175,8 +175,8 @@ fn ring(
 }
 
 ///|
-fn register_radial(book : @forge.Catalog) -> Unit raise {
-  @forge.register(book, {
+fn lathe_entry() -> @forge.Entry {
+  {
     id: "forge/lathe@1.0.0",
     purpose: "绕 Y 轴旋转截面，生成车削实体、空心套环或扭纹构件",
     tags: ["旋转体", "lathe", "轮廓", "柱", "球", "环"],
@@ -212,7 +212,12 @@ fn register_radial(book : @forge.Catalog) -> Unit raise {
       "accent": @forge.field(RGB, [231, 177, 82], "辅色", appearance=true),
     },
     algorithm: Generator(lathe_bounds, (p, _) => lathe(p)),
-  })
+  }
+}
+
+///|
+fn register_radial(book : @forge.Catalog) -> Unit raise {
+  @forge.register(book, lathe_entry())
   @forge.register(book, {
     id: "forge/ring@1.0.0",
     purpose: "沿内切圆等距排列并朝向圆心",
@@ -225,4 +230,37 @@ fn register_radial(book : @forge.Catalog) -> Unit raise {
     },
     algorithm: Rule(ring),
   })
+}
+
+///|
+/// Revolve a meridian. Each station is (relative height, radius fraction,
+/// accent weight), using the same validation and geometry as forge/lathe.
+pub fn revolve(
+  stations : Array[@forge.Vec],
+  radius~ : Double,
+  height~ : Double,
+  color~ : @forge.Vec,
+  accent~ : @forge.Vec = color,
+  sides~ : Int32 = 32,
+  bore~ : Double = 0,
+  cut~ : Double = 0,
+  ribs~ : Int32 = 8,
+  twist~ : Double = 0,
+) -> @forge.Mesh raise {
+  let p : @forge.Params = {
+    "profile": stations.map(row => row.to_json()),
+    "radius": radius,
+    "height": height,
+    "color": color.to_json(),
+    "accent": accent.to_json(),
+    "sides": sides,
+    "bore": bore,
+    "cut": cut,
+    "ribs": ribs,
+    "twist": twist,
+  }
+  let e = lathe_entry()
+  let resolved = e.resolve(p, "revolve")
+  ignore(lathe_bounds(resolved))
+  lathe(resolved)
 }

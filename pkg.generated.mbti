@@ -7,6 +7,8 @@ import {
 }
 
 // Values
+pub fn at(Double, Double, Double) -> Transform
+
 pub fn color(Map[String, @json.Json], String) -> Vec
 
 pub fn derive_seed(Int32, String) -> Int32
@@ -86,9 +88,18 @@ pub(all) struct Mesh {
   colors : Array[Vec]
   faces : Array[(Int32, Int32, Int32)]
 }
+pub fn Mesh::append(Self, Self, pose? : Transform) -> Unit raise
+pub fn Mesh::map_vertices(Self, (Vec, Vec) -> (Vec, Vec) raise?) -> Self raise
 pub fn Mesh::new() -> Self
 pub fn Mesh::quad(Self, Int32, Int32, Int32, Int32) -> Unit
+pub fn Mesh::transformed(Self, Transform) -> Self raise
 pub fn Mesh::vertex(Self, Vec, Vec) -> Unit
+
+pub(all) struct PathSample {
+  position : Vec
+  tangent : Vec
+  pose : Transform
+}
 
 pub(all) struct Placement {
   key : String
@@ -100,6 +111,11 @@ pub(all) struct Plan {
   warnings : Array[String]
 }
 
+type Polyline
+pub fn Polyline::length(Self) -> Double
+pub fn Polyline::new(Array[Vec]) -> Self raise
+pub fn Polyline::sample(Self, Double) -> PathSample raise
+
 #derive(Eq, @debug.Debug)
 pub(all) struct Transform {
   position : Vec
@@ -109,6 +125,8 @@ pub(all) struct Transform {
 }
 pub fn Transform::apply(Self, Vec) -> Vec
 pub fn Transform::compose(Self, Self) -> Self
+pub fn Transform::inverse(Self) -> Self raise
+pub fn Transform::validate(Self, String) -> Unit raise
 
 #derive(Eq, @debug.Debug)
 pub(all) struct Vec {
@@ -116,6 +134,7 @@ pub(all) struct Vec {
   y : Double
   z : Double
 }
+pub fn Vec::finite(Self) -> Bool
 pub fn Vec::plus(Self, Self) -> Self
 pub fn Vec::times(Self, Double) -> Self
 pub fn Vec::to_json(Self) -> @json.Json
