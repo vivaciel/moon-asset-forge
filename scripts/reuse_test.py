@@ -254,7 +254,11 @@ def grass_set(d):
     hit = json.loads(compact)
     assert hit["total"] == 155 and hit["remaining"] == 153 and hit["editedNodes"] == 1
     assert hit["selectedNodes"] == 155 and hit["editExamples"] == [{"id": source, "fields": ["color"]}]
-    assert read(group)["ids"] == ids and "members" not in hit
+    record = read(group)
+    assert record["ids"] == ids and "members" not in hit
+    assert record["format"] == 2 and len(record["sha256"]) == 64 and "layout" not in record
+    checked = json.loads(run("locate", file, "--check-set", group))
+    assert checked["total"] == len(ids) and not checked["geometry"]
     output = d / "field"
     text = run("reuse", intent, output, "--set", group)
     result = json.loads(text)
@@ -280,6 +284,9 @@ def grass_set(d):
     assert not blocked.exists()
     reject("locate", file, "草", "--offset", "1", "--save-set", blocked)
     reject("locate", file, "草", "--save", blocked, "--save-set", blocked)
+    reject("locate", file, "--check-set", group, "--save-set", blocked)
+    save(d / "bad-hash.json", dict(record, sha256="0" * 64))
+    reject("reuse", intent, blocked, "--set", d / "bad-hash.json")
     tampered = read(group)
     tampered["ids"].pop()
     save(d / "partial.json", tampered)

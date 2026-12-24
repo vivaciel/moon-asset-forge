@@ -224,6 +224,15 @@ def chair(d):
                 if "mesh" in row:
                     assert (new / "shop/meshes" / (row["mesh"] + ".json")).read_bytes() == (
                         out / "meshes" / (dest["mesh"] + ".json")).read_bytes()
+    # A saved query can target a separate project recipe, without a donor in the file.
+    selection = d / "left-set.json"
+    query = json.loads(run("locate", cafe, "左椅", "--limit", "1", "--save-set", selection))
+    assert query["total"] == 4 and read(selection)["format"] == 2
+    batch = d / "all-left"
+    result = json.loads(run("borrow", key, cafe, batch, "--set", selection))
+    assert not result["sourceSkipped"] and result["applied"] == 3 and result["conflicts"] == 1
+    changed = {k + suffix for k in read(selection)["ids"] if k != window for suffix in ("/seat", "/pad")}
+    unchanged(old, rows(read(batch / "pack.json")), changed)
     assert json.loads(run("shelf", "餐椅"))["standard"] > 0
     print("OK  independent cafe: one patch vs two appearance changes, protected window seat")
 

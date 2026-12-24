@@ -36,6 +36,7 @@ jobs:
           python3 studies/tide/make.py
           python3 studies/tide/check.py
           python3 scripts/reuse_town.py
+          python3 scripts/set_cost.py --repeat 1
           python3 studies/transfer/check.py --with-town
           python3 scripts/journey/test_notes.py out/tide/story.json
       - uses: actions/setup-python@v5

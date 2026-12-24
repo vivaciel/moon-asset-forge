@@ -13,6 +13,7 @@ fn locate_help() -> Unit {
   println(
     "--in 逐级按名称限域，--id 精查。--save 只存唯一命中，--save-set 存全部命中。",
   )
+  println("locate FILE --check-set SET 只读复验整批选择")
   println("try-edit PICK.json '{\"color\":[10,60,90]}' WORK 先预览")
   println(
     "focus-apply WORK 生成副本 | check-edit WORK 原包清单 [STYLE] [--copy COPY]",
@@ -142,6 +143,16 @@ fn locate(
   file : String,
   args : ArrayView[String],
 ) -> Unit raise {
+  if args is ["--check-set", path] {
+    let ids = resolve_set(book, path, file, read(file))
+    let report : Json = {
+      "checked": path,
+      "total": ids.length(),
+      "geometry": false,
+    }
+    println(report.stringify(escape_slash=false))
+    return
+  }
   let q : @core.Params = Map([])
   let options : Map[String, String] = Map([])
   let names : Array[String] = []
@@ -203,7 +214,7 @@ fn locate(
     (members || found.selection is Some(_)) &&
     found.pick is Some(pick) &&
     found.result is Object(r) {
-    save_new(path, pick)
+    save_new(path, if members { compact_set(pick) } else { pick })
     r[if members { "savedSet" } else { "saved" }] = Json::string(path)
   }
   println(found.result.stringify(escape_slash=false))
@@ -221,7 +232,7 @@ fn resolve_set(
   let saved = read(path)
   guard saved is Object(m) &&
     m.get("file") == Some(Json::string(file)) &&
-    m.get("source") == Some(source) &&
+    (m.get("format") == Some(1) || m.get("format") == Some(2)) &&
     m.get("query") is Some(query) &&
     m.get("ids") is Some(Array(ids)) else {
     raise @core.Invalid(
@@ -242,7 +253,10 @@ fn resolve_set(
     false,
     members=true,
   )
-  if current.pick != Some(saved) {
+  guard current.pick is Some(full) &&
+    full is Object(snapshot) &&
+    snapshot.get("source") == Some(source) &&
+    (if m["format"] == 2 { compact_set(full) } else { full }) == saved else {
     raise @core.Invalid(path + ": stale set, run locate --save-set again")
   }
   let targets = []
