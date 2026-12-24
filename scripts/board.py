@@ -146,8 +146,6 @@ def build(batch, out, views_file=None, snapshot=None):
             raise ValueError("inconsistent reference intent")
         opt["title"] = opt["id"] + ("   /   "+opt["label"] if font_source() and opt["label"] != opt["id"] else "")
         opt["images"] = []
-    out.mkdir()
-    refs = snapshot_refs(intent, out/"references", snapshot)
     scopes = {"selection": ("base","preview")}
     if original["sceneTriangles"] is not None:
         scopes["context"] = ("before","after")
@@ -155,13 +153,23 @@ def build(batch, out, views_file=None, snapshot=None):
     views = read_json(views_file) if views_file else intent.get("views",default)
     if not isinstance(views,list) or not views:
         raise ValueError("expected at least one view")
-    actual = []
+    # Keep explicit camera requests strict. An inherited intent can be shared
+    # between full-scene and layout-only batches.
+    if views_file is None and "context" not in scopes:
+        views = [v for v in views if not isinstance(v, dict) or v.get("scope") != "context"] or default
     for i, view in enumerate(views):
         if not isinstance(view, dict):
             raise ValueError(f"invalid view {i}")
         scope = view.get("scope","selection")
-        if scope not in scopes:
-            raise ValueError(f"unavailable scope {scope}, choose a view with a local OBJ")
+        if scope == "context" and scope not in scopes:
+            raise ValueError(f"--views[{i}]: --layout has no context OBJ, use selection views only")
+        if not isinstance(scope, str) or scope not in scopes:
+            raise ValueError(f"views[{i}]: unavailable scope {scope}, choose from {', '.join(scopes)}")
+    out.mkdir()
+    refs = snapshot_refs(intent, out/"references", snapshot)
+    actual = []
+    for i, view in enumerate(views):
+        scope = view.get("scope","selection")
         before, after = scopes[scope]
         paths = [rounds[0]/before/"scene.obj"] + [folder/after/"scene.obj" for folder in rounds]
         objects = [load(path) for path in paths]
@@ -187,5 +195,8 @@ if __name__ == "__main__":
     parser.add_argument("--views",type=Path)
     parser.add_argument("--refs",type=Path,help="snapshot previously produced by references.py")
     args = parser.parse_args()
-    for page in build(args.batch,args.output,args.views,args.refs):
-        print(args.output/page)
+    try:
+        for page in build(args.batch,args.output,args.views,args.refs):
+            print(args.output/page)
+    except ValueError as error:
+        parser.error(str(error))

@@ -57,6 +57,46 @@ def without_images(d):
     print("OK  no image, parameter and model trials, automatic selection, isolated rejection")
 
 
+def local_reviews(d, images):
+    work = d / "knob"
+    local = {"scope": "selection", "eye": [0, 1, 0]}
+    context = {"scope": "context", "eye": [1, 1, 1]}
+    save(work / "intent.json", {"views": [context, local]})
+    plan = [{"id": "blue", "edit": {".": {"color": [30, 130, 190]}}}]
+    for name, args in [("full", ()), ("local", ("--layout",))]:
+        batch = d / name
+        trial(work, plan, batch, *args)
+        folder = batch / "rounds/blue"
+        # Swapping just the local OBJ changes the displayed colour, not the face count.
+        base = (folder / "base/scene.obj").read_bytes()
+        preview = (folder / "preview/scene.obj").read_bytes()
+        assert base != preview and obj(folder / "base")[1] == obj(folder / "preview")[1]
+        for side, original, other in [("base", base, preview), ("preview", preview, base)]:
+            file = folder / side / "scene.obj"
+            file.write_bytes(other)
+            run("focus-apply", folder, error=f"stale review {side}/scene.obj")
+            assert not (folder / "result.json").exists()
+            file.write_bytes(original)
+        run("focus-apply", folder)
+    print("OK  full and layout reviews refuse mismatched original and preview OBJs")
+    if images:
+        from board import build
+        build(d / "local", d / "local-board")
+        views = read(d / "local-board/views.json")
+        assert len(views) == 1 and views[0]["scope"] == "selection" and views[0]["eye"] == local["eye"]
+        save(work / "intent.json", {"views": [context]})
+        trial(work, plan, d / "context-only", "--layout")
+        build(d / "context-only", d / "fallback")
+        assert [v["scope"] for v in read(d / "fallback/views.json")] == ["selection"]
+        save(d / "views.json", [local, context])
+        invalid = d / "bad-views"
+        p = subprocess.run([sys.executable, ROOT / "scripts/board.py", d / "local", invalid,
+                            "--views", d / "views.json"], text=True, capture_output=True)
+        assert p.returncode and "--layout" in p.stderr and "context" in p.stderr and "selection" in p.stderr
+        assert not invalid.exists()
+        print("OK  layout board keeps local cameras, falls back and rejects explicit context views")
+
+
 def streets(d, images):
     source, work = ROOT / "examples/market.json", d / "street"
     before = source.read_bytes()
@@ -163,6 +203,7 @@ def verify(root, images):
     if images:
         image_checks(root)
     without_images(root)
+    local_reviews(root, images)
     streets(root, images)
 
 

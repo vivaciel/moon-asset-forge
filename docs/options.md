@@ -28,7 +28,7 @@ JSON
 `focus-options WORK PLAN BATCH [--layout]` 使用现有 focus 或 world-focus 工作集。PLAN 是一个非空数组，BATCH 用新路径。每项有唯一的 id，可选 label、edit 和 swap。id 使用 1 至 80 位小写英文字母、数字、下划线或短横线。候选从同一 WORK 出发，互不继承。edit 按相对键和字段叠加，规则参数按直接子规则名和字段叠加。省略 swap 沿用 WORK 的换件请求，传 null 清除。已有配方上的 edits 仍由正常建造流程校验。
 
 - `index.json` 和成功时的标准输出供程序选择。看 target、zone、seed 和 candidates。triangles 是选区三角形数，delta 是相对原件的差值，sceneTriangles 和 sceneDelta 对应整场或目标区。added、removed、changed 是节点计数。preserved 指内容相同的已有覆盖，revised 指内容有变的覆盖。**movedEdits 要另看**，旧键仍在但位置、旋转或缩放已变时会列出，不能据此认定语义仍相同。
-- `rounds/ID/` 可直接交给 [focus-apply](review.md)。report.json 有实际差异 ID、尺寸与警告，edit.json 和可选 swap.json 是请求，preview/layout.json 是展开后的生效参数、变换和种子。base、preview 为单件，before、after 为上下文。加 --layout 只省略周围几何，场景成本为 null。
+- `rounds/ID/` 可直接交给 [focus-apply](review.md)。report.json 有实际差异 ID、尺寸与警告，edit.json 和可选 swap.json 是请求，preview/layout.json 是展开后的生效参数、变换和种子。base、preview 为单件，before、after 为上下文。加 --layout 只省略周围几何，场景成本为 null。两种模式都会在应用前重建选区，逐一比对 `base/scene.obj` 和 `preview/scene.obj`。文件缺失或内容不一致时会拒绝写入，请从原工作集重新生成该稿。
 - 配方或参数校验失败的候选进入 rejected，不影响其余候选。全部被拒仍写 index.json，并返回失败。重复名、非法路径、损坏的工作集或 I/O 错误会终止批次。只采用 index.json 中成功列出的完整轮次。
 - 选稿规则由调用方决定。下例在已满足需求的稿中只按选区面数取最小值。也可按目标通道、参考意图或自写评分筛选。原配方始终保留，无须人工确认。
 
@@ -60,6 +60,8 @@ python3 studies/market/propose.py "$d/refs/measurements.json" > "$d/plan.json"
 ```
 
 打开 `$d/display/board-1.png`。每页左边重列原稿，右边至多三稿。每行全部稿件共用正交视角、中心、视宽和光向。原尺寸渲染单独保存，board.json 将同一份批次数据、参考测量和图片文件名对应起来，round 路径相对其 batch 字段指向的目录。没有常用中文字体时图上用英文和 ID，中文意图仍在 JSON 中。未给 --refs 时按轮次意图读取本地参考。无参考也能出图。
+
+对于 `--layout` 批次，board.py 自动跳过 intent.json 里的 `context` 机位，沿用其余选区机位。若意图中只有整场机位，会补一个默认选区机位。显式传入 `--views` 时请只保留 `selection` 机位，包含 `context` 会在创建输出目录前报错。
 
 [propose.py](../studies/market/propose.py) 是普通示例函数，读测量值并生成可独立修改的请求数组。它用两张图局部的主色给棚布染色，用规划图、整排或自己算的稀疏布局替换规则参数。可完全换成自己的程序，跳过取色，手填 JSON，或按[作者指南](authoring.md)登记新算法后重编译。要更换布局算法可用 swap 试装另一种组合。只调整当前布局时用 `edit["."].rules`。没有定义配方里可执行的图片表达式。
 

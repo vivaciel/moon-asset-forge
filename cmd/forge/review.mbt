@@ -269,7 +269,19 @@ fn check_round(
       )
     }
   }
-  if after.isolate(id).pack().manifest != read(work + "/preview/pack.json") {
-    raise @core.Invalid(id + ": stale reviewed model, run focus-review again")
+  // The board reads these files directly, including in --layout rounds.
+  for (name, scene) in [("base", before), ("preview", after)] {
+    let isolated = scene.isolate(id)
+    let path = work + "/" + name + "/scene.obj"
+    if !@fs.path_exists(path) ||
+      @recipe.export_obj(isolated.mesh()) != @fs.read_file_to_string(path) {
+      raise @core.Invalid(
+        id + ": stale review " + name + "/scene.obj, run focus-review again",
+      )
+    }
+    if name == "preview" &&
+      isolated.pack().manifest != read(work + "/preview/pack.json") {
+      raise @core.Invalid(id + ": stale reviewed model, run focus-review again")
+    }
   }
 }
