@@ -530,6 +530,8 @@ fn Call::place_batch(
   slot_bounds : Footprint,
   reserve : Footprint?,
   choose : (Placement, Int32) -> (Binding, Footprint) raise,
+  vary? : (Placement, String, Int32) -> (Double, Params) raise,
+  keep? : (Transform, Footprint) -> Bool raise,
 ) -> Batch raise {
   valid_key(name, c.path)
   let id = c.path + "/" + name
@@ -541,23 +543,60 @@ fn Call::place_batch(
   let items = []
   let mut last = None
   for slot in plan.placements {
-    let (binding, unit) = choose(slot, seed)
+    let pose = frame.compose(slot.pose)
+    if keep is Some(accept) && !accept(pose, slot_bounds) {
+      continue
+    }
+    let (base, unit) = choose(slot, seed)
+    let (binding, scale) = match vary {
+      None => (base, 1.0)
+      Some(change) => {
+        let (scale, patch) = change(
+          slot,
+          base.entry.id,
+          derive_seed(seed, "vary/" + slot.key),
+        )
+        let args = base.args.copy()
+        for k, v in patch {
+          args[k] = v
+        }
+        ({ ..base, args, }, scale)
+      }
+    }
     let part = binding
       .spawn(name + "/" + slot.key)
-      .place(frame.compose(slot.pose))
-    part.bounds.check_slot(unit, part.path, reserve?)
+      .place({ ..pose, scale: pose.scale * scale, })
+    // The rule allocated an unscaled reservation, in slot coordinates.
+    // Compare the actual edited dimensions after uniform variation.
+    let b = part.bounds
+    let actual : Footprint = if scale == 1.0 {
+      b
+    } else {
+      {
+        ..b,
+        size: b.size.map(s => s.times(scale)),
+        radius: b.radius.map(r => r * scale),
+        cylinder_height: b.cylinder_height.map(h => h * scale),
+      }
+    }
+    actual.check_slot(unit, part.path, reserve?)
     items.push(part)
     last = Some(part.pose)
   }
+  let warnings = plan.warnings.copy()
+  let skipped = plan.placements.length() - items.length()
+  if skipped > 0 {
+    warnings.push("filtered \{skipped} of \{plan.placements.length()} slots")
+  }
   if !c.preview {
-    for warning in plan.warnings {
+    for warning in warnings {
       c.runtime.warnings.push(id + ": " + warning)
     }
     if items.is_empty() {
       c.runtime.warnings.push(id + ": no units fit")
     }
   }
-  { items, last, warnings: plan.warnings, }
+  { items, last, warnings, }
 }
 
 ///|

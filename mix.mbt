@@ -2,6 +2,9 @@
 /// Plan the entire row once. Each candidate must belong to this call and
 /// fit the same reservation. A custom picker receives a slot-local seed and
 /// returns a zero-based candidate index, independent of traversal order.
+/// keep receives a reservation in the parent frame before selection.
+/// vary receives the rule slot, source ID and a separate slot seed. Return
+/// (uniform scale, parameter patch). Instance edits still have final say.
 pub fn Call::mix(
   self : Call,
   name : String,
@@ -12,6 +15,8 @@ pub fn Call::mix(
   params~ : Params = Map([]),
   frame~ : Transform = at(0, 0, 0),
   pick? : (Placement, Int32) -> Int32 raise,
+  vary? : (Placement, String, Int32) -> (Double, Params) raise,
+  keep? : (Transform, Footprint) -> Bool raise,
 ) -> Batch raise {
   let id = self.path + "/" + name
   if candidates.is_empty() || candidates.length() > 256 {
@@ -35,23 +40,31 @@ pub fn Call::mix(
     total += weight
     ceilings.push(total)
   }
-  self.place_batch(name, rule, space, params, frame, reserve, Some(reserve), (
-    slot,
-    seed,
-  ) => {
-    if pick is Some(select) {
-      let index = select(slot, derive_seed(seed, "mix/" + slot.key))
-      if index < 0 || index >= units.length() {
-        raise Invalid(id + "/" + slot.key + ": invalid candidate index")
+  self.place_batch(
+    name,
+    rule,
+    space,
+    params,
+    frame,
+    reserve,
+    Some(reserve),
+    (slot, seed) => {
+      if pick is Some(select) {
+        let index = select(slot, derive_seed(seed, "mix/" + slot.key))
+        if index < 0 || index >= units.length() {
+          raise Invalid(id + "/" + slot.key + ": invalid candidate index")
+        }
+        units[index]
+      } else {
+        let ticket = sample(seed, "mix/" + slot.key) * total
+        let mut index = 0
+        while index + 1 < units.length() && ticket >= ceilings[index] {
+          index += 1
+        }
+        units[index]
       }
-      units[index]
-    } else {
-      let ticket = sample(seed, "mix/" + slot.key) * total
-      let mut index = 0
-      while index + 1 < units.length() && ticket >= ceilings[index] {
-        index += 1
-      }
-      units[index]
-    }
-  })
+    },
+    vary?,
+    keep?,
+  )
 }
