@@ -4,6 +4,7 @@ addEventListener('unhandledrejection',e=>{
   id('missing').textContent=e.reason?.message||String(e.reason);
 });
 const [packs, sources, options, [core, rendererModule, orbitModule]] = JSON.parse(id('data').textContent);
+const model=options.model===true;
 id('data').remove();
 const moduleURL = code => URL.createObjectURL(new Blob([code], {type:'text/javascript'}));
 const threeURL = moduleURL(rendererModule.replaceAll('./three.core.min.js', moduleURL(core)));
@@ -20,8 +21,7 @@ gl.shadowMap.autoUpdate = false;
 gl.info.autoReset = false;
 document.body.prepend(gl.domElement);
 const orbit = new OrbitControls(camera,gl.domElement);
-orbit.minDistance = .25;
-orbit.maxPolarAngle = Math.PI*.505;
+orbit.maxPolarAngle = model ? Math.PI : Math.PI*.505;
 orbit.zoomToCursor = true;
 orbit.screenSpacePanning = true;
 const matrix = row => new T.Matrix4().compose(v(...row.position),new T.Quaternion(...row.rotation),v(...row.scale));
@@ -124,7 +124,7 @@ function finish(material, kind){
   };
 }
 
-const renderables=[];
+const renderables=[], point=v();
 for(const {rows,matKey,info} of buckets.values()){
   const {mesh} = rows[0].row;
   if(!materials.has(matKey)){
@@ -139,16 +139,23 @@ for(const {rows,matKey,info} of buckets.values()){
   batch.castShadow=batch.receiveShadow=true;
   for(let i=0;i<rows.length;i++){
     batch.setMatrixAt(i,rows[i].pose);
-    bounds.union(geo.boundingBox.clone().applyMatrix4(rows[i].pose));
+    if(model){
+      // Rotated parts can leave a lot of empty space in transformed local boxes.
+      const positions=geo.attributes.position;
+      for(let j=0;j<positions.count;j++)
+        bounds.expandByPoint(point.fromBufferAttribute(positions,j).applyMatrix4(rows[i].pose));
+    }else bounds.union(geo.boundingBox.clone().applyMatrix4(rows[i].pose));
   }
   world.add(batch);
   renderables.push(batch);
 }
 if(unresolved.size)id('missing').textContent='未加载的外部资源 · '+[...unresolved].map(([k,total])=>k+' × '+total).slice(0,4).join(' / ');
-const center=bounds.getCenter(v()), span=Math.max(1,bounds.getSize(v()).length());
-camera.far=Math.max(120,span*6);
-camera.near=Math.max(.027,span*.0007);
-orbit.maxDistance=span*3;
+const center=bounds.getCenter(v()), extent=bounds.getSize(v());
+const span=Math.max(model ? 1e-8 : 1,extent.length());
+camera.far=model ? span*24 : Math.max(120,span*6);
+camera.near=model ? span*.001 : Math.max(.027,span*.0007);
+orbit.minDistance=model ? span*.025 : .25;
+orbit.maxDistance=span*(model ? 18 : 3);
 const hemi=new T.HemisphereLight(0xc6e9ff,0xffd5b5,1.62);
 const sun=new T.DirectionalLight(0xffdfad,2.93);
 world.add(hemi,sun,sun.target);
@@ -157,7 +164,7 @@ sun.target.position.copy(center);
 sun.castShadow=true;
 sun.shadow.mapSize.set(3072,3072);
 const width=span*.507;
-Object.assign(sun.shadow.camera,{left:-width,right:width,top:width,bottom:-width,near:.05,far:span*3});
+Object.assign(sun.shadow.camera,{left:-width,right:width,top:width,bottom:-width,near:model ? span*.02 : .05,far:span*3});
 sun.shadow.camera.updateProjectionMatrix();
 sun.shadow.normalBias=span*.00023;
 sun.shadow.bias=-.000047;
@@ -184,13 +191,14 @@ if(options.fog!==false) world.fog=new T.FogExp2(sky, .48/span);
 const target=new T.WebGLRenderTarget(10,10,{type:T.HalfFloatType,samples:4,depthTexture:new T.DepthTexture(10,10)});
 const post=new T.Scene(), ortho=new T.OrthographicCamera(-1,1,1,-1,0,1);
 const uniforms={pixels:{value:target.texture},depthTex:{value:target.depthTexture},
-  clip:{value:new T.Vector2(camera.near,camera.far)},invP:{value:camera.projectionMatrixInverse},radius:{value:Math.min(0.42,span*.019)}};
+  clip:{value:new T.Vector2(camera.near,camera.far)},invP:{value:camera.projectionMatrixInverse},
+  radius:{value:Math.min(0.42,span*.019)},unit:{value:model ? Math.min(span,1) : 1}};
 const finishing=new T.ShaderMaterial({uniforms,depthTest:false,depthWrite:false,
 vertexShader:'varying vec2 tex; void main(){tex=uv;gl_Position=vec4(position.xy,0.,1.);}',
 fragmentShader:`
   varying vec2 tex;
   uniform sampler2D pixels,depthTex;
-  uniform vec2 clip; uniform mat4 invP;uniform float radius;
+  uniform vec2 clip; uniform mat4 invP;uniform float radius,unit;
   vec3 reconstruct(vec2 uv){
     float z=texture2D(depthTex,uv).x;
     vec4 p=invP*vec4(uv*2.-1.,z*2.-1.,1.);
@@ -202,14 +210,14 @@ fragmentShader:`
     vec3 normal=normalize(cross(dFdx(pos),dFdy(pos)));
     float hash=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))));
     if(-pos.z<clip.y*.97){
-      float rad=radius*.45/max(.2,-pos.z);
+      float rad=radius*.45/max(.2*unit,-pos.z);
       vec2 arm=vec2(cos(hash*6.28),sin(hash*6.28))*rad/vec2(invP[0][0],invP[1][1]);
       float ao=0.;
       for(int i=0;i<18;i++){
         float f=(float(i)+1.)/18.;
         vec3 d=reconstruct(clamp(tex+arm*(.08+f*f),0.,1.))-pos;
-        float len=max(.0001,length(d));
-        ao+=max(0.,dot(normal,d)/len-.095)*(1.-smoothstep(.01,radius*1.25,len));
+        float len=max(.0001*unit,length(d));
+        ao+=max(0.,dot(normal,d)/len-.095)*(1.-smoothstep(.01*unit,radius*1.25,len));
         arm=mat2(-.73737,.67549,-.67549,-.73737)*arm;
       }
       c*=1.-min(.49,ao*.103)*vec3(1.,.94,.8);
@@ -245,21 +253,40 @@ function size(){
   schedule();
 }
 size();
-addEventListener('resize',size);
+addEventListener('resize',()=>{size();if(model)view(viewIndex)});
 orbit.addEventListener('change',schedule);
 const nav=document.querySelector('nav');
 function button(text,action){
   const b=document.createElement('button');
   b.type='button';b.textContent=text;b.onclick=()=>action(b);nav.appendChild(b);return b;
 }
-const presets=options.views || [{name:'全景',eye:center.clone().addScaledVector(v(.42,.58,.84),span*1.24).toArray(),target:center.toArray()}];
+const presets=model ? [
+  {name:'立体',from:[.75,.55,1]}, {name:'正面',from:[0,0,1]},
+  {name:'背侧',from:[-.8,.28,-1]}, {name:'俯视',from:[0,1,.001]}
+] : options.views || [{name:'全景',eye:center.clone().addScaledVector(v(.42,.58,.84),span*1.24).toArray(),target:center.toArray()}];
+function frameModel(from){
+  // Project all eight corners onto the camera axes, leaving room for the controls.
+  const axis=v(...from).normalize(), right=v(0,1,0).cross(axis).normalize(), up=axis.clone().cross(right);
+  const slope=Math.tan(camera.fov*Math.PI/360);
+  const w=slope*camera.aspect*.88, h=slope*Math.min(.88,Math.max(.30,1-252/innerHeight));
+  let distance=0;
+  for(const x of [-.5,.5])for(const y of [-.5,.5])for(const z of [-.5,.5]){
+    const q=v(x,y,z).multiply(extent);
+    distance=Math.max(distance,q.dot(axis)+Math.max(Math.abs(q.dot(right))/w,Math.abs(q.dot(up))/h));
+  }
+  orbit.target.copy(center);
+  camera.position.copy(center).addScaledVector(axis,distance+span*.015);
+}
 let viewIndex=0;
 function view(i){
   viewIndex=i;
   const mode=presets[i];
-  orbit.target.set(...mode.target);
-  camera.position.set(...mode.eye);
-  camera.fov=mode.fov||43;
+  camera.fov=model ? 36 : mode.fov||43;
+  if(model)frameModel(mode.from);
+  else{
+    orbit.target.set(...mode.target);
+    camera.position.set(...mode.eye);
+  }
   camera.updateProjectionMatrix();
   orbit.update();
   for(let j=0;j<presets.length;j++)nav.children[j].setAttribute('aria-pressed',j===i);
@@ -276,23 +303,34 @@ button('统计',b=>{
   id('metrics').hidden=!id('metrics').hidden;
   b.setAttribute('aria-pressed',!id('metrics').hidden);
 });
-id('count').textContent=packs.length+' 区 · '+pretty(n)+' 节点 · '+pretty(drawn)+' 模型实例';
-id('title').textContent=options.name||'MoonAssetForge · 场景检查';
+const sizes=extent.toArray();
+const mm=Math.max(...sizes)<1;
+const dimensions=sizes.map(s=>pretty(s*(mm?1000:1))).join(' × ')+(mm?' mm':' m');
+id('count').textContent=(model ? dimensions : packs.length+' 区')+' · '+pretty(n)+' 节点 · '+pretty(drawn)+' 模型实例';
+id('title').textContent=options.name||(model ? 'MoonAssetForge · 模型检查' : 'MoonAssetForge · 场景检查');
 document.title=id('title').textContent;
 let first;
 const ray=new T.Raycaster();
+const roots=model ? packs[0].nodes.filter(row=>!row.parent) : [];
+function focusKey(id){
+  if(roots.length!==1)return null;
+  const root=roots[0].id;
+  return id===root ? '.' : id.startsWith(root+'/') ? id.slice(root.length+1) : null;
+}
 gl.domElement.addEventListener('pointerdown',e=>{first=[e.clientX,e.clientY]});
 gl.domElement.addEventListener('pointerup',e=>{
   if(!first||e.button!==0||Math.hypot(e.clientX-first[0],e.clientY-first[1])>4)return;
+  camera.updateMatrixWorld();
   ray.setFromCamera(new T.Vector2(2*e.clientX/innerWidth-1,1-2*e.clientY/innerHeight),camera);
   const hit=ray.intersectObjects(renderables,false)[0];
   id('tip').hidden=!hit;
   if(!hit)return;
   const {row,zone}=hit.object.userData.items[hit.instanceId];
   id('item').textContent=[zone,row.id].filter(Boolean).join('/');
-  id('desc').textContent=row.asset+' · '+row.material;
-  const edit=JSON.stringify({id:row.id,asset:row.asset,params:{}});
-  id('copy').textContent='复制精修模板';
+  const key=focusKey(row.id);
+  id('desc').textContent=row.asset+' · '+row.material+(key ? ' · edit.json 键 '+key : '');
+  const edit=JSON.stringify(key ? {[key]:{}} : {id:row.id,asset:row.asset,params:{}});
+  id('copy').textContent=key ? '复制 edit.json 模板' : '复制精修模板';
   id('copy').onclick=async()=>{
     try{await navigator.clipboard.writeText(edit);id('copy').textContent='已复制'}catch{ id('copy').textContent=edit }
   };

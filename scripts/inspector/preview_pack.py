@@ -50,12 +50,19 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('packs',nargs='+',type=Path)
     p.add_argument('--three',required=True,type=Path,help='three-0.174.0.tgz')
-    p.add_argument('--views',type=Path,help='optional camera and surface settings')
+    cameras = p.add_mutually_exclusive_group()
+    cameras.add_argument('--views',type=Path,help='optional camera and surface settings')
+    cameras.add_argument('--model',action='store_true',help='frame one isolated pack from four angles without fog')
     p.add_argument('-o','--output',type=Path,required=True)
     a = p.parse_args()
     if a.output.suffix != '.html':
         p.error('output must be .html')
-    page=bundle(a.packs,read(a.views) if a.views else {},program(a.three))
+    if a.model and len(a.packs)!=1:
+        p.error('--model requires a single pack')
+    options=read(a.views) if a.views else {}
+    if a.model:
+        options={'model':True,'fog':False}
+    page=bundle(a.packs,options,program(a.three))
     a.output.parent.mkdir(parents=True,exist_ok=True)
     a.output.write_text(page, encoding='utf-8')
     print(a.output,len(page.encode('utf-8')),'bytes')
