@@ -1,0 +1,10 @@
+{"views":[
+  {"name": "x18", "eye": [18, 2.85, 2.1875], "target": [-15, 5.7, -4], "fov": 51, "width": 320, "height": 180, "near": 0.06},
+  {"name": "x17", "eye": [17, 2.85, 2.0], "target": [-15, 5.7, -4], "fov": 51, "width": 320, "height": 180, "near": 0.06},
+  {"name": "x15", "eye": [15, 2.85, 1.625], "target": [-15, 5.7, -4], "fov": 51, "width": 320, "height": 180, "near": 0.06},
+  {"name": "x13", "eye": [13, 2.85, 1.25], "target": [-15, 5.7, -4], "fov": 51, "width": 320, "height": 180, "near": 0.06},
+  {"name": "x11", "eye": [11, 2.85, 0.875], "target": [-15, 5.7, -4], "fov": 51, "width": 320, "height": 180, "near": 0.06},
+  {"name": "x10", "eye": [10, 2.85, 0.6875], "target": [-15, 5.7, -4], "fov": 51, "width": 320, "height": 180, "near": 0.06},
+  {"name": "x9", "eye": [9, 2.85, 0.5], "target": [-15, 5.7, -4], "fov": 51, "width": 320, "height": 180, "near": 0.06},
+  {"name": "x8", "eye": [8, 2.85, 0.3125], "target": [-15, 5.7, -4], "fov": 51, "width": 320, "height": 180, "near": 0.06}
+]}

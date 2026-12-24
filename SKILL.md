@@ -5,6 +5,10 @@ description: 在 MoonAssetForge 中查找、编写和复用 MoonBit 部件与布
 
 ## 按任务选入口
 
+- **把刚做的部件带到新场景**　用 `find` 追到本地资产名，按[选件登记](docs/discovery.md)执行 `collect FILE NAMESPACE ASSET ...`，核对结果后登记。带走少量依赖，实例例外单独处理。看[木桥和叶轮的跨题材使用](studies/transfer/README.md)。
+- **查一路上有没有变糟**　用 `scripts/sightline.py --before 旧包 --after 新包 --watch ID --views 机位文件`。先查 regressed 和 uncertain，再看关键帧。项目的复用经验按题材或症状在 studies 下找。[树冠遮挡反例](studies/tide/lesson.md)附可重复的候选和机位。
+- **接收人类反馈**　[回顾与手记](scripts/journey/README.md)可选。收到手记时，用 `python3 scripts/journey/check_notes.py STORY NOTES --pack 候选包`。保留项冲突时继续其他工作，保留原稿。喜欢与普通建议仅供参考。只把明确的偏好用于指定范围。无需等待问卷或回复。
+
 - **从画面定位可改实例**　先 pack 或 world-pack。用 [scripts/observe.py](docs/observation.md) 传入完整场景包和透视相机，按 `--pick X Y` 拾取，或 `--watch ID` 查目标与主要遮挡物，分区键写成 `区键/实例路径`。加 `--source` 可直接取 find、focus 参数。先查 complete、投影像素和同深歧义，改好副本后复用 camera.json 再测。
 - **一次试多稿**　先 focus，再用 `focus-options WORK PLAN BATCH`，PLAN 填候选数组，每项给 id 和 edit 或 swap。按 index.json 的成本、影响范围、preserved 和 movedEdits 比较。直接把选中的 rounds/ID 当成下一轮 WORK，或用 focus-apply 生成副本。见[无图自动选稿、局部取色、规划遮罩和多稿对照](docs/options.md)。
 - **只借用点位或改变一层**　看[等距、成团与避让](docs/variation.md)。SDK 可只调用规则的 plan，或给 Call.mix 传选型、缩放配色和过滤函数。

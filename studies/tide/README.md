@@ -1,5 +1,7 @@
 # 莓铃湾的四次建造
 
+[按住对照、进入小镇和记录意见](../../scripts/journey/README.md) · [八机位看灯塔](lesson.md) · [用风车叶轮和木桥另建雪山观测站](../transfer/README.md)
+
 在仓库根目录运行，需要原生调试版 CLI 和 Python 3.9+ 标准库。重复运行会重写 `out/tide/s1` 至 `s4` 的同名文件，编辑时保留副本。
 
 ```sh

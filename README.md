@@ -8,6 +8,12 @@ MoonAssetForge 是给 Coding Agent 用的 MoonBit 三维建造工具。先从项
 
 从 [Agent 指南](SKILL.md) 的最小配方上手。另见[检索与登记](docs/discovery.md)、[白盒、精修和实时检查](docs/refinement.md)、[写自己的生成器](docs/authoring.md)及[分区流程](docs/world.md)。旧版[星盘、灯具和路段](docs/workflow.md)仍可使用。[旅行箱](examples/luggage.json) 展示共享造型和单件材质。[双岸街区验收](docs/game-review.md)记录了更大规模的布局和检查器实测。
 
+## 从海边小镇到雪山观测站
+
+[莓铃湾四稿](studies/tide/README.md)从海岸线、街道到灯塔与露台。打开[离线回顾页](scripts/journey/README.md)能沿街看、按住对照上一稿、点中模型留下建议。没有手记也能继续。入口的一棵树只修矮后，走近反而更挡视线。见[八个机位的失败与修正](studies/tide/lesson.md)。
+
+[冬至岭](studies/transfer/README.md)从空地起步，单独取走海湾的桥和风车叶轮，把星盘用作穹顶转台、太阳仪底座与钟面。它可以先于小镇独立生成。[创作流程](docs/creation.md)说明工具与作者分别负责什么。[复用与耗时实测](docs/creation-review.md)区分旧资产引用、同场共享和首次创作。
+
 ## 从本地参考试几种摆法
 
 [市集街区](docs/options.md)取两张参考图局部的颜色，用灰度规划图控制摊位。`focus-options` 从原场景一次生成多套可继续编辑的候选。程序读 index.json，人可以看同机位的 OBJ 对照图。无图时直接提交参数、规则或替换请求。项目可继续用自己的代码决定布局和选稿。
@@ -16,7 +22,7 @@ MoonAssetForge 是给 Coding Agent 用的 MoonBit 三维建造工具。先从项
 
 ## 从玩家视角查遮挡
 
-用[观察器](docs/observation.md)读取一个或多个分区的实时包，按像素找出实例，或从看不清的地标反查遮挡物。市集样例从入口找到挡住招牌的摊位，自动试调棚高并在相同透视机位复查。招牌可见像素从 65 增至 896，黄柜台和其他实例保持原样。只取数字可省去出图。
+用[观察器](docs/observation.md)读取一个或多个分区的实时包，按像素找出实例，或从看不清的地标反查遮挡物。市集样例自动试调棚高。入口招牌可见像素从 65 增至 896，黄柜台和其他实例保持原样。再从台阶看却有退步。用 `sightline.py` 按机位检查，保留不确定的结果。只取数字可省去出图。
 
 ## 第一次运行
 
@@ -134,9 +140,14 @@ python3 scripts/focus.py
 python3 scripts/review.py
 python3 scripts/options_test.py
 python3 scripts/scenes.py
+python3 studies/transfer/scene.py
+python3 studies/tide/make.py
+python3 studies/tide/check.py
+python3 studies/transfer/check.py --with-town
+python3 scripts/journey/test_notes.py out/tide/story.json
 ```
 
-七个脚本使用 Python 3.9+ 标准库，编译 CLI 后在临时目录独立读取 OBJ、布局与失败样例。完整演示、可选渲染、实测版本及限制见[验收记录](docs/verification.md)。
+以上脚本使用 Python 3.9+ 标准库。前七个脚本在临时目录独立读取 OBJ、布局与失败样例。后续步骤会在 `out/transfer` 和 `out/tide` 更新示例。完整演示、可选渲染、实测版本及限制见[验收记录](docs/verification.md)与[复用实测](docs/creation-review.md)。
 
 ## 从 MoonBit 调用
 
