@@ -45,12 +45,25 @@ def station(temp):
     next(row for row in before if row['id'] == hit['id'])['params']['color'] = color
     assert before == after
     assert (OUT / 'scene.obj').read_bytes() != (temp / 'changed/scene.obj').read_bytes()
-    data = audit(source)
+    directory = temp / 'layers'
+    data = audit(source, '--layers', OUT / 'story.json', directory)
     assert data['refDrawables'] == sum(x['drawable'] for x in data['refs'].values()) == 366
     assert data['refs']['tide:wheel@1']['drawable'] == 34
     assert data['refs']['tide:bridgeDeck@1']['drawable'] == 26
     assert data['refs']['atlas:plate@1'] == dict(roots=3, drawable=300)
     assert data['instances'] == 670 and data['drawable'] == 652
+    assert (directory / 'pack.json').read_bytes() == (OUT / 'pack.json').read_bytes()
+    local = json.loads((directory / 'local.json').read_bytes())['instances']
+    kept = {row['id'] for row in local}
+    assert all(row['parent'] in kept or row['parent'] is None for row in local)
+    assert not {'wind', 'crossing', 'wind/tip1'} & kept
+    assert 'observatory' in kept and sum(bool(row.get('mesh')) for row in local) == 652 - 366
+    # A frozen recipe retains geometry but no longer records its original reference aliases.
+    bad = subprocess.run(
+        [sys.executable, ROOT / 'scripts/reuse.py', snapshot, '--layers', OUT / 'story.json', temp / 'bad'],
+        cwd=ROOT, capture_output=True,
+    )
+    assert bad.returncode and b'comparison needs both' in bad.stderr and not (temp / 'bad').exists()
     print('OK  standalone replay, one rotor tip changed, references counted once')
 
 
