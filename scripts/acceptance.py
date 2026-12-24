@@ -10,8 +10,8 @@ ROOT = Path(__file__).resolve().parents[1]
 EXE = ROOT / "_build/native/debug/build/cmd/forge/forge.exe"
 
 
-def run(*args, error=None):
-    result = subprocess.run([EXE, *args], text=True, capture_output=True, timeout=20)
+def run(*args, error=None, cwd=ROOT):
+    result = subprocess.run([EXE, *args], text=True, capture_output=True, timeout=20, cwd=cwd)
     if error is None:
         assert result.returncode == 0, (result.stdout, result.stderr)
     else:
@@ -184,6 +184,135 @@ def errors():
     print("OK  invalid recipes, reference paths, saturation, partial and empty rows")
 
 
+
+def project_flow():
+    # Discovery starts with a word, no known file paths or source imports.
+    groups = [json.loads(row) for row in run("list", "双砖").splitlines()]
+    candidate = next(g for g in groups if "编织纹路面" in g["purpose"])
+    info = json.loads(run("show", candidate["id"]))
+    assert info["assets"][0]["size"] == [0.24, 0.06, 0.24]
+    assert len(nodes(info["example"])) == 3
+    example = json.loads(run("show", "paths:panel@1"))
+    assert example["rules"]["floor"]["defaults"]["alternate"]
+    assert len(nodes(example["example"])) == 19
+
+    # Simulate another project, including a live cross-file change and a
+    # frozen copy loaded with no catalog files present.
+    with tempfile.TemporaryDirectory() as temp:
+        cwd = Path(temp)
+        bank = cwd / "project"
+        bank.mkdir()
+        source = bank / "masonry.json"
+        src = read("weave")
+        src["namespace"] = "demo"
+        src["version"] = "2"
+        source.write_text(json.dumps(src))
+        found = json.loads(run("list", "pair", cwd=cwd))
+        recipe = json.loads(run("show", found["id"], cwd=cwd))["example"]
+        recipe["scene"].append({"id": "second", "asset": "unit", "position": [1, 0, 0]})
+        live = cwd / "live.json"
+        live.write_text(json.dumps(recipe))
+        frozen = cwd / "snapshot.json"
+        frozen.write_text(run("freeze", live, cwd=cwd))
+        assert '"ref"' not in frozen.read_text()
+
+        def build(file):
+            run("build", file, "out", cwd=cwd)
+            return tuple((cwd / "out" / name).read_bytes() for name in ("layout.json", "scene.obj"))
+
+        original = build(live)
+        assert original == build(frozen)
+        src["assets"][0]["params"]["color"] = [250, 100, 50]
+        source.write_text(json.dumps(src))
+        changed = build(live)
+        assert original[1] != changed[1]
+        assert [i["params"]["color"] for i in json.loads(changed[0])["instances"] if i["parent"]] == [[250, 100, 50]]*4
+        duplicate = bank / "dupe.json"
+        duplicate.write_bytes(source.read_bytes())
+        run("list", error="duplicate", cwd=cwd)
+        duplicate.unlink()
+        source.unlink()
+        run("layout", live, error="missing exact project reference", cwd=cwd)
+        assert original == build(frozen)
+    print("OK  search, show, import, shared changes, conflicts and standalone freeze")
+
+
+def nested_layout():
+    data = read("promenade")
+    after = nodes(data)
+    assert len(after) == 114
+    plain = deepcopy(data)
+    del plain["edits"]
+    before = nodes(plain)
+    changed = {key for key in after if before[key] != after[key]}
+    assert len(changed) == 19 and all(key.startswith("walk/r0c1") for key in changed)
+    key = "walk/r0c1/floor/r0c1"
+    assert after[key]["rotation"] != before[key]["rotation"]
+    assert after[key+"/a"]["parent"] == key
+    assert after[key+"/a"]["params"]["color"] == [195, 104, 55]
+    plain["assets"][0]["params"]["rules"] = {"floor": {"alternate": False}}
+    assert all(n["rotation"] == [0,0,0,1] for n in nodes(plain).values())
+    plain["assets"][0]["params"]["rules"] = {"other": {}}
+    export(plain, error="rules.other")
+    huge = read("promenade")
+    huge["scene"][0].update(width=36, depth=12)
+    export(huge, error="budget")
+    frozen = json.loads(run("freeze", ROOT / "examples/promenade.json"))
+    assert nodes(frozen) == after
+    panel = frozen["assets"][0]
+    panel["children"][0]["asset"] = panel["id"]
+    export(frozen, error="cycle")
+    panel["children"][0]["asset"] = "paths:pair@1"
+    panel["children"][0]["position"] = [0.05,0,0]
+    export(frozen, error="exceeds group size")
+    # Known world point with an offset group anchor, a layout and a nested pair.
+    panel["children"][0]["position"] = [0,0,0]
+    frozen["scene"][0].update(position=[1,2,3], yaw=90, scale=2)
+    placed = nodes(frozen)
+    current = placed["walk/r0c0/floor/r0c0/a"]
+    world = [0,0,0]
+    while current:
+        world = transform(current, world)
+        current = placed.get(current["parent"])
+    assert all(math.isclose(a,b) for a,b in zip(world, [1.12,2,2.76]))
+    print("OK  nested layout transforms, shared and one-panel tuning, cycle, extent and budget")
+
+
+def refinement():
+    trees = read("vegetation")
+    original = nodes(trees)
+    target = next(k for k in original if k.startswith("grove/"))
+    trees["edits"] = [{"id":target, "asset":"pine", "params":{"height":3.1,"taper":0.1}}]
+    modified = nodes(trees)
+    compare(original,modified)
+    assert [k for k in original if original[k] != modified[k]] == [target]
+    assert export(trees, "build")[2] != export(read("vegetation"), "build")[2]
+    trees["edits"][0]["params"] = {"radius":0.97}
+    export(trees, error="edits[0].params.radius")
+    path = ROOT / "examples/orrery.json"
+    candidates = [json.loads(s) for s in run("find",path,"/planet").splitlines()]
+    assert len(candidates) == 6
+    edit = candidates[0]["edit"]
+    edited = read("orrery-edited")
+    assert edit["id"] == edited["edits"][0]["id"] and edit["asset"] == edited["edits"][0]["asset"]
+    a = nodes(read("orrery"))
+    b = nodes(edited)
+    compare(a,b)
+    assert len(a) == 204 and [k for k in a if a[k] != b[k]] == [edit["id"]]
+    geometry(export(read("orrery"),"build")[2],15380,30048,[8,3.915,8])
+    geometry(export(edited,"build")[2],15224,29736,[8,3.915,8])
+    geometry(export(read("lamps"),"build")[2],4562,9080,[4.42,2.45,1.42])
+    frozen = json.loads(run("freeze",path))
+    plate = next(item for item in frozen["assets"] if item["id"] == "atlas:plate@1")
+    plate["spaces"][0]["position"][1] += 0.03
+    raised = nodes(frozen)
+    changed = {k for k in a if a[k] != raised[k]}
+    assert len(changed) == 60 and all(k.split("/")[2] in ("hours","ticks") for k in changed)
+    plate["spaces"][0]["id"] = "gone"
+    export(frozen,error=".space: missing chapter")
+    print("OK  single-tree and single-planet edits, shared space, independent mesh checks")
+
+
 if __name__ == "__main__":
     subprocess.run(["moon", "build", "--target", "native", "--debug"], cwd=ROOT, check=True)
     assert "forge/pave" in run("list", "编织")
@@ -191,3 +320,7 @@ if __name__ == "__main__":
     exchange()
     courtyard()
     errors()
+
+    project_flow()
+    nested_layout()
+    refinement()
