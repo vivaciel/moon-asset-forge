@@ -129,6 +129,8 @@ fn focus_output(
   let report : Json = {
     "edit": work + "/edit.json",
     "pack": manifest,
+    "encoded": pack.encoded,
+    "reused": pack.reused,
     "layout": dir + "/layout.json",
     "obj": dir + "/scene.obj",
     "instances": scene.count(),

@@ -326,11 +326,23 @@ fn same_bounds(a : @forge.Footprint, b : @forge.Footprint) -> Bool {
 ///|
 /// A component can close over a child's values in its own draw function.
 /// Compare only within the replayed SDK call, never mesh the entire zone.
-fn local_prototype(n : Node) -> String? raise {
+fn local_prototype(n : Node) -> Prepared? raise {
   if n.part is Some(p) && p.draw is Some(draw) {
     Some(prototype(draw(), p.bounds.anchor, n.id, p.normal))
   } else {
     None
+  }
+}
+
+///|
+/// The unchanged case needs no JSON. If the numeric buffers differ, retain
+/// the original serialized comparison (including numeric formatting).
+fn same_local_geometry(a : Node, b : Node) -> Bool raise {
+  match (local_prototype(a), local_prototype(b)) {
+    (None, None) => true
+    (Some(left), Some(right)) =>
+      left == right || left.encode() == right.encode()
+    _ => false
   }
 }
 
@@ -396,7 +408,7 @@ fn Scene::check_scope(
         n.id + ": changed outside selection, focus a parent instead",
       )
     }
-    if verify_draw && local_prototype(prev) != local_prototype(n) {
+    if verify_draw && !same_local_geometry(prev, n) {
       raise @forge.Invalid(
         n.id + ": geometry changed outside selection, focus a parent instead",
       )

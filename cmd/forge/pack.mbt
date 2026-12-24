@@ -20,6 +20,8 @@ fn export_pack(
     "instances": scene.count(),
     "prototypes": pack.meshes.length(),
     "created": created,
+    "encoded": pack.encoded,
+    "reused": pack.reused,
     "warnings": scene.warnings,
   }
   println(report.stringify(escape_slash=false))

@@ -27,6 +27,8 @@ pub fn preview_focus(@json.Json, @json.Json, Map[String, @moon_asset_forge.Entry
 pub struct Pack {
   manifest : @json.Json
   meshes : Map[String, String]
+  encoded : Int32
+  reused : Int32
 }
 
 type Project

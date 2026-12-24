@@ -4,6 +4,9 @@
 pub struct Pack {
   manifest : Json
   meshes : Map[String, String]
+  // Counts refer to prototype JSON encoding, independent of file I/O.
+  encoded : Int32
+  reused : Int32
 }
 
 ///|
@@ -35,6 +38,67 @@ fn normal(
 }
 
 ///|
+/// Arrays owned by the packer. No references to potentially mutable author
+/// meshes survive the call. Hash only locates candidates; compare all bits,
+/// including the sign of zero, before reusing a serialized prototype.
+priv struct Prepared {
+  positions : Array[Double]
+  colors : Array[Double]
+  normals : Array[Double]
+  indices : Array[Int32]
+}
+
+///|
+/// At most one full comparison per draw. A sample collision just means
+/// doing the regular encoding, never substituting a different mesh.
+fn Prepared::bucket(self : Prepared) -> Int32 {
+  let h = Hasher(seed=0)
+  h.combine_int(self.indices.length())
+  h.combine_int(self.positions.length())
+  for values in [self.positions, self.colors, self.normals] {
+    let size = values.length()
+    for i in [0, size / 6 * 3, size - 3] {
+      h.combine_double(values[i])
+      h.combine_double(values[i + 1])
+      h.combine_double(values[i + 2])
+    }
+  }
+  h.finalize()
+}
+
+///|
+fn same_bits(a : Array[Double], b : Array[Double]) -> Bool {
+  if a.length() != b.length() {
+    return false
+  }
+  for i, n in a {
+    if n.reinterpret_as_uint64() != b[i].reinterpret_as_uint64() {
+      return false
+    }
+  }
+  true
+}
+
+///|
+impl Eq for Prepared with fn equal(a, b) {
+  same_bits(a.positions, b.positions) &&
+  same_bits(a.colors, b.colors) &&
+  same_bits(a.normals, b.normals) &&
+  a.indices == b.indices
+}
+
+///|
+fn Prepared::encode(self : Prepared) -> String {
+  let doc : Json = {
+    "positions": self.positions,
+    "colors": self.colors,
+    "normals": self.normals,
+    "indices": self.indices,
+  }
+  doc.stringify()
+}
+
+///|
 /// Split corners at hard edges. Index by original vertex and face normal
 /// so adjacent coplanar triangles still share vertices.
 fn prototype(
@@ -42,7 +106,7 @@ fn prototype(
   anchor : @forge.Vec,
   path : String,
   shading : ((@forge.Vec) -> @forge.Vec raise)?,
-) -> String raise {
+) -> Prepared raise {
   let n = m.vertices.length()
   if n != m.colors.length() || m.faces.is_empty() {
     raise @forge.Invalid(path + ": invalid mesh")
@@ -65,7 +129,10 @@ fn prototype(
       raise @forge.Invalid(path + ": invalid position or RGB")
     }
   }
-  let used : Map[(Int32, Double, Double, Double), Int32] = Map([])
+  // Smooth vertices and the first face at a hard edge use a direct index.
+  // Only additional directions for that vertex need the tuple map.
+  let first = FixedArray::make(n, -1)
+  let edges : Map[(Int32, Double, Double, Double), Int32] = Map([])
   for face in m.faces {
     let (a, b, c) = face
     if a < 0 || b < 0 || c < 0 || a >= n || b >= n || c >= n {
@@ -77,26 +144,32 @@ fn prototype(
         None => face_normal
         Some(f) => f(m.vertices[i]).unit()
       }
-      let key = (i, dir.x, dir.y, dir.z)
-      if used.get(key) is Some(j) {
-        indices.push(j)
+      let j = first[i]
+      let next = positions.length() / 3
+      if j < 0 {
+        first[i] = next
       } else {
-        let j = used.length()
-        used[key] = j
-        indices.push(j)
-        vec3(positions, m.vertices[i].plus(anchor.times(-1)))
-        vec3(colors, m.colors[i].times(1.0 / 255))
-        vec3(normals, dir)
+        let offset = 3 * j
+        if normals[offset] == dir.x &&
+          normals[offset + 1] == dir.y &&
+          normals[offset + 2] == dir.z {
+          indices.push(j)
+          continue
+        }
+        let key = (i, dir.x, dir.y, dir.z)
+        if edges.get(key) is Some(other) {
+          indices.push(other)
+          continue
+        }
+        edges[key] = next
       }
+      indices.push(next)
+      vec3(positions, m.vertices[i].plus(anchor.times(-1)))
+      vec3(colors, m.colors[i].times(1.0 / 255))
+      vec3(normals, dir)
     }
   }
-  let doc : Json = {
-    "positions": positions,
-    "colors": colors,
-    "normals": normals,
-    "indices": indices,
-  }
-  doc.stringify()
+  { positions, colors, normals, indices, }
 }
 
 ///|
@@ -209,6 +282,40 @@ pub fn Scene::pack(
   let mut vertices = 0
   let mut faces = 0
   let mut bytes = 0
+  let mut encoded = 0
+  let mut reused = 0
+  // Per-pack admission limits: up to 8 MiB of numeric payload plus array
+  // capacity and table overhead. A full cache never blocks a valid pack.
+  let reuse : Map[Int32, (Prepared, String)] = Map([])
+  let mut remaining = 8 * 1024 * 1024
+  fn intern(data : Prepared, id : String) -> String raise {
+    let bucket = data.bucket()
+    if reuse.get(bucket) is Some((cached, key)) && cached == data {
+      reused += 1
+      return key
+    }
+    let raw = data.encode()
+    encoded += 1
+    let key = mesh_key(raw)
+    if blobs.get(key) is Some(prev) {
+      if prev != raw {
+        raise @forge.Invalid(id + ": mesh key collision " + key)
+      }
+    } else {
+      bytes += raw.length()
+      if bytes > 134217728 {
+        raise @forge.Invalid(id + ": prototype budget exceeded")
+      }
+      blobs[key] = raw
+      table[key] = Json::string("meshes/" + key + ".json")
+    }
+    let cost = 24 * data.positions.length() + 4 * data.indices.length()
+    if cost <= remaining && reuse.length() < 2048 && !reuse.contains(bucket) {
+      reuse[bucket] = (data, key)
+      remaining -= cost
+    }
+    key
+  }
   for i, node in self.nodes {
     let row = obj(rows[i], node.id, "")
     node.world.validate(node.id)
@@ -278,24 +385,11 @@ pub fn Scene::pack(
       Some(p) => p.normal
       None => None
     }
-    let raw = prototype(m, origin, node.id, shading) catch {
+    let data = prototype(m, origin, node.id, shading) catch {
       @forge.Invalid(msg) => raise @forge.Invalid(node.id + ": " + msg)
       err => raise err
     }
-    let key = mesh_key(raw)
-    if blobs.get(key) is Some(prev) {
-      if prev != raw {
-        raise @forge.Invalid(node.id + ": mesh key collision " + key)
-      }
-    } else {
-      bytes += raw.length()
-      if bytes > 134217728 {
-        raise @forge.Invalid(node.id + ": prototype budget exceeded")
-      }
-      blobs[key] = raw
-      table[key] = Json::string("meshes/" + key + ".json")
-    }
-    row["mesh"] = Json::string(key)
+    row["mesh"] = Json::string(intern(data, node.id))
     row["material"] = material
   }
   doc["packVersion"] = 1
@@ -310,5 +404,5 @@ pub fn Scene::pack(
   }
   doc["meshes"] = Json::object(table)
   doc["materials"] = Json::object(materials)
-  { manifest: Json::object(doc), meshes: blobs, }
+  { manifest: Json::object(doc), meshes: blobs, encoded, reused, }
 }
