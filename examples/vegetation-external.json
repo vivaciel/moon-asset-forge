@@ -1,0 +1,55 @@
+{
+  "format": 1,
+  "seed": 202612,
+  "assets": [
+    {
+      "id": "grass",
+      "source": "forge/grass@1.0.0"
+    },
+    {
+      "id": "pine",
+      "external": "game/pine",
+      "version": "1",
+      "radius": 0.52,
+      "anchor": [
+        0,
+        0,
+        0
+      ]
+    }
+  ],
+  "scene": [
+    {
+      "id": "grove",
+      "asset": "pine",
+      "rule": "forge/scatter@1.0.0",
+      "width": 2.06,
+      "depth": 4.5,
+      "position": [
+        3.94,
+        0,
+        0.22
+      ],
+      "params": {
+        "count": 3,
+        "gap": 0.12
+      }
+    },
+    {
+      "id": "lawn",
+      "asset": "grass",
+      "rule": "forge/scatter@1.0.0",
+      "width": 2.06,
+      "depth": 4.5,
+      "position": [
+        3.94,
+        0,
+        0.22
+      ],
+      "seed": 12,
+      "params": {
+        "count": 155
+      }
+    }
+  ]
+}

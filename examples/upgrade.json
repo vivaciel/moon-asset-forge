@@ -1,0 +1,10 @@
+{
+  "format": 1,
+  "seed": 42,
+  "assets": [
+    {"id": "blue", "source": "forge/brick@1.1.0", "params": {"color": [83, 108, 125], "variation": 12}}
+  ],
+  "scene": [
+    {"id": "path", "rule": "forge/pave@1.0.0", "asset": "blue", "width": 0.72, "depth": 0.48}
+  ]
+}

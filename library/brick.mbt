@@ -71,6 +71,35 @@ pub fn catalog() -> @forge.Catalog raise {
       brick(p, seed)
     }),
   })
+  let original = @forge.lookup(book, "forge/brick@1.0.0", "library")
+  let fields = original.fields.copy()
+  fields["highlight"] = @forge.field(
+    Numeric(0, 50),
+    8,
+    "上沿提亮量",
+    appearance=true,
+  )
+  @forge.register(book, {
+    ..original,
+    id: "forge/brick@1.1.0",
+    fields,
+    purpose: "长方体砖，可单独提亮上沿",
+    algorithm: Generator(p => @forge.footprint(size=dimensions(p)), (p, seed) => {
+      let mesh = brick(p, seed)
+      let lift = @forge.num(p, "highlight")
+      for i, v in mesh.vertices {
+        if v.y > 0 {
+          let c = mesh.colors[i]
+          mesh.colors[i] = @forge.vec(
+            (c.x + lift).min(255),
+            (c.y + lift).min(255),
+            (c.z + lift).min(255),
+          )
+        }
+      }
+      mesh
+    }),
+  })
   @forge.register(book, {
     id: "forge/pave@1.0.0",
     purpose: "矩形整块铺地，余量留在正方向",

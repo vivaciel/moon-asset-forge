@@ -10,6 +10,32 @@ fn execute(args : Array[String]) -> Unit raise {
       )
     [_, "list", ..] => {
       let q = if args.length() > 2 { args[2] } else { "" }
+      if args.length() > 4 {
+        raise @core.Invalid("list [query] [recipe]")
+      }
+      if args.length() == 4 {
+        let data = @json.parse(
+          @fs.read_file_to_string(args[3]),
+          reject_duplicate_keys=true,
+        )
+        let scene = @recipe.build(data, book)
+        guard scene.layout() is Object(doc) &&
+          doc.get("assets") is Some(Array(assets)) else {
+          raise @core.Invalid("invalid layout")
+        }
+        for group in [true, false] {
+          for a in assets {
+            guard a is Object(m) else { continue }
+            if (m.get("source") is Some(String("recipe/group@1"))) != group {
+              continue
+            }
+            let line = a.stringify(escape_slash=false)
+            if line.contains(q) {
+              println(line)
+            }
+          }
+        }
+      }
       for _, e in book {
         let info = e.describe().stringify(escape_slash=false)
         if info.contains(q) {
@@ -63,7 +89,7 @@ fn execute(args : Array[String]) -> Unit raise {
     }
     _ =>
       raise @core.Invalid(
-        "forge yard WIDTH | list [query] | show ID | check FILE | (layout|build) FILE [DIR]",
+        "forge yard WIDTH | list [query] [recipe] | show ID | check FILE | (layout|build) FILE [DIR]",
       )
   }
 }
