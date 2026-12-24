@@ -29,6 +29,7 @@ pub struct Scene {
 }
 pub fn Scene::asset_table(Self) -> Array[@json.Json]
 pub fn Scene::count(Self) -> Int32
+pub fn Scene::find(Self, String) -> Array[@json.Json]
 pub fn Scene::layout(Self) -> @json.Json
 pub fn Scene::mesh(Self) -> @moon_asset_forge.Mesh raise
 

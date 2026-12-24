@@ -1,0 +1,16 @@
+{
+  "format": 1,
+  "seed": 121,
+  "assets": [
+    {
+      "id": "orrery",
+      "ref": "atlas:instrument@1"
+    }
+  ],
+  "scene": [
+    {
+      "id": "clock",
+      "asset": "orrery"
+    }
+  ]
+}

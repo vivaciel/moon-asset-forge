@@ -78,6 +78,7 @@ pub(all) enum Kind {
   Count(Int32, Int32)
   Flag
   RGB
+  Structured(String, (@json.Json, String) -> Unit raise)
 }
 
 pub(all) struct Mesh {

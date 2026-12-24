@@ -113,5 +113,6 @@ pub fn catalog() -> @forge.Catalog raise {
   })
   register_rules(book)
   register_models(book)
+  register_radial(book)
   book
 }

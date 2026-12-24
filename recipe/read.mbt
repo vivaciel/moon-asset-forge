@@ -157,12 +157,13 @@ fn read_asset(j : Json, path : String, book : @forge.Catalog) -> Asset raise {
     }
     return { kind: External(key, str(m, "version", path)), bounds, path, }
   }
-  let m = obj(j, path, "id children size radius anchor params")
+  let m = obj(j, path, "id children size radius anchor params spaces")
+  let spaces = read_spaces(m, path)
   let children : Array[Child] = []
   let names : Map[String, Bool] = Map([])
   for i, item in arr(m, "children", path) {
     let at = "\{path}.children[\{i}]"
-    let child = read_child(item, at, book)
+    let child = read_child(item, at, book, spaces)
     if names.contains(child.name) {
       raise @forge.Invalid(at + ".id: duplicate " + child.name)
     }

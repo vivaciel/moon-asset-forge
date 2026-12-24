@@ -50,6 +50,16 @@ fn execute(args : Array[String]) -> Unit raise {
       }
       println(detail.stringify(indent=2, escape_slash=false))
     }
+    [_, "find", file, query] => {
+      let scene = @recipe.build(load_recipe(file), book)
+      let found = scene.find(query)
+      if found.is_empty() {
+        raise @core.Invalid("no instance matches " + query)
+      }
+      for hit in found {
+        println(hit.stringify(escape_slash=false))
+      }
+    }
     [_, "freeze", file] => {
       let expanded = load_recipe(file)
       ignore(@recipe.build(expanded, book))
@@ -92,7 +102,7 @@ fn execute(args : Array[String]) -> Unit raise {
     }
     _ =>
       raise @core.Invalid(
-        "forge yard WIDTH | list [query] [recipe] | show ID | check FILE | (layout|build) FILE [DIR]",
+        "forge yard WIDTH | list [query] [recipe] | show ID | find FILE QUERY | freeze FILE | check FILE | (layout|build) FILE [DIR]",
       )
   }
 }

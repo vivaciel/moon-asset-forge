@@ -13,6 +13,7 @@ pub(all) enum Kind {
   Count(Int32, Int32)
   Flag
   RGB
+  Structured(String, (Json, String) -> Unit raise)
 }
 
 ///|
@@ -183,6 +184,7 @@ pub fn Entry::resolve(
         }
       }
       RGB => ignore(vector(value, at, 0, 255))
+      Structured(_, validate) => validate(value, at)
       Flag =>
         if !(value is True || value is False) {
           raise Invalid(at + ": expected boolean")
@@ -213,6 +215,7 @@ pub fn Entry::describe(self : Entry, full~ : Bool = false) -> Json {
         Count(a, b) => "integer [\{a}, \{b}]"
         Flag => "boolean"
         RGB => "RGB [0, 255]"
+        Structured(label, _) => label
       }
       specs[name] = {
         "type": t,
@@ -284,7 +287,10 @@ pub fn Entry::refine(
   guard self.algorithm is Generator(describe, _) else {
     raise Invalid(path + ": expected generator")
   }
-  let actual = describe(next)
+  let actual = describe(next) catch {
+    Invalid(msg) => raise Invalid(path + ": " + msg)
+    e => raise e
+  }
   if actual.size != expected.size ||
     actual.radius != expected.radius ||
     actual.anchor != expected.anchor {

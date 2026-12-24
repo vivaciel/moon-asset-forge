@@ -1,6 +1,6 @@
 """Optional independent OBJ inspection. Needs trimesh, NumPy and Pillow."""
 from pathlib import Path
-import sys
+import argparse
 
 import numpy as np
 import trimesh
@@ -47,7 +47,7 @@ def raster(points, faces, width, height):
     return z, ids, weights
 
 
-def render(path):
+def render(path, eye):
     obj = trimesh.load(path, process=False, force="mesh")
     assert obj.visual.kind == "vertex" and obj.is_winding_consistent
     assert obj.area_faces.min() > 0
@@ -57,7 +57,7 @@ def render(path):
     sun = project(points, light, 2048, 2048)
     shadow = raster(sun, faces, 2048, 2048)[0]
     width, height = 2400, 1800
-    camera = project(points, unit(np.array([0.39, 0.88, 1])), width, height)
+    camera = project(points, unit(np.array(eye)), width, height)
     _, ids, weights = raster(camera, faces, width, height)
     frame = np.full((height, width, 3), [247, 245, 238], dtype=np.uint8)
     colors = np.asarray(obj.visual.vertex_colors)[:, :3]
@@ -72,8 +72,25 @@ def render(path):
         rgb = np.einsum('ijk,ij->ik', colors[tri], w)
         shade = 0.63 + visible * (0.08 + 0.52 * strength[index])
         frame[block][mask] = np.clip(rgb * shade[:, None], 0, 255)
-    Image.fromarray(frame).resize((1200, 900), Image.Resampling.LANCZOS).save(path.with_suffix(".png"))
+    return Image.fromarray(frame).resize((1200, 900), Image.Resampling.LANCZOS)
 
 
 if __name__ == "__main__":
-    render(Path(sys.argv[1]))
+    parser = argparse.ArgumentParser()
+    parser.add_argument("path", type=Path)
+    parser.add_argument("--eye", nargs=3, type=float, default=[0.39, 0.88, 1])
+    parser.add_argument("--compare", type=Path)
+    parser.add_argument("--output", type=Path)
+    args = parser.parse_args()
+    if not (args.eye[0] or args.eye[2]):
+        parser.error("camera needs a nonvertical view direction")
+    first = render(args.path, args.eye)
+    output = args.output or args.path.with_suffix(".png")
+    if args.compare:
+        second = render(args.compare, args.eye)
+        pair = Image.new("RGB", (2400, 900), (247, 245, 238))
+        pair.paste(first, (0, 0))
+        pair.paste(second, (1200, 0))
+        pair.resize((1800, 675), Image.Resampling.LANCZOS).save(output)
+    else:
+        first.save(output)

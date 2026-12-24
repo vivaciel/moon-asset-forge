@@ -6,35 +6,84 @@ priv struct Layout {
 }
 
 ///|
+priv struct Space {
+  area : @forge.Area
+  frame : @forge.Transform
+}
+
+///|
+fn area(m : Obj, path : String) -> @forge.Area raise {
+  {
+    width: @forge.number(value(m, "width"), path + ".width", 0, 10000),
+    depth: @forge.number(value(m, "depth"), path + ".depth", 0, 10000),
+  }
+}
+
+///|
+fn read_spaces(doc : Obj, path : String) -> Map[String, Space] raise {
+  let spaces : Map[String, Space] = Map([])
+  if !doc.contains("spaces") {
+    return spaces
+  }
+  for i, j in arr(doc, "spaces", path) {
+    let at = "\{path}.spaces[\{i}]"
+    let m = obj(j, at, "id width depth position yaw pitch scale")
+    let id = identifier(m, at)
+    if spaces.contains(id) {
+      raise @forge.Invalid(at + ".id: duplicate space " + id)
+    }
+    spaces[id] = { area: area(m, at), frame: pose(m, at), }
+  }
+  spaces
+}
+
+///|
 /// A scene and a group use the same child grammar, including rule calls.
-fn read_child(item : Json, path : String, book : @forge.Catalog) -> Child raise {
+fn read_child(
+  item : Json,
+  path : String,
+  book : @forge.Catalog,
+  spaces : Map[String, Space],
+) -> Child raise {
   let common = "id asset position yaw pitch scale override seed"
   let has_rule = obj(item, path, "").contains("rule")
   let m = obj(
     item,
     path,
     if has_rule {
-      common + " rule params width depth"
+      common + " rule params width depth space"
     } else {
       common
     },
   )
+  let mut frame = pose(m, path)
   let layout = if has_rule {
     let rule = @forge.lookup(book, str(m, "rule", path), path + ".rule")
     guard rule.algorithm is Rule(_) else {
       raise @forge.Invalid(path + ".rule: expected rule")
     }
-    let width = @forge.number(value(m, "width"), path + ".width", 0, 10000)
-    let depth = @forge.number(value(m, "depth"), path + ".depth", 0, 10000)
+    let region = if m.contains("space") {
+      let id = str(m, "space", path)
+      if m.contains("width") || m.contains("depth") {
+        raise @forge.Invalid(path + ".space: remove inline dimensions")
+      }
+      guard spaces.get(id) is Some(space) else {
+        raise @forge.Invalid(path + ".space: missing " + id)
+      }
+      frame = space.frame.compose(frame)
+      space.area
+    } else {
+      area(m, path)
+    }
     let options = rule.resolve(params(m, "params", path), path + ".params")
-    Some(Layout::{ rule, area: { width, depth, }, options, })
+    Some(Layout::{ rule, area: region, options, })
   } else {
     None
   }
   {
     name: identifier(m, path),
     asset: str(m, "asset", path),
-    pose: pose(m, path),
+    pose: frame,
     patch: params(m, "override", path),
     layout,
     seed: if m.contains("seed") {
@@ -144,9 +193,11 @@ fn Scene::expand_child(
     }
     let pose = t.compose(item.pose)
     if parent is Some(n) &&
-      asset.bounds.size is Some(s) &&
-      asset_at(self.assets, n.asset, path).bounds.size is Some(box) &&
-      !fits_box(pose, s, box) {
+      !fits_parent(
+        pose,
+        asset.bounds,
+        asset_at(self.assets, n.asset, path).bounds,
+      ) {
       raise @forge.Invalid(
         path + ": " + id + "/" + item.key + " exceeds group size",
       )
@@ -161,4 +212,32 @@ fn Scene::expand_child(
       path,
     )
   }
+}
+
+///|
+/// Radius-only contracts have no vertical bound. Test horizontal clearance
+/// for upright units. A box in a circle uses a conservative bounding disc.
+fn fits_parent(
+  t : @forge.Transform,
+  unit : @forge.Footprint,
+  parent : @forge.Footprint,
+) -> Bool {
+  if parent.size is Some(box) && unit.size is Some(s) {
+    return fits_box(t, s, box)
+  }
+  let r = (match (unit.radius, unit.size) {
+      (Some(radius), _) => radius
+      (_, Some(size)) => (size.x * size.x + size.z * size.z).sqrt() / 2
+      _ => return true
+    }) *
+    t.scale
+  let p = t.position
+  if parent.radius is Some(radius) {
+    return (p.x * p.x + p.z * p.z).sqrt() + r <= radius + 1.0e-8
+  }
+  if parent.size is Some(box) {
+    return p.x.abs() + r <= box.x / 2 + 1.0e-8 &&
+      p.z.abs() + r <= box.z / 2 + 1.0e-8
+  }
+  true
 }

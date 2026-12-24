@@ -1,0 +1,36 @@
+{
+  "format": 1,
+  "seed": 17,
+  "about": {
+    "lamp": {"purpose":"展台灯具，共用车削底座、扭纹灯柱与可换轮廓的灯罩","tags":["灯","展台","旋转体"]}
+  },
+  "assets": [
+    {"id":"plinth","source":"forge/brick@1.0.0","params":{"color":[44,66,70],"width":4.4,"height":0.15,"depth":1.4}},
+    {"id":"trim","source":"forge/brick@1.0.0","params":{"color":[225,155,75],"width":4.42,"height":0.035,"depth":1.42}},
+    {"id":"foot","ref":"turnery:drum@1","params":{"radius":0.36,"height":0.14,"sides":40}},
+    {"id":"stem","ref":"turnery:spindle@1","params":{"radius":0.24,"height":0.72,"color":[46,90,86],"twist":85}},
+    {"id":"shade","ref":"turnery:pearl@1","params":{"radius":0.48,"height":0.95,"color":[241,107,62],"sides":40,"ribs":20,"cut":0.052}},
+    {"id":"collar","ref":"turnery:halo@1","params":{"radius":0.164,"height":0.075,"bore":0.25}},
+    {"id":"lamp","size":[1.12,2.55,1.12],"children":[
+      {"id":"base","asset":"foot"},
+      {"id":"shaft","asset":"stem","position":[0,0.14,0]},
+      {"id":"socket","asset":"collar","position":[0,0.82,0]},
+      {"id":"glass","asset":"shade","position":[0,0.88,0]}
+    ]}
+  ],
+  "scene": [
+    {"id":"board","asset":"plinth","position":[2,0,0.56]},
+    {"id":"stripe","asset":"trim","position":[2,0.055,0.56]},
+    {"id":"shelf","rule":"forge/pave@1.0.0","width":4,"depth":1.12,"position":[0,0.15,0],"asset":"lamp","params":{"gap":0.32}}
+  ],
+  "edits":[
+    {"id":"shelf/r0c1/glass","asset":"shade","params":{
+      "height":1.42,"color":[30,150,145],"accent":[251,197,103],
+      "profile":[[0,0.27,1],[0.08,0.42,0.1],[0.18,0.93,0],[0.26,1,0.1],[0.31,1,1],[0.34,0.91,0.8],[0.36,0.87,0],[0.68,0.56,0],[0.73,0.44,0.2],[0.78,0.35,1],[0.8,0.32,0.95],[0.86,0.28,0],[0.92,0.15,0.5],[1,0.018,1]],
+      "sides":32,"ribs":8,"cut":0.17,"twist":95}},
+    {"id":"shelf/r0c2/glass","asset":"shade","params":{
+      "height":0.69,"color":[255,213,144],"accent":[166,76,39],
+      "profile":[[0,0.24,1],[0.08,0.26,1],[0.115,1,1],[0.18,1,1],[0.21,0.98,0.05],[0.84,0.58,0],[0.865,0.56,1],[0.94,0.52,1],[1,0.05,1]],
+      "sides":40,"ribs":20,"cut":0.095}}
+  ]
+}

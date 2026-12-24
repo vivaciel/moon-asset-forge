@@ -1,0 +1,370 @@
+{
+  "namespace": "atlas",
+  "version": "1",
+  "about": {
+    "satellite": {
+      "purpose": "带十颗环排铆钉、星环和支柱的卫星台",
+      "tags": [
+        "星盘",
+        "模块",
+        "卫星"
+      ]
+    },
+    "plate": {
+      "purpose": "多圈径向刻度盘，可独立复用",
+      "tags": [
+        "刻度",
+        "星盘"
+      ]
+    },
+    "sun": {
+      "purpose": "两道倾斜轨道的太阳仪",
+      "tags": [
+        "太阳",
+        "星盘"
+      ]
+    },
+    "instrument": {
+      "purpose": "机械星盘，六个卫星台沿圆周再布局",
+      "tags": [
+        "星盘",
+        "天文",
+        "组合"
+      ]
+    }
+  },
+  "assets": [
+    {
+      "id": "body",
+      "ref": "turnery:pearl@1"
+    },
+    {
+      "id": "column",
+      "ref": "turnery:spindle@1"
+    },
+    {
+      "id": "stone",
+      "ref": "turnery:facet@1"
+    },
+    {
+      "id": "rim",
+      "ref": "turnery:halo@1"
+    },
+    {
+      "id": "pedestal",
+      "ref": "turnery:drum@1"
+    },
+    {
+      "id": "solar",
+      "ref": "turnery:pearl@1",
+      "params": {
+        "radius": 0.79,
+        "height": 1.58,
+        "color": [250, 113, 32],
+        "accent": [255, 220, 100],
+        "ribs": 16,
+        "cut": 0.047,
+        "sides": 48
+      }
+    },
+    {
+      "id": "main",
+      "ref": "turnery:spindle@1",
+      "params": {
+        "radius": 0.8,
+        "height": 1.32,
+        "color": [31, 100, 112],
+        "sides": 48
+      }
+    },
+    {
+      "id": "ecliptic",
+      "ref": "turnery:halo@1",
+      "params": {
+        "radius": 1.08,
+        "bore": 0.951,
+        "height": 0.057,
+        "sides": 80
+      }
+    },
+    {
+      "id": "inlay",
+      "ref": "turnery:halo@1",
+      "params": {
+        "radius": 3.35,
+        "bore": 0.99,
+        "height": 0.024,
+        "sides": 112
+      }
+    },
+    {
+      "id": "dial",
+      "ref": "turnery:halo@1",
+      "params": {
+        "radius": 3.895,
+        "bore": 0.986,
+        "height": 0.044,
+        "sides": 112
+      }
+    },
+    {
+      "id": "inner",
+      "ref": "turnery:halo@1",
+      "params": {
+        "radius": 1.75,
+        "bore": 0.976,
+        "height": 0.024,
+        "sides": 88
+      }
+    },
+    {
+      "id": "washer",
+      "ref": "turnery:halo@1",
+      "params": {
+        "radius": 0.56,
+        "bore": 0.935,
+        "height": 0.035,
+        "sides": 32,
+        "color": [172, 91, 49]
+      }
+    },
+    {
+      "id": "puck",
+      "ref": "turnery:drum@1",
+      "params": {
+        "radius": 0.53,
+        "height": 0.12,
+        "sides": 32,
+        "color": [44, 72, 93]
+      }
+    },
+    {
+      "id": "tick",
+      "source": "forge/brick@1.0.0",
+      "params": {
+        "width": 0.052,
+        "height": 0.058,
+        "depth": 0.23,
+        "color": [255, 211, 129]
+      }
+    },
+    {
+      "id": "hour",
+      "source": "forge/brick@1.0.0",
+      "params": {
+        "width": 0.115,
+        "height": 0.07,
+        "depth": 0.403,
+        "color": [233, 165, 71]
+      }
+    },
+    {
+      "id": "ray",
+      "source": "forge/brick@1.0.0",
+      "params": {
+        "width": 0.045,
+        "height": 0.022,
+        "depth": 0.93,
+        "color": [172, 91, 49]
+      }
+    },
+    {
+      "id": "tooth",
+      "ref": "turnery:facet@1",
+      "params": {
+        "height": 0.145,
+        "radius": 0.092,
+        "color": [233, 165, 71],
+        "accent": [255, 211, 129]
+      }
+    },
+    {
+      "id": "satellite",
+      "radius": 0.57,
+      "children": [
+        {
+          "id": "foot",
+          "asset": "puck",
+          "position": [0, 0, 0]
+        },
+        {
+          "id": "base",
+          "asset": "washer",
+          "position": [0, 0, 0]
+        },
+        {
+          "id": "studs",
+          "asset": "stone",
+          "position": [-0.495, 0.12, -0.495],
+          "rule": "forge/ring@1.0.0",
+          "width": 0.99,
+          "depth": 0.99,
+          "params": {
+            "count": 10,
+            "phase": 0,
+            "turn": 0
+          }
+        },
+        {
+          "id": "shaft",
+          "asset": "column",
+          "position": [0, 0.12, 0]
+        },
+        {
+          "id": "planet",
+          "asset": "body",
+          "position": [0, 0.97, 0]
+        },
+        {
+          "id": "orbit",
+          "asset": "rim",
+          "position": [0, 1.31, 0],
+          "pitch": 29,
+          "yaw": 24
+        }
+      ]
+    },
+    {
+      "id": "sun",
+      "radius": 1.14,
+      "children": [
+        {
+          "id": "throne",
+          "asset": "main",
+          "position": [0, 0, 0]
+        },
+        {
+          "id": "heart",
+          "asset": "solar",
+          "position": [0, 1.32, 0]
+        },
+        {
+          "id": "tropic",
+          "asset": "ecliptic",
+          "position": [0, 2.09, 0],
+          "pitch": 32,
+          "yaw": -17
+        },
+        {
+          "id": "meridian",
+          "asset": "ecliptic",
+          "position": [0, 2.09, 0],
+          "pitch": 84,
+          "yaw": 45,
+          "scale": 1.055
+        },
+        {
+          "id": "north",
+          "asset": "tooth",
+          "position": [0, 3.22, 0]
+        }
+      ]
+    },
+    {
+      "id": "plate",
+      "radius": 4,
+      "spaces": [
+        {"id": "chapter", "width": 7.6, "depth": 7.6, "position": [-3.8, 0.55, -3.8]}
+      ],
+      "children": [
+        {
+          "id": "drum",
+          "asset": "pedestal",
+          "position": [0, 0, 0]
+        },
+        {
+          "id": "rim",
+          "asset": "dial",
+          "position": [0, 0.55, 0]
+        },
+        {
+          "id": "inner",
+          "asset": "inner",
+          "position": [0, 0.55, 0]
+        },
+        {
+          "id": "orbit",
+          "asset": "inlay",
+          "position": [0, 0.55, 0]
+        },
+        {
+          "id": "hours",
+          "asset": "hour",
+          "space": "chapter",
+          "rule": "forge/ring@1.0.0",
+          "params": {
+            "count": 12,
+            "phase": 0,
+            "turn": 0
+          }
+        },
+        {
+          "id": "ticks",
+          "asset": "tick",
+          "space": "chapter",
+          "rule": "forge/ring@1.0.0",
+          "params": {
+            "count": 48,
+            "phase": 3.75,
+            "turn": 0
+          }
+        },
+        {
+          "id": "markers",
+          "asset": "tooth",
+          "position": [-3.257, 0.55, -3.257],
+          "rule": "forge/ring@1.0.0",
+          "width": 6.514,
+          "depth": 6.514,
+          "params": {
+            "count": 12,
+            "phase": 0,
+            "turn": 0
+          }
+        },
+        {
+          "id": "rays",
+          "asset": "ray",
+          "position": [-1.72, 0.55, -1.72],
+          "rule": "forge/ring@1.0.0",
+          "width": 3.44,
+          "depth": 3.44,
+          "params": {
+            "count": 24,
+            "phase": 7.5,
+            "turn": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "instrument",
+      "radius": 4,
+      "children": [
+        {
+          "id": "face",
+          "asset": "plate",
+          "position": [0, 0, 0]
+        },
+        {
+          "id": "star",
+          "asset": "sun",
+          "position": [0, 0.55, 0]
+        },
+        {
+          "id": "system",
+          "asset": "satellite",
+          "position": [-3.105, 0.55, -3.105],
+          "rule": "forge/ring@1.0.0",
+          "width": 6.21,
+          "depth": 6.21,
+          "params": {
+            "count": 6,
+            "phase": 72,
+            "turn": 0
+          }
+        }
+      ]
+    }
+  ]
+}

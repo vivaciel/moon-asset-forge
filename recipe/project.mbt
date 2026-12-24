@@ -56,7 +56,7 @@ pub fn Project::add(
   for i, j in arr(doc, "assets", origin) {
     let at = "\{origin}.assets[\{i}]"
     let raw = obj(j, at, "")
-    let name = part(identifier(raw, at), at)
+    let name = identifier(raw, at)
     let id = scope + ":" + name + "@" + version
     if self.entries.get(id) is Some(prev) {
       raise @forge.Invalid(at + ": duplicate " + id + " also in " + prev.origin)
@@ -162,7 +162,7 @@ fn instantiate(call : Obj, target : Obj, at : String) -> Obj raise {
   m["id"] = value(call, "id")
   if call.contains("params") {
     m["params"] = Json::object(
-      merge(params(target, "params", at), params(call, "params", at)),
+      overlay(params(target, "params", at), params(call, "params", at)),
     )
   }
   m
@@ -219,18 +219,41 @@ pub fn Project::search(
   let out = []
   for groups in [true, false] {
     for id, d in self.entries {
-      if d.raw.contains("children") != groups {
-        continue
-      }
+      // Follow aliases for classification only. Expansion performs strict
+      // cycle and version checks when the definition is requested.
+      let mut target = d
       let tags = d.tags.copy()
       let mut purpose = d.purpose
-      if d.raw.get("source") is Some(String(source)) &&
+      let seen : Map[String, Bool] = Map([])
+      for _ in 0..<32 {
+        guard target.raw.get("ref") is Some(String(link)) &&
+          !seen.contains(link) &&
+          self.entries.get(link) is Some(next) else {
+          break
+        }
+        seen[link] = true
+        target = next
+        if purpose == "预设" {
+          purpose = next.purpose
+        }
+        for tag in next.tags {
+          if !tags.contains(tag) {
+            tags.push(tag)
+          }
+        }
+      }
+      if target.raw.contains("children") != groups {
+        continue
+      }
+      if target.raw.get("source") is Some(String(source)) &&
         book.get(source) is Some(entry) {
         if purpose == "预设" {
           purpose = entry.purpose
         }
         for tag in entry.tags {
-          tags.push(tag)
+          if !tags.contains(tag) {
+            tags.push(tag)
+          }
         }
       }
       let info : Json = {
@@ -292,8 +315,13 @@ pub fn Project::show(
     for item in children {
       if item is Object(c) && c.get("rule") is Some(String(id)) {
         let e = @forge.lookup(book, id, key)
-        let defaults = e.resolve(params(c, "params", key), key)
-        options[str(c, "id", key)] = {
+        let child = str(c, "id", key)
+        let rules = params(params(first, "params", key), "rules", key)
+        let defaults = e.resolve(
+          merge(params(c, "params", key), params(rules, child, key)),
+          key,
+        )
+        options[child] = {
           "rule": id,
           "defaults": Json::object(defaults),
           "show": id,

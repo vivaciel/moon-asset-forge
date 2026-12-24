@@ -113,7 +113,7 @@ fn Scene::place(
 ///|
 pub fn build(data : Json, book : @forge.Catalog) -> Scene raise {
   let root = obj(
-    data, "recipe", "format seed assets scene edits about namespace version",
+    data, "recipe", "format seed assets scene edits about namespace version spaces",
   )
   ignore(@forge.number(value(root, "format"), "format", 1, 1))
   let base = seed(root, "recipe")
@@ -169,10 +169,11 @@ pub fn build(data : Json, book : @forge.Catalog) -> Scene raise {
       }
     }
   }
+  let spaces = read_spaces(root, "recipe")
   let names : Map[String, Bool] = Map([])
   for i, j in arr(root, "scene", "recipe") {
     let path = "scene[\{i}]"
-    let child = read_child(j, path, book)
+    let child = read_child(j, path, book, spaces)
     if names.contains(child.name) {
       raise @forge.Invalid(path + ".id: duplicate " + child.name)
     }
@@ -350,4 +351,25 @@ fn fits_box(t : @forge.Transform, s : @forge.Vec, size : @forge.Vec) -> Bool {
     }
   }
   true
+}
+
+///|
+/// Compact edit targets without serializing the mesh or the whole layout.
+pub fn Scene::find(self : Scene, query : String) -> Array[Json] {
+  let matches : Array[Json] = []
+  for node in self.nodes {
+    if node.id.contains(query) || node.asset.contains(query) {
+      matches.push({
+        "id": node.id,
+        "asset": node.asset,
+        "worldPosition": node.world.position.to_json(),
+        "edit": {
+          "id": node.id,
+          "asset": node.asset,
+          "params": Json::empty_object(),
+        },
+      })
+    }
+  }
+  matches
 }
