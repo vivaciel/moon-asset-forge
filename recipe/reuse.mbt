@@ -143,8 +143,13 @@ pub fn Scene::reuse(
   targets : Array[String],
   style~ : Json = Json::empty_object(),
   look~ : Bool = false,
+  donor? : Kept,
 ) -> Reuse raise {
-  let source = self.relative_nodes(id)
+  let origin = match donor {
+    Some(item) => item.scene
+    None => self
+  }
+  let source = origin.relative_nodes(id)
   let patch = obj(edit, "edit", "")
   guard !targets.is_empty() && look == patch.is_empty() else {
     raise @forge.Invalid("expected targets and edits")
@@ -152,8 +157,14 @@ pub fn Scene::reuse(
   let appearance = if look { Some(look_index(self.pack(style~))) } else { None }
   let bindings : Obj = Map([])
   let occupied : Map[String, Bool] = Map([])
-  for _, n in source {
-    occupied[n.id] = true
+  if donor is None {
+    for _, n in source {
+      occupied[n.id] = true
+    }
+  }
+  let reference = match donor {
+    Some(item) if look => Some(item.index)
+    _ => appearance
   }
   let accepted : Map[String, Scene] = Map([])
   let rows : Array[Json] = []
@@ -170,27 +181,27 @@ pub fn Scene::reuse(
     }
     let row : Obj = { "id": target }
     try {
-      let dest = self.compatible(self, source, target)
+      let dest = self.compatible(origin, source, target)
       let snapshot = self.focus(expanded, target)
-      let (delta, paths) = match appearance {
+      let (delta, paths) = match reference {
         None => (self.sparse_patch(dest, patch), Map([]))
         Some(index) => {
-          let diff = index.compare(source, index, dest)
+          let diff = index.compare(source, appearance.unwrap(), dest)
           row["before"] = diff
           let delta = if diff is Object(m) && m["mesh"] == 0 && m["pose"] == 0 {
             Json::empty_object()
           } else {
-            self.look_patch(source, dest, snapshot, book)
+            self.look_patch(origin, source, dest, snapshot, book)
           }
-          (delta, index.materials(source, dest, style))
+          (delta, index.materials(appearance.unwrap(), source, dest, style))
         }
       }
       if delta is Object(items) && items.is_empty() && paths.is_empty() {
-        if appearance is Some(index) {
+        if reference is Some(index) {
           ignore(
             index.compare(
               source,
-              index,
+              appearance.unwrap(),
               dest,
               require_mesh=true,
               require_material=true,
@@ -201,13 +212,13 @@ pub fn Scene::reuse(
         row["status"] = "same"
       } else {
         let (preview, writes) = preview_focus(snapshot, delta, book)
-        if appearance is Some(index) {
+        if reference is Some(index) {
           let isolated = look_index(preview.pack())
           ignore(
             index.compare(
               source,
               isolated,
-              preview.compatible(self, source, target),
+              preview.compatible(origin, source, target),
               require_mesh=true,
             ),
           )
@@ -289,22 +300,19 @@ pub fn Scene::reuse(
     Some(index) => index.pack
     None => self.pack(style~)
   }
-  let revised = if bindings.is_empty() {
-    None
-  } else {
-    let doc = obj(style, "style", "").copy()
-    doc["paths"] = Json::object(merge(params(doc, "paths", "style"), bindings))
-    Some(Json::object(doc))
+  let revised = match reference {
+    Some(index) => index.with_bindings(style, bindings)
+    None => None
   }
   let after = next.pack(style=revised.unwrap_or(style))
-  if appearance is Some(index) {
+  if reference is Some(index) {
     let final_index = look_index(after)
     for target in roots {
       ignore(
         index.compare(
           source,
           final_index,
-          next.compatible(self, source, target),
+          next.compatible(origin, source, target),
           require_mesh=true,
           require_material=true,
         ),

@@ -115,6 +115,7 @@ fn LookIndex::compare(
 /// introducing any child override. Every pass must settle another level.
 fn Scene::look_patch(
   self : Scene,
+  origin : Scene,
   source : Map[String, Node],
   dest : Map[String, Node],
   snapshot : Json,
@@ -159,7 +160,7 @@ fn Scene::look_patch(
       patch[key] = value
     }
     let (trial, _) = preview_focus(snapshot, Json::object(patch), book)
-    current = trial.compatible(self, source, root)
+    current = trial.compatible(origin, source, root)
   }
   raise @forge.Invalid(root + ": cannot match parameters")
 }
@@ -167,6 +168,7 @@ fn Scene::look_patch(
 ///|
 fn LookIndex::materials(
   self : LookIndex,
+  receiver : LookIndex,
   source : Map[String, Node],
   dest : Map[String, Node],
   style : Json,
@@ -176,7 +178,14 @@ fn LookIndex::materials(
   for key, n in source {
     let t = dest[key]
     let a = self.visible(n.id)
-    let b = self.visible(t.id)
+    let b = receiver.visible(t.id)
+    if a.get("material") is Some(String(name)) &&
+      receiver.palette().get(name) is Some(existing) &&
+      existing != self.palette()[name] {
+      raise @forge.Invalid(
+        name + ": different material definition, rename explicitly",
+      )
+    }
     if a.get("material") is Some(material) &&
       b.get("material") != Some(material) {
       if paths.contains(t.id) {
@@ -186,4 +195,38 @@ fn LookIndex::materials(
     }
   }
   additions
+}
+
+///|
+fn LookIndex::palette(self : LookIndex) -> Obj raise {
+  params(obj(self.pack.manifest, "pack", ""), "materials", "pack")
+}
+
+///|
+/// Only import materials referenced by new path bindings. The destination
+/// palette never changes under the feet of existing instances.
+fn LookIndex::with_bindings(
+  self : LookIndex,
+  style : Json,
+  bindings : Obj,
+) -> Json? raise {
+  if bindings.is_empty() {
+    return None
+  }
+  let doc = obj(style, "style", "").copy()
+  doc["paths"] = Json::object(merge(params(doc, "paths", "style"), bindings))
+  let palette = params(doc, "materials", "style").copy()
+  let from = self.palette()
+  let mut changed = false
+  for _, row in bindings {
+    let name = str(obj(row, "path", ""), "material", "path")
+    if name != "default" && !palette.contains(name) {
+      palette[name] = from[name]
+      changed = true
+    }
+  }
+  if changed {
+    doc["materials"] = Json::object(palette)
+  }
+  Some(Json::object(doc))
 }

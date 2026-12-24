@@ -318,3 +318,38 @@ test "reuse checks the source and disjoint target set, preserving other fields" 
     "overlapping",
   )
 }
+
+///|
+test "kept recipe replays after its original project goes away" {
+  let book = @library.catalog()
+  let project = @recipe.Project::new()
+  let doc = @recipe.merge_edits(
+    repeated_probe("forge/rounded-box@1", ["unit", "other"]),
+    [{ "id": "unit", "asset": "probe", "params": { "color": [3, 4, 5] } }],
+  )
+  let scene = @recipe.build(doc, book)
+  let saved = project.keep(scene, doc, doc, "unit", book)
+  let item = @recipe.Kept::open(saved, book)
+  let empty : Json = { "format": 1, "seed": 34, "assets": [], "scene": [] }
+  let placement : Json = { "id": "reused", "position": [1, 0, 0] }
+  let result = item.place(@recipe.Project::new(), empty, placement, book)
+  guard result.copy is Some(copy) else { fail("missing copy") }
+  let placed = @recipe.build(copy, book)
+  assert_eq(placed.count(), 1)
+  assert_true(
+    placed.take("reused") is Object(m) &&
+    m["edit"] == { ".": { "color": [3, 4, 5] } },
+  )
+  let fresh = repeated_probe("forge/rounded-box@1", ["unit", "third"])
+  let borrowed = @recipe.build(fresh, book).reuse(
+    fresh,
+    fresh,
+    book,
+    "unit",
+    {},
+    ["unit"],
+    look=true,
+    donor=item,
+  )
+  assert_true(borrowed.report is Object(m) && m["applied"] == 1)
+}

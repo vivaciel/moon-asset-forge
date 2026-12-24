@@ -3,10 +3,12 @@ name: moon-asset-forge
 description: 在 MoonAssetForge 中查找、编写和复用 MoonBit 部件与布局规则，隔离预览并精修单个实例，按分区导出布局、OBJ 和实时网格包。
 ---
 
-## 先找现场的一件
+## 先看项目已有成果
 
 在项目根目录运行 `moon build --target native --debug`。以下 forge 指 `_build/native/debug/build/cmd/forge/forge.exe`。用 `forge help` 看短用法。
 
+- 新项目接手先运行 `forge shelf` 或 `forge shelf 海蓝坐垫`。看 `kept`、来源和用途，拿命中的完整版本名查 `forge shelf sea-seat@1`。标准件仍用 `show ID --example` 和 ref。
+- `forge place sea-seat@1 - NEW` 新建一件可改的实例，换成已有配方路径可追加。已有目标用 `forge borrow sea-seat@1 FILE NEW --to PICK`，只借参数加 `--edit`。继续用 NEW/result.json 和输出的 style.json。作者用 `forge keep PICK 名称@版本` 显式收录，样式另传 `--style FILE`。见[跨场景接手](docs/handoff.md)。
 - 只有中文名时用 `forge locate FILE 关键词 [--zone 区键] [--labels story.json] [--in 地名] [--in 子件名]`。例如 `forge locate examples/cafe.json 坐垫 --in 靠窗双人桌 --in 左椅`。
 - `edited` 表示有独立编辑。用 `--id ID` 精查，`--children ID` 看直接子件，`--under ID` 查后代。`--save PICK.json` 只保存唯一命中。查库用 `list` 和 `show ID --brief`，提取可用配方用 `show ID --example`。见[查找与别名](docs/discovery.md#先查现场)。
 - 对已保存的唯一选择运行 `forge try-edit PICK.json '{"color":[10,60,90]}' WORK`。核对变化和预览后用 `forge focus-apply WORK` 生成副本，最后 `forge check-edit WORK 原包清单 [STYLE]`。每稿用新目录。详见[四步改色](docs/discovery.md#四步改色)。

@@ -1,0 +1,1375 @@
+{
+  "format": 1,
+  "info": {
+    "asset": "cafe:coralChair@1",
+    "registeredAs": "cafe:coralChair@1",
+    "source": "recipe/group@1",
+    "instance": "cafe/seaTable/left",
+    "footprint": {
+      "size": [
+        0.52,
+        0.9,
+        0.51
+      ],
+      "radius": null,
+      "cylinderHeight": null,
+      "anchor": [
+        0,
+        0,
+        0
+      ]
+    },
+    "nodes": 12,
+    "edits": 1,
+    "purpose": "海蓝坐垫餐椅，保留朱红靠背",
+    "tags": [
+      "海蓝坐垫",
+      "餐椅",
+      "蓝椅",
+      "咖啡馆",
+      "莓铃湾"
+    ],
+    "requires": [
+      "forge/rounded-box@1",
+      "forge/lathe@1.0.0"
+    ],
+    "materials": [
+      "default"
+    ],
+    "id": "sea-seat@1",
+    "kind": "kept",
+    "version": "1",
+    "editMode": "intent",
+    "origin": "莓铃湾第四稿 · 看海的双人桌",
+    "note": "从左椅采用的改色。整件保留红靠背，--edit 只借蓝坐面。"
+  },
+  "recipe": {
+    "format": 1,
+    "seed": 42,
+    "assets": [
+      {
+        "id": "cafe:coralChair@1",
+        "size": [
+          0.52,
+          0.9,
+          0.51
+        ],
+        "children": [
+          {
+            "id": "chairFrame",
+            "asset": "cafe:chairFrame@1"
+          },
+          {
+            "id": "seat",
+            "asset": "cafe:cushion@1",
+            "position": [
+              0.012,
+              0.439,
+              0
+            ],
+            "override": {
+              "color": [
+                223,
+                74,
+                48
+              ]
+            }
+          },
+          {
+            "id": "pad",
+            "asset": "cafe:pad@1",
+            "position": [
+              -0.166,
+              0.691,
+              0
+            ],
+            "override": {
+              "color": [
+                223,
+                74,
+                48
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "id": "cafe:chairFrame@1",
+        "size": [
+          0.51,
+          0.9,
+          0.5
+        ],
+        "children": [
+          {
+            "id": "leg00",
+            "asset": "cafe:leg@1",
+            "position": [
+              -0.17,
+              0,
+              -0.18
+            ]
+          },
+          {
+            "id": "leg01",
+            "asset": "cafe:leg@1",
+            "position": [
+              -0.17,
+              0,
+              0.18
+            ]
+          },
+          {
+            "id": "leg10",
+            "asset": "cafe:leg@1",
+            "position": [
+              0.17,
+              0,
+              -0.18
+            ]
+          },
+          {
+            "id": "leg11",
+            "asset": "cafe:leg@1",
+            "position": [
+              0.17,
+              0,
+              0.18
+            ]
+          },
+          {
+            "id": "frame",
+            "asset": "cafe:frame@1",
+            "position": [
+              0,
+              0.385,
+              0
+            ]
+          },
+          {
+            "id": "a",
+            "asset": "cafe:stile@1",
+            "position": [
+              -0.203,
+              0.425,
+              -0.193
+            ]
+          },
+          {
+            "id": "b",
+            "asset": "cafe:stile@1",
+            "position": [
+              -0.203,
+              0.425,
+              0.193
+            ]
+          },
+          {
+            "id": "rail",
+            "asset": "cafe:rail@1",
+            "position": [
+              -0.2,
+              0.78,
+              0
+            ]
+          }
+        ]
+      },
+      {
+        "id": "cafe:cushion@1",
+        "source": "forge/rounded-box@1",
+        "params": {
+          "width": 0.426,
+          "height": 0.079,
+          "depth": 0.441,
+          "color": [
+            34,
+            122,
+            118
+          ],
+          "bevel": 0.037,
+          "segments": 2
+        }
+      },
+      {
+        "id": "cafe:pad@1",
+        "source": "forge/rounded-box@1",
+        "params": {
+          "width": 0.064,
+          "height": 0.162,
+          "depth": 0.422,
+          "color": [
+            34,
+            122,
+            118
+          ],
+          "bevel": 0.03,
+          "segments": 2
+        }
+      },
+      {
+        "id": "cafe:leg@1",
+        "source": "forge/lathe@1.0.0",
+        "params": {
+          "radius": 0.026,
+          "height": 0.385,
+          "color": [
+            94,
+            48,
+            37
+          ],
+          "sides": 10,
+          "accent": [
+            245,
+            170,
+            61
+          ],
+          "profile": [
+            [
+              0,
+              0.66,
+              1
+            ],
+            [
+              0.095,
+              0.73,
+              1
+            ],
+            [
+              0.1,
+              0.735,
+              0
+            ],
+            [
+              1,
+              1,
+              0
+            ]
+          ]
+        }
+      },
+      {
+        "id": "cafe:frame@1",
+        "source": "forge/rounded-box@1",
+        "params": {
+          "width": 0.434,
+          "height": 0.054,
+          "depth": 0.456,
+          "color": [
+            164,
+            85,
+            45
+          ],
+          "bevel": 0.014,
+          "segments": 1
+        }
+      },
+      {
+        "id": "cafe:stile@1",
+        "source": "forge/rounded-box@1",
+        "params": {
+          "width": 0.046,
+          "height": 0.464,
+          "depth": 0.04,
+          "color": [
+            164,
+            85,
+            45
+          ],
+          "bevel": 0.012,
+          "segments": 1
+        }
+      },
+      {
+        "id": "cafe:rail@1",
+        "source": "forge/rounded-box@1",
+        "params": {
+          "width": 0.071,
+          "height": 0.115,
+          "depth": 0.486,
+          "color": [
+            164,
+            85,
+            45
+          ],
+          "bevel": 0.029,
+          "segments": 2
+        }
+      }
+    ],
+    "about": {
+      "cafe:coralChair@1": {
+        "purpose": "双面软垫餐椅，椅背在局部负 X 侧",
+        "tags": [
+          "椅子",
+          "餐椅",
+          "咖啡馆"
+        ]
+      },
+      "cafe:chairFrame@1": {
+        "purpose": "带黄铜脚套的木椅架",
+        "tags": [
+          "家具",
+          "木椅"
+        ]
+      },
+      "cafe:cushion@1": {
+        "purpose": "餐椅坐垫",
+        "tags": [
+          "坐面",
+          "坐垫",
+          "椅垫",
+          "圆角",
+          "倒角",
+          "分面",
+          "木板",
+          "砖"
+        ]
+      },
+      "cafe:pad@1": {
+        "purpose": "餐椅靠背软垫",
+        "tags": [
+          "靠背",
+          "椅背",
+          "背垫",
+          "圆角",
+          "倒角",
+          "分面",
+          "木板",
+          "砖"
+        ]
+      },
+      "cafe:leg@1": {
+        "purpose": "绕 Y 轴旋转截面，生成车削实体、空心套环或扭纹构件",
+        "tags": [
+          "旋转体",
+          "lathe",
+          "轮廓",
+          "柱",
+          "球",
+          "环"
+        ]
+      },
+      "cafe:frame@1": {
+        "purpose": "带可调圆角与曲面法线的盒体",
+        "tags": [
+          "圆角",
+          "倒角",
+          "分面",
+          "木板",
+          "砖"
+        ]
+      },
+      "cafe:stile@1": {
+        "purpose": "带可调圆角与曲面法线的盒体",
+        "tags": [
+          "圆角",
+          "倒角",
+          "分面",
+          "木板",
+          "砖"
+        ]
+      },
+      "cafe:rail@1": {
+        "purpose": "带可调圆角与曲面法线的盒体",
+        "tags": [
+          "圆角",
+          "倒角",
+          "分面",
+          "木板",
+          "砖"
+        ]
+      }
+    },
+    "scene": [
+      {
+        "id": "unit",
+        "asset": "cafe:coralChair@1",
+        "override": {}
+      }
+    ],
+    "edits": [
+      {
+        "id": "unit/seat",
+        "asset": "cafe:cushion@1",
+        "params": {
+          "color": [
+            24,
+            105,
+            166
+          ]
+        }
+      }
+    ]
+  },
+  "style": {
+    "paths": {},
+    "materials": {
+      "default": {
+        "baseColor": [
+          1,
+          1,
+          1
+        ],
+        "roughness": 0.8,
+        "metallic": 0
+      }
+    }
+  },
+  "edit": {
+    "seat": {
+      "color": [
+        24,
+        105,
+        166
+      ]
+    }
+  },
+  "proof": {
+    "format": 1,
+    "unit": "m",
+    "handedness": "right",
+    "up": "+Y",
+    "forward": "-Z",
+    "rotation": "XYZW",
+    "transform": "local scale, rotate, translate",
+    "random": "forge-seed@1",
+    "assets": [
+      {
+        "id": "cafe:coralChair@1",
+        "size": [
+          0.52,
+          0.9,
+          0.51
+        ],
+        "radius": null,
+        "anchor": [
+          0,
+          0,
+          0
+        ],
+        "source": "recipe/group@1"
+      },
+      {
+        "id": "cafe:chairFrame@1",
+        "size": [
+          0.51,
+          0.9,
+          0.5
+        ],
+        "radius": null,
+        "anchor": [
+          0,
+          0,
+          0
+        ],
+        "source": "recipe/group@1"
+      },
+      {
+        "id": "cafe:cushion@1",
+        "size": [
+          0.426,
+          0.079,
+          0.441
+        ],
+        "radius": null,
+        "anchor": [
+          0,
+          0,
+          0
+        ],
+        "source": "forge/rounded-box@1",
+        "params": {
+          "width": 0.426,
+          "height": 0.079,
+          "depth": 0.441,
+          "color": [
+            34,
+            122,
+            118
+          ],
+          "bevel": 0.037,
+          "segments": 2,
+          "smooth": true
+        }
+      },
+      {
+        "id": "cafe:pad@1",
+        "size": [
+          0.064,
+          0.162,
+          0.422
+        ],
+        "radius": null,
+        "anchor": [
+          0,
+          0,
+          0
+        ],
+        "source": "forge/rounded-box@1",
+        "params": {
+          "width": 0.064,
+          "height": 0.162,
+          "depth": 0.422,
+          "color": [
+            34,
+            122,
+            118
+          ],
+          "bevel": 0.03,
+          "segments": 2,
+          "smooth": true
+        }
+      },
+      {
+        "id": "cafe:leg@1",
+        "size": null,
+        "radius": 0.026,
+        "anchor": [
+          0,
+          0,
+          0
+        ],
+        "source": "forge/lathe@1.0.0",
+        "params": {
+          "radius": 0.026,
+          "height": 0.385,
+          "profile": [
+            [
+              0,
+              0.66,
+              1
+            ],
+            [
+              0.095,
+              0.73,
+              1
+            ],
+            [
+              0.1,
+              0.735,
+              0
+            ],
+            [
+              1,
+              1,
+              0
+            ]
+          ],
+          "sides": 10,
+          "bore": 0,
+          "cut": 0,
+          "ribs": 8,
+          "twist": 0,
+          "color": [
+            94,
+            48,
+            37
+          ],
+          "accent": [
+            245,
+            170,
+            61
+          ]
+        }
+      },
+      {
+        "id": "cafe:frame@1",
+        "size": [
+          0.434,
+          0.054,
+          0.456
+        ],
+        "radius": null,
+        "anchor": [
+          0,
+          0,
+          0
+        ],
+        "source": "forge/rounded-box@1",
+        "params": {
+          "width": 0.434,
+          "height": 0.054,
+          "depth": 0.456,
+          "color": [
+            164,
+            85,
+            45
+          ],
+          "bevel": 0.014,
+          "segments": 1,
+          "smooth": true
+        }
+      },
+      {
+        "id": "cafe:stile@1",
+        "size": [
+          0.046,
+          0.464,
+          0.04
+        ],
+        "radius": null,
+        "anchor": [
+          0,
+          0,
+          0
+        ],
+        "source": "forge/rounded-box@1",
+        "params": {
+          "width": 0.046,
+          "height": 0.464,
+          "depth": 0.04,
+          "color": [
+            164,
+            85,
+            45
+          ],
+          "bevel": 0.012,
+          "segments": 1,
+          "smooth": true
+        }
+      },
+      {
+        "id": "cafe:rail@1",
+        "size": [
+          0.071,
+          0.115,
+          0.486
+        ],
+        "radius": null,
+        "anchor": [
+          0,
+          0,
+          0
+        ],
+        "source": "forge/rounded-box@1",
+        "params": {
+          "width": 0.071,
+          "height": 0.115,
+          "depth": 0.486,
+          "color": [
+            164,
+            85,
+            45
+          ],
+          "bevel": 0.029,
+          "segments": 2,
+          "smooth": true
+        }
+      }
+    ],
+    "instances": [
+      {
+        "id": "unit",
+        "parent": null,
+        "asset": "cafe:coralChair@1",
+        "position": [
+          0,
+          0,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "seed": 12966306,
+        "params": {}
+      },
+      {
+        "id": "unit/chairFrame",
+        "parent": "unit",
+        "asset": "cafe:chairFrame@1",
+        "position": [
+          0,
+          0,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "seed": 2065509544,
+        "params": {}
+      },
+      {
+        "id": "unit/chairFrame/leg00",
+        "parent": "unit/chairFrame",
+        "asset": "cafe:leg@1",
+        "position": [
+          -0.17,
+          0,
+          -0.18
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "seed": 1194444715,
+        "params": {
+          "radius": 0.026,
+          "height": 0.385,
+          "profile": [
+            [
+              0,
+              0.66,
+              1
+            ],
+            [
+              0.095,
+              0.73,
+              1
+            ],
+            [
+              0.1,
+              0.735,
+              0
+            ],
+            [
+              1,
+              1,
+              0
+            ]
+          ],
+          "sides": 10,
+          "bore": 0,
+          "cut": 0,
+          "ribs": 8,
+          "twist": 0,
+          "color": [
+            94,
+            48,
+            37
+          ],
+          "accent": [
+            245,
+            170,
+            61
+          ]
+        },
+        "mesh": "m7784a246a9f12af5",
+        "material": "default"
+      },
+      {
+        "id": "unit/chairFrame/leg01",
+        "parent": "unit/chairFrame",
+        "asset": "cafe:leg@1",
+        "position": [
+          -0.17,
+          0,
+          0.18
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "seed": 1942710583,
+        "params": {
+          "radius": 0.026,
+          "height": 0.385,
+          "profile": [
+            [
+              0,
+              0.66,
+              1
+            ],
+            [
+              0.095,
+              0.73,
+              1
+            ],
+            [
+              0.1,
+              0.735,
+              0
+            ],
+            [
+              1,
+              1,
+              0
+            ]
+          ],
+          "sides": 10,
+          "bore": 0,
+          "cut": 0,
+          "ribs": 8,
+          "twist": 0,
+          "color": [
+            94,
+            48,
+            37
+          ],
+          "accent": [
+            245,
+            170,
+            61
+          ]
+        },
+        "mesh": "m7784a246a9f12af5",
+        "material": "default"
+      },
+      {
+        "id": "unit/chairFrame/leg10",
+        "parent": "unit/chairFrame",
+        "asset": "cafe:leg@1",
+        "position": [
+          0.17,
+          0,
+          -0.18
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "seed": 1221375437,
+        "params": {
+          "radius": 0.026,
+          "height": 0.385,
+          "profile": [
+            [
+              0,
+              0.66,
+              1
+            ],
+            [
+              0.095,
+              0.73,
+              1
+            ],
+            [
+              0.1,
+              0.735,
+              0
+            ],
+            [
+              1,
+              1,
+              0
+            ]
+          ],
+          "sides": 10,
+          "bore": 0,
+          "cut": 0,
+          "ribs": 8,
+          "twist": 0,
+          "color": [
+            94,
+            48,
+            37
+          ],
+          "accent": [
+            245,
+            170,
+            61
+          ]
+        },
+        "mesh": "m7784a246a9f12af5",
+        "material": "default"
+      },
+      {
+        "id": "unit/chairFrame/leg11",
+        "parent": "unit/chairFrame",
+        "asset": "cafe:leg@1",
+        "position": [
+          0.17,
+          0,
+          0.18
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "seed": 1849645134,
+        "params": {
+          "radius": 0.026,
+          "height": 0.385,
+          "profile": [
+            [
+              0,
+              0.66,
+              1
+            ],
+            [
+              0.095,
+              0.73,
+              1
+            ],
+            [
+              0.1,
+              0.735,
+              0
+            ],
+            [
+              1,
+              1,
+              0
+            ]
+          ],
+          "sides": 10,
+          "bore": 0,
+          "cut": 0,
+          "ribs": 8,
+          "twist": 0,
+          "color": [
+            94,
+            48,
+            37
+          ],
+          "accent": [
+            245,
+            170,
+            61
+          ]
+        },
+        "mesh": "m7784a246a9f12af5",
+        "material": "default"
+      },
+      {
+        "id": "unit/chairFrame/frame",
+        "parent": "unit/chairFrame",
+        "asset": "cafe:frame@1",
+        "position": [
+          0,
+          0.385,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "seed": 1965328059,
+        "params": {
+          "width": 0.434,
+          "height": 0.054,
+          "depth": 0.456,
+          "color": [
+            164,
+            85,
+            45
+          ],
+          "bevel": 0.014,
+          "segments": 1,
+          "smooth": true
+        },
+        "size": [
+          0.434,
+          0.054,
+          0.456
+        ],
+        "radius": null,
+        "anchor": [
+          0,
+          0,
+          0
+        ],
+        "sockets": {
+          "top": {
+            "position": [
+              0,
+              0.054,
+              0
+            ],
+            "rotation": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "scale": 1
+          }
+        },
+        "mesh": "mc599a396d6535bd",
+        "material": "default"
+      },
+      {
+        "id": "unit/chairFrame/a",
+        "parent": "unit/chairFrame",
+        "asset": "cafe:stile@1",
+        "position": [
+          -0.203,
+          0.425,
+          -0.193
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "seed": 1071068417,
+        "params": {
+          "width": 0.046,
+          "height": 0.464,
+          "depth": 0.04,
+          "color": [
+            164,
+            85,
+            45
+          ],
+          "bevel": 0.012,
+          "segments": 1,
+          "smooth": true
+        },
+        "size": [
+          0.046,
+          0.464,
+          0.04
+        ],
+        "radius": null,
+        "anchor": [
+          0,
+          0,
+          0
+        ],
+        "sockets": {
+          "top": {
+            "position": [
+              0,
+              0.464,
+              0
+            ],
+            "rotation": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "scale": 1
+          }
+        },
+        "mesh": "ma3d1eaec0b41072b",
+        "material": "default"
+      },
+      {
+        "id": "unit/chairFrame/b",
+        "parent": "unit/chairFrame",
+        "asset": "cafe:stile@1",
+        "position": [
+          -0.203,
+          0.425,
+          0.193
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "seed": 1053944976,
+        "params": {
+          "width": 0.046,
+          "height": 0.464,
+          "depth": 0.04,
+          "color": [
+            164,
+            85,
+            45
+          ],
+          "bevel": 0.012,
+          "segments": 1,
+          "smooth": true
+        },
+        "size": [
+          0.046,
+          0.464,
+          0.04
+        ],
+        "radius": null,
+        "anchor": [
+          0,
+          0,
+          0
+        ],
+        "sockets": {
+          "top": {
+            "position": [
+              0,
+              0.464,
+              0
+            ],
+            "rotation": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "scale": 1
+          }
+        },
+        "mesh": "ma3d1eaec0b41072b",
+        "material": "default"
+      },
+      {
+        "id": "unit/chairFrame/rail",
+        "parent": "unit/chairFrame",
+        "asset": "cafe:rail@1",
+        "position": [
+          -0.2,
+          0.78,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "seed": 1863139115,
+        "params": {
+          "width": 0.071,
+          "height": 0.115,
+          "depth": 0.486,
+          "color": [
+            164,
+            85,
+            45
+          ],
+          "bevel": 0.029,
+          "segments": 2,
+          "smooth": true
+        },
+        "size": [
+          0.071,
+          0.115,
+          0.486
+        ],
+        "radius": null,
+        "anchor": [
+          0,
+          0,
+          0
+        ],
+        "sockets": {
+          "top": {
+            "position": [
+              0,
+              0.115,
+              0
+            ],
+            "rotation": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "scale": 1
+          }
+        },
+        "mesh": "mdd40fd6baab7de95",
+        "material": "default"
+      },
+      {
+        "id": "unit/seat",
+        "parent": "unit",
+        "asset": "cafe:cushion@1",
+        "position": [
+          0.012,
+          0.439,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "seed": 772263357,
+        "params": {
+          "width": 0.426,
+          "height": 0.079,
+          "depth": 0.441,
+          "color": [
+            24,
+            105,
+            166
+          ],
+          "bevel": 0.037,
+          "segments": 2,
+          "smooth": true
+        },
+        "size": [
+          0.426,
+          0.079,
+          0.441
+        ],
+        "radius": null,
+        "anchor": [
+          0,
+          0,
+          0
+        ],
+        "sockets": {
+          "top": {
+            "position": [
+              0,
+              0.079,
+              0
+            ],
+            "rotation": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "scale": 1
+          }
+        },
+        "mesh": "m503abd6c15ccd27",
+        "material": "default"
+      },
+      {
+        "id": "unit/pad",
+        "parent": "unit",
+        "asset": "cafe:pad@1",
+        "position": [
+          -0.166,
+          0.691,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "seed": 750278635,
+        "params": {
+          "width": 0.064,
+          "height": 0.162,
+          "depth": 0.422,
+          "color": [
+            223,
+            74,
+            48
+          ],
+          "bevel": 0.03,
+          "segments": 2,
+          "smooth": true
+        },
+        "size": [
+          0.064,
+          0.162,
+          0.422
+        ],
+        "radius": null,
+        "anchor": [
+          0,
+          0,
+          0
+        ],
+        "sockets": {
+          "top": {
+            "position": [
+              0,
+              0.162,
+              0
+            ],
+            "rotation": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "scale": 1
+          }
+        },
+        "mesh": "m6d284c3b71048291",
+        "material": "default"
+      }
+    ],
+    "packVersion": 1,
+    "zone": null,
+    "meshes": {
+      "m7784a246a9f12af5": "meshes/m7784a246a9f12af5.json",
+      "mc599a396d6535bd": "meshes/mc599a396d6535bd.json",
+      "ma3d1eaec0b41072b": "meshes/ma3d1eaec0b41072b.json",
+      "mdd40fd6baab7de95": "meshes/mdd40fd6baab7de95.json",
+      "m503abd6c15ccd27": "meshes/m503abd6c15ccd27.json",
+      "m6d284c3b71048291": "meshes/m6d284c3b71048291.json"
+    },
+    "materials": {
+      "default": {
+        "baseColor": [
+          1,
+          1,
+          1
+        ],
+        "roughness": 0.8,
+        "metallic": 0
+      }
+    }
+  }
+}

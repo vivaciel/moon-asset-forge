@@ -23,6 +23,13 @@ fn execute(args : Array[String]) -> Unit raise {
   let book = @project.catalog()
   match args {
     [_, "help"] | [_, "--help"] | [_, "locate", "--help"] => locate_help()
+    [_, "shelf"] => shelf(book, "", 0)
+    [_, "shelf", query] => shelf(book, query, 0)
+    [_, "shelf", "--offset", n] => shelf(book, "", shelf_offset(n))
+    [_, "shelf", query, "--offset", n] => shelf(book, query, shelf_offset(n))
+    [_, "keep", input, key, .. flags] => keep_item(book, input, key, flags)
+    [_, "place" | "borrow" as op, key, file, dir, .. flags] =>
+      use_item(book, op, key, file, dir, flags)
     [_, "take", pick, dest, "--look"] =>
       take_edit(book, pick, dest, Json::null(), look=true)
     [_, "take", pick, dest] => take_edit(book, pick, dest, Json::null())

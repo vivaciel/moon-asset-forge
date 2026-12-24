@@ -101,6 +101,44 @@ fn reuse_edit(
       "reuse INTENT NEW [--style FILE] [--file FILE] (--to PICK... | --ids ID... | --set SET)",
     )
   }
+  let (original, id, origin, look, edit) = read_intent(book, path)
+  let input = file.unwrap_or(origin)
+  let selection = if input == origin {
+    original
+  } else {
+    let candidate = select_instance(book, input, None, id)
+    guard candidate.context is Object(c) && original.context is Object(o) else {
+      raise @core.Invalid("missing selection")
+    }
+    let check = c.copy()
+    check["file"] = o["file"]
+    if check != o {
+      raise @core.Invalid("stale source in target file")
+    }
+    candidate
+  }
+  apply_reuse(
+    book,
+    selection.source,
+    selection.expanded,
+    selection.scene,
+    id,
+    edit,
+    look,
+    style,
+    input,
+    flags[i:],
+    path,
+    dir,
+    None,
+  )
+}
+
+///|
+fn read_intent(
+  book : @core.Catalog,
+  path : String,
+) -> (Selection, String, String, Bool, Json) raise {
   guard read(path) is Object(m) &&
     m.get("format") == Some(1) &&
     m.get("pick") is Some(pick) &&
@@ -130,27 +168,32 @@ fn reuse_edit(
     }
     ignore(@recipe.preview_focus(snapshot, Json::object(edit), book))
   }
-  let input = file.unwrap_or(origin)
-  let selection = if input == origin {
-    original
-  } else {
-    let candidate = select_instance(book, input, None, id)
-    guard candidate.context is Object(c) && original.context is Object(o) else {
-      raise @core.Invalid("missing selection")
-    }
-    let check = c.copy()
-    check["file"] = o["file"]
-    if check != o {
-      raise @core.Invalid("stale source in target file")
-    }
-    candidate
-  }
+  (original, id, origin, look, Json::object(edit))
+}
+
+///|
+fn apply_reuse(
+  book : @core.Catalog,
+  raw : Json,
+  expanded : Json,
+  scene : @recipe.Scene,
+  id : String,
+  edit : Json,
+  look : Bool,
+  style : Json?,
+  input : String,
+  flags : ArrayView[String],
+  path : String,
+  dir : String,
+  donor : @recipe.Kept?,
+) -> Unit raise {
+  let i = 0
   let targets = []
   let mut skipped = false
   for arg in flags[i + 1:] {
     if flags[i] == "--set" {
-      for key in resolve_set(book, arg, input, selection.source) {
-        if key == id {
+      for key in resolve_set(book, arg, input, raw) {
+        if donor is None && key == id {
           skipped = true
         } else {
           targets.push(key)
@@ -161,7 +204,7 @@ fn reuse_edit(
       }
     } else if flags[i] == "--to" {
       let (dest, key, f) = resolve_pick(book, arg, read(arg))
-      if f != input || dest.region is Some(_) || dest.source != selection.source {
+      if f != input || dest.region is Some(_) || dest.source != raw {
         raise @core.Invalid(arg + ": target belongs to another recipe")
       }
       targets.push(key)
@@ -169,19 +212,22 @@ fn reuse_edit(
       targets.push(arg)
     }
   }
-  let batch = selection.scene.reuse(
-    selection.source,
-    selection.expanded,
+  let batch = scene.reuse(
+    raw,
+    expanded,
     book,
     id,
-    Json::object(edit),
+    edit,
     targets,
     style?,
     look~,
+    donor?,
   )
-  guard batch.report is Object(report) &&
-    report.get("targets") is Some(Array(rows)) else {
+  guard batch.report is Object(report) else {
     raise @core.Invalid("invalid reuse report")
+  }
+  if donor is Some(_) {
+    report["source"] = Json::string(path)
   }
   if flags[i] == "--set" {
     report["set"] = Json::string(flags[i + 1])
@@ -195,6 +241,20 @@ fn reuse_edit(
     } else {
       Json::string("provided")
     }
+  }
+  write_reuse(batch, path, dir, flags[i] == "--set")
+}
+
+///|
+fn write_reuse(
+  batch : @recipe.Reuse,
+  path : String,
+  dir : String,
+  group : Bool,
+) -> Unit raise {
+  guard batch.report is Object(report) &&
+    report.get("targets") is Some(Array(rows)) else {
+    raise @core.Invalid("invalid result")
   }
   @fs.create_dir(dir)
   if batch.copy is Some(doc) && batch.pack is Some(pack) {
@@ -220,7 +280,7 @@ fn reuse_edit(
   report["intent"] = Json::string(path)
   save_new(dir + "/report.json", batch.report)
   let summary = report.copy()
-  let sample = if flags[i] == "--set" {
+  let sample = if group {
     // Surface exceptions before repeated successes, even on the last page.
     let examples = []
     for status in ["conflict", "unchecked", "applied", "same"] {
@@ -244,7 +304,7 @@ fn reuse_edit(
   if summary.get("impact") is Some(Object(impact)) {
     let copy = impact.copy()
     copy.remove("scope")
-    if flags[i] == "--set" &&
+    if group &&
       copy.get("changes") is Some(Array(diff)) &&
       diff.length() > 2 &&
       copy.get("omitted") is Some(Number(omitted, ..)) {

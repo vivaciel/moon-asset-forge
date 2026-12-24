@@ -96,8 +96,9 @@ fn Scene::pack_diff(
   roots : Array[String],
   before : Pack,
   after : Pack,
+  adding~ : Bool = false,
 ) -> Json raise {
-  let a = self.branches(roots)
+  let a = if adding { Map([]) } else { self.branches(roots) }
   let b = next.branches(roots)
   let old = layout_rows(obj(before.manifest, "before", ""))
   let fresh = layout_rows(obj(after.manifest, "after", ""))

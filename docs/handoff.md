@@ -1,0 +1,53 @@
+# 跨场景接手
+
+## 从项目找上一位作者的成果
+
+在项目根执行。只知道“海蓝坐垫”即可开始，不需要旧聊天、旧场景或 out 目录。
+
+```sh
+moon build --target native --debug
+forge=_build/native/debug/build/cmd/forge/forge.exe
+"$forge" shelf 海蓝坐垫
+"$forge" shelf sea-seat@1
+mkdir -p out
+d=$(mktemp -d out/shop.XXXXXX)
+"$forge" place sea-seat@1 - "$d/shop" '{"id":"reading","position":[1,0,2],"yaw":90}'
+"$forge" locate "$d/shop/result.json" 坐垫 --in 海蓝 --save "$d/pick.json"
+"$forge" try-edit "$d/pick.json" '{"segments":3}' "$d/change"
+"$forge" focus-apply "$d/change"
+"$forge" check-edit "$d/change" "$d/shop/pack.json"
+```
+
+- `shelf` 无参数时给概览，关键词可用空格分隔，所有词都要匹配。每页最多五项，按 `nextOffset` 追加 `--offset N`。先列显式收录的 kept，再列项目目录里的 group 和 preset。后两类用 `show ID --example` 和 `ref`。只查标准能力、算法和规则仍用 `list`。查实际放置用 `locate`。
+- 没有收录过的试稿不会出现在 kept 中。可按用途、标签、来源、旧实例 ID 或算法检索。搜完整收录名可看尺寸、锚点、材料、依赖及手记。搜索读项目目录与收录 JSON，不构建场景或网格。缺少索引文件看 `missing`，缺少收录依赖看 `missingCode`，使用时会实际重建校验。重名需明确选定版本，不自动选第一条。
+- `place KEY FILE|- NEW [摆位JSON] [--style FILE]` 将一件放进目标配方的顶层。减号表示空配方，省略摆位默认在原点，ID 为 item。可给 id、position、yaw、pitch、scale、seed。摆位参数按现有配方检查，不解算通道或碰撞。若原有目标有样式，传目标的样式。输出是独立可改的配方、实际包和报告。出现新的路径绑定时还会输出 style.json，此后与结果配方一起用；否则沿用目标原样式。原文件不动，每稿选新目录。
+
+## 借给已有对象
+
+```sh
+"$forge" borrow sea-seat@1 examples/cafe.json "$d/look" --ids tables/r0c0/left tables/r1c0/left
+"$forge" borrow sea-seat@1 examples/cafe.json "$d/patch" --edit --ids tables/r0c0/left tables/r1c0/left
+```
+
+第一条借用外观，第二条只借参数。验证时普通椅分别改两条和一条，靠窗椅的独立配色两次都保留。也可以把 `--ids ID...` 换成 `--to PICK...` 或 `--set SET`。使用目标的 `--style FILE` 时放在目标列表前。沿用[精修复用](reuse.md)对真实父链、生成器、联动、几何及已有覆盖的检查。无需将来源预先放进目标。目标的根摆位与种子保留，已有同字段或路径冲突的整件不动。同名材料定义不同时先显式改名，避免改变共享材质。
+
+## 上一位作者如何留下成果
+
+```sh
+"$forge" locate examples/luggage.json --id pair/r0c1 --save "$d/case.json"
+"$forge" keep "$d/case.json" jade-case@1 --style worlds/lacquer.json --about '{"purpose":"玉扣旅行箱","tags":["玉色"],"note":"保留锁扣材质"}'
+```
+
+已有唯一选择时，只要给 `keep` 选择文件和一个未用过的名称@版本。它会新建 shelf 下的一份 JSON，可单独随项目提交。名称与版本避免空白、点号和路径分隔符。旧版本不会覆盖。`--about` 还可给 origin，覆盖来源提示，适合临时工作目录。旧配方可直接 locate 后收录。带样式的物件要显式传入样式文件，省略只取默认外观。
+
+也可传 `take` 生成的记录代替选择。用带 `--work` 的记录时，`borrow --edit` 只取这轮主动写入的相对修改。用普通选择或外观记录时取子树已有例外。完整外观始终来自选中实物。收录前会复验旧输入，之后只需保留新的收录文件和对应的 MoonBit 代码版本。
+
+[已有海蓝椅](../shelf/sea-seat@1.json)来自[第四稿坐垫改色](discovery.md#四步改色)后，选左椅并用 `take --work` 保存的记录。项目内的收录是有意选择的实例。原有标准椅、项目共享定义及原场景各自保留。
+
+## 边界与实测
+
+- 收录只取所选配方调用的可达定义、摆放参数、子件覆盖和生效材质。实例根归一到 unit，旧位置和父件不进入新配方。冻结定义不跟随原库变更。需要保持实时引用时用原有 ref 和 collect。依赖生成器、规则及其子件代码，打开时按当前代码重建并比对清单与原型键。清单用于发现版本漂移，不认证来源。实际放置和外观复用再比对完整原型内容、局部变换及生效材料。
+- 首版面向独立配方中的单个可重放调用。SDK 内部件选其配方拥有者。宿主外部资源、随机细节或换位置后无法保持一致的结果会报错或留出。分区及结构替换继续走原流程。新放的根使用独立资产名，子定义重名且不同会拒绝。只做参数迁移时不保证外观、遮挡或宿主显示。
+- 搜索不绘制。收录会打来源包，再重放最小配方。追加要核对原包与候选包，增加材质绑定时再打一次候选包。新场景的开销不含旧场景重建。
+- `python3 scripts/handoff_test.py` 在临时目录销毁旧旅行箱项目后验证新目录只凭收录文件重建。33 个节点中 32 个带网格的子件字节一致，锁扣改段数只变一条，仍为 jade。也测试了版本、材料、过期定义及例外冲突。用 `--keep out/handoff-cases` 留下证据。
+- 新作者实测只预知关键词与 CLI。搜海蓝坐垫、取一个命中的版本名、放进空配方两条命令共返回 1,206 个 UTF-8 字节，加上继续定位坐面、试改、采用、核验共六条 2,709 字节。无须抄旧实例路径。见测试输出 chair-steps.json，字节数随路径变化。SDK 入口为 Project::keep、Kept::open、Kept::place 和 Scene::reuse 的 donor 参数。

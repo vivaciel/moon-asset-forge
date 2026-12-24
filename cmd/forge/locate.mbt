@@ -1,6 +1,13 @@
 ///|
 fn locate_help() -> Unit {
   println(
+    "接手项目先用 forge shelf [关键词或名称@版本] [--offset N] 查精修成果与标准件",
+  )
+  println("keep PICK或INTENT 名称@版本 [--style FILE] [--about JSON]")
+  println(
+    "place 名称@版本 FILE或- NEW [摆位JSON] [--style FILE] | borrow 名称@版本 FILE NEW [--style FILE] [--edit] (--to PICK... | --ids ID... | --set SET)",
+  )
+  println(
     "forge locate FILE [TEXT] [--zone Z] [--labels STORY] [--in NAME]... [--under ID | --children ID] [--id ID] [--offset N] [--limit N] [--save PICK.json | --save-set SET]",
   )
   println(

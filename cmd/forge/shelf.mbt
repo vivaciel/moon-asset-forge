@@ -1,0 +1,291 @@
+///|
+fn shelf_path(key : String) -> String raise {
+  guard key.split("@").collect() is [name, version] &&
+    name != "" &&
+    version != "" &&
+    !key.contains_any(chars=".:/\\ \n\t\r\u0000") &&
+    key.length() <= 96 else {
+    raise @core.Invalid("expected name@version without path separators")
+  }
+  let path = "shelf/" + key + ".json"
+  ignore(indexed_file(path, "shelf"))
+  path
+}
+
+///|
+fn shelf_record(key : String) -> Json raise {
+  let path = shelf_path(key)
+  if !@fs.path_exists(path) {
+    raise @core.Invalid(key + ": missing kept version, search shelf")
+  }
+  let record = read(path)
+  guard record is Object(m) &&
+    m.get("format") == Some(1) &&
+    m.get("info") is Some(Object(info)) &&
+    info.get("id") == Some(Json::string(key)) else {
+    raise @core.Invalid(path + ": invalid or mismatched kept version")
+  }
+  record
+}
+
+///|
+fn keep_item(
+  book : @core.Catalog,
+  input : String,
+  key : String,
+  flags : ArrayView[String],
+) -> Unit raise {
+  let path = shelf_path(key)
+  ensure_new(path)
+  let mut style = None
+  let mut about = None
+  let mut i = 0
+  while i + 1 < flags.length() {
+    match flags[i] {
+      "--style" if style is None => style = Some(read(flags[i + 1]))
+      "--about" if about is None =>
+        about = Some(@json.parse(flags[i + 1], reject_duplicate_keys=true))
+      _ => break
+    }
+    i += 2
+  }
+  if i != flags.length() {
+    raise @core.Invalid(
+      "keep PICK_OR_INTENT NAME@VERSION [--style FILE] [--about JSON]",
+    )
+  }
+  let saved = read(input)
+  let (picked, id, file, edit, kind) = if saved is Object(m) &&
+    m.contains("basis") {
+    let (selection, id, file, look, patch) = read_intent(book, input)
+    (
+      selection,
+      id,
+      file,
+      if look {
+        None
+      } else {
+        Some(patch)
+      },
+      if look {
+        "overrides"
+      } else {
+        "intent"
+      },
+    )
+  } else {
+    let (selection, id, file) = resolve_pick(book, input, saved)
+    (selection, id, file, None, "overrides")
+  }
+  if picked.region is Some(_) {
+    raise @core.Invalid("keep expects an independent recipe")
+  }
+  let record = discover(missing=[]).keep(
+    picked.scene,
+    picked.source,
+    picked.expanded,
+    id,
+    book,
+    style?,
+    edit?,
+  )
+  guard record is Object(m) && m.get("info") is Some(Object(info)) else {
+    raise @core.Invalid("invalid record")
+  }
+  info["id"] = Json::string(key)
+  info["kind"] = "kept"
+  info["version"] = Json::string(key.rev_after("@").unwrap().to_owned())
+  info["editMode"] = Json::string(kind)
+  info["origin"] = Json::string(
+    if file.has_prefix("/") || file.contains("..") {
+      file.rev_after("/").map(s => s.to_owned()).unwrap_or("recipe")
+    } else {
+      file
+    },
+  )
+  if about is Some(data) {
+    guard data is Object(meta) else {
+      raise @core.Invalid("expected about object")
+    }
+    for k, v in meta {
+      match k {
+        "purpose" | "note" | "origin" if v is String(s) && s != "" =>
+          info[k] = v
+        "tags" if v is Array(a) && a.iter().all(x => x is String(s) && s != "") =>
+          info[k] = v
+        _ => raise @core.Invalid("expected purpose, tags, note or origin")
+      }
+    }
+  }
+  ignore(@recipe.Kept::open(record, book))
+  make_dir("shelf")
+  save_new(path, record)
+  println(Json::object(info).stringify(escape_slash=false))
+}
+
+///|
+fn shelf(book : @core.Catalog, query : String, offset : Int32) -> Unit raise {
+  if offset < 0 {
+    raise @core.Invalid("negative offset")
+  }
+  let hits : Array[Json] = []
+  let words = query.to_lower().split(" ").map(s => s.to_owned()).collect()
+  fn matches(v : Json) -> Bool {
+    let text = v.stringify(escape_slash=false).to_lower()
+    words.iter().all(w => text.contains(w))
+  }
+  let mut kept = 0
+  if @fs.path_exists("shelf") {
+    if @fs.kind("shelf", follow_symlink=false) != @fs.Directory {
+      raise @core.Invalid("expected shelf directory")
+    }
+    let files = @fs.read_dir("shelf").to_owned()
+    files.sort()
+    for file in files {
+      guard file.strip_suffix(".json") is Some(base) else { continue }
+      let key = base.to_owned()
+      guard shelf_record(key) is Object(m) &&
+        m.get("info") is Some(Object(info)) else {
+        raise @core.Invalid(file)
+      }
+      if !matches(Json::object(info)) {
+        continue
+      }
+      let row = info.copy()
+      if info.get("requires") is Some(Array(codes)) {
+        let missing = codes.filter(v => {
+          v is String(name) && !book.contains(name)
+        })
+        if !missing.is_empty() {
+          row["missingCode"] = Json::array(missing)
+        }
+      }
+      row["place"] = ["place", key, "-", "NEW"]
+      if query != key {
+        for
+          field in [
+            "registeredAs", "requires", "source", "materials", "footprint", "editMode",
+            "note",
+          ] {
+          row.remove(field)
+        }
+      } else {
+        row["borrow"] = ["borrow", key, "FILE", "NEW", "--to", "PICK"]
+      }
+      hits.push(Json::object(row))
+      kept += 1
+    }
+  }
+  let missing = []
+  let project = discover(missing~)
+  for item in project.search("", book) {
+    if matches(item) {
+      hits.push(item)
+    }
+  }
+  let total = hits.length()
+  let start = offset.min(total)
+  let end = (start + 5).min(total)
+  let report : Json = {
+    "total": total,
+    "kept": kept,
+    "standard": total - kept,
+    "missing": missing,
+    "offset": offset,
+    "hits": hits[start:end].to_owned(),
+    "nextOffset": if end < total {
+      Json::number(end.to_double())
+    } else {
+      Json::null()
+    },
+  }
+  println(report.stringify(escape_slash=false))
+}
+
+///|
+fn use_item(
+  book : @core.Catalog,
+  op : String,
+  key : String,
+  file : String,
+  dir : String,
+  flags : ArrayView[String],
+) -> Unit raise {
+  ensure_new(dir)
+  let kept = @recipe.Kept::open(shelf_record(key), book)
+  let mut i = 0
+  let mut placement : Json = { "id": "item" }
+  if op == "place" && flags.length() > 0 && !flags[0].has_prefix("--") {
+    placement = @json.parse(flags[0], reject_duplicate_keys=true)
+    i += 1
+  }
+  let mut style = None
+  let mut look = true
+  while i < flags.length() {
+    match flags[i] {
+      "--style" if style is None && i + 1 < flags.length() => {
+        style = Some(read(flags[i + 1]))
+        i += 2
+      }
+      "--edit" if look && op == "borrow" => {
+        look = false
+        i += 1
+      }
+      _ => break
+    }
+  }
+  let raw : Json = if file == "-" && op == "place" {
+    { "format": 1, "seed": 42, "assets": [], "scene": [] }
+  } else {
+    read(file)
+  }
+  if op == "place" {
+    if flags.length() != i {
+      raise @core.Invalid(
+        "place NAME@VERSION FILE|- NEW [PLACEMENT_JSON] [--style FILE]",
+      )
+    }
+    let batch = kept.place(discover(missing=[]), raw, placement, book, style?)
+    write_reuse(batch, key, dir, false)
+  } else {
+    guard i + 1 < flags.length() &&
+      (
+        flags[i] == "--ids" ||
+        flags[i] == "--to" ||
+        (flags[i] == "--set" && i + 2 == flags.length())
+      ) else {
+      raise @core.Invalid(
+        "borrow NAME@VERSION FILE NEW [--style FILE] [--edit] (--to PICK... | --ids ID... | --set SET)",
+      )
+    }
+    let expanded = expand_recipe(raw)
+    apply_reuse(
+      book,
+      raw,
+      expanded,
+      @recipe.build(expanded, book),
+      "unit",
+      if look {
+        Json::empty_object()
+      } else {
+        kept.edit
+      },
+      look,
+      style,
+      file,
+      flags[i:],
+      key,
+      dir,
+      Some(kept),
+    )
+  }
+}
+
+///|
+fn shelf_offset(n : String) -> Int32 raise {
+  let num = @core.number(@json.parse(n), "offset", 0, 100000000)
+  if num.floor() != num {
+    raise @core.Invalid("expected integer offset")
+  }
+  num.to_int()
+}

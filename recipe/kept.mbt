@@ -1,0 +1,294 @@
+///|
+/// A kept object is a small editable recipe plus its effective style.
+/// No source workspace or project file is opened when it is replayed.
+pub struct Kept {
+  priv info : Obj
+  priv scene : Scene
+  priv index : LookIndex
+  priv recipe : Json
+  edit : Json
+}
+
+///|
+fn rebase_key(root : String, key : String) -> String {
+  if key == "." {
+    root
+  } else {
+    root + "/" + key
+  }
+}
+
+///|
+fn rebase_edits(
+  edits : Array[Json],
+  from : String,
+  to : String,
+) -> Array[Json] raise {
+  let result = []
+  for item in edits {
+    let m = obj(item, "edit", "").copy()
+    m["id"] = Json::string(
+      rebase_key(to, relative_key(from, str(m, "id", "edit"))),
+    )
+    result.push(Json::object(m))
+  }
+  result
+}
+
+///|
+/// Freeze just the selected invocation's transitive closure. Flatten only
+/// effective style bindings; unrelated paths, materials and parents stay out.
+pub fn Project::keep(
+  self : Project,
+  scene : Scene,
+  raw : Json,
+  expanded : Json,
+  id : String,
+  book : @forge.Catalog,
+  style~ : Json = {},
+  edit? : Json,
+) -> Json raise {
+  let spec = obj(scene.focus(expanded, id), "focus", "")
+  guard str(spec, "owner", "focus") == id else {
+    raise @forge.Invalid(
+      "select recipe owner " +
+      str(spec, "owner", "focus") +
+      " to keep SDK children",
+    )
+  }
+  let assets = arr(spec, "assets", "focus")
+  let terms = self.scene_terms(raw, scene, book)
+  let about : Obj = Map([])
+  let codes : Map[String, Bool] = Map([])
+  for item in assets {
+    let m = obj(item, "definition", "")
+    let key = identifier(m, "definition")
+    let meta = terms[key]
+    if meta.title != "" {
+      about[key] = { "purpose": meta.title, "tags": meta.tags }
+    }
+    if m.get("source") is Some(String(code)) {
+      codes[code] = true
+    }
+    if m.get("children") is Some(Array(children)) {
+      for child in children {
+        if child is Object(c) && c.get("rule") is Some(String(code)) {
+          codes[code] = true
+        }
+      }
+    }
+  }
+  let asset = str(spec, "asset", "focus")
+  let edits = rebase_edits(arr(spec, "edits", "focus"), id, "unit")
+  let recipe : Json = {
+    "format": 1,
+    "seed": 42,
+    "assets": assets,
+    "about": Json::object(about),
+    "scene": [{ "id": "unit", "asset": asset, "override": spec["patch"] }],
+    "edits": edits,
+  }
+  let source = scene.relative_nodes(id)
+  let previous = look_index(scene.pack(style~))
+  let paths : Obj = Map([])
+  let materials : Obj = Map([])
+  let palette = previous.palette()
+  for key, n in source {
+    let row = previous.visible(n.id)
+    if n.part is Some(p) {
+      codes[p.source] = true
+    }
+    if row.get("material") is Some(String(name)) {
+      materials[name] = palette[name]
+      if name != "default" {
+        paths[rebase_key("unit", key)] = { "material": name }
+      }
+    }
+  }
+  let bindings : Json = {
+    "paths": Json::object(paths),
+    "materials": Json::object(materials),
+  }
+  let portable = build(recipe, book)
+  let isolated = look_index(portable.pack(style=bindings))
+  let dest = portable.compatible(scene, source, "unit")
+  ignore(
+    previous.compare(
+      source,
+      isolated,
+      dest,
+      require_mesh=true,
+      require_material=true,
+    ),
+  )
+  let current = obj(scene.take(id), "edits", "")
+  let delta = edit.unwrap_or(current["edit"])
+  ignore(preview_focus(portable.focus(recipe, "unit"), delta, book))
+  let meta = terms[asset]
+  let info : Json = {
+    "asset": asset,
+    "registeredAs": meta.key,
+    "source": scene.node_source(source["."]),
+    "instance": id,
+    "footprint": dimensions(source["."].bounds),
+    "nodes": source.length(),
+    "edits": edits.length(),
+    "purpose": if meta.title == "" {
+      asset
+    } else {
+      meta.title
+    },
+    "tags": meta.tags,
+    "requires": codes.keys().collect(),
+    "materials": materials.keys().collect(),
+  }
+  {
+    "format": 1,
+    "info": info,
+    "recipe": recipe,
+    "style": bindings,
+    "edit": delta,
+    "proof": isolated.pack.manifest,
+  }
+}
+
+///|
+pub fn Kept::open(record : Json, book : @forge.Catalog) -> Kept raise {
+  let m = obj(record, "kept", "format info recipe style edit proof")
+  guard m.get("format") == Some(1) else {
+    raise @forge.Invalid("unsupported kept version")
+  }
+  let recipe = value(m, "recipe")
+  let data = obj(recipe, "kept recipe", "format seed assets about scene edits")
+  let scene = build(recipe, book)
+  guard arr(data, "scene", "recipe") is [Object(call)] &&
+    call.get("id") == Some("unit") &&
+    scene.branch("unit").length() == scene.count() else {
+    raise @forge.Invalid("expected one kept root")
+  }
+  let snapshot = scene.focus(recipe, "unit")
+  guard snapshot is Object(s) && s.get("assets") == data.get("assets") else {
+    raise @forge.Invalid("unrelated kept definitions")
+  }
+  let index = look_index(scene.pack(style=value(m, "style")))
+  if index.pack.manifest != value(m, "proof") {
+    raise @forge.Invalid(
+      "kept output changed, check generator versions or keep a new revision",
+    )
+  }
+  let edit = value(m, "edit")
+  ignore(preview_focus(snapshot, edit, book))
+  { info: params(m, "info", "kept"), scene, index, recipe, edit, }
+}
+
+///|
+/// Add a single new top-level instance. Reuse identical frozen definitions
+/// only. Existing placements, project refs and instance patches stay live.
+pub fn Kept::place(
+  self : Kept,
+  project : Project,
+  raw : Json,
+  placement : Json,
+  book : @forge.Catalog,
+  style~ : Json = {},
+) -> Reuse raise {
+  let call = obj(placement, "placement", "id position yaw pitch scale seed").copy()
+  let id = identifier(call, "placement")
+  if id == "." || id == ".." {
+    raise @forge.Invalid("invalid placement id")
+  }
+  let original = build(project.expand(raw), book)
+  let doc = obj(raw, "recipe", "").copy()
+  let saved = obj(self.recipe, "item", "")
+  let defs = arr(doc, "assets", "recipe").copy()
+  let known : Obj = Map([])
+  for def in defs {
+    known[identifier(obj(def, "asset", ""), "asset")] = def
+  }
+  let metadata = params(doc, "about", "recipe").copy()
+  let about = params(saved, "about", "item")
+  let unit = obj(arr(saved, "scene", "item")[0], "unit", "")
+  let old = str(unit, "asset", "unit")
+  let kept_name = if self.info.get("id") is Some(String(key)) {
+    "kept:" + key
+  } else {
+    old
+  }
+  for original_def in arr(saved, "assets", "item") {
+    let definition = obj(original_def, "asset", "").copy()
+    let name = identifier(definition, "asset")
+    if name == kept_name && old != kept_name {
+      raise @forge.Invalid(kept_name + ": name conflicts with dependency")
+    }
+    let key = if name == old { kept_name } else { name }
+    definition["id"] = Json::string(key)
+    let def = Json::object(definition)
+    match known.get(key) {
+      Some(old) =>
+        if old != def {
+          raise @forge.Invalid(
+            key + ": different local definition, rename first",
+          )
+        }
+      None => {
+        defs.push(def)
+        if name == old && self.info.get("purpose") is Some(String(purpose)) {
+          metadata[key] = {
+            "purpose": purpose,
+            "tags": self.info.get_or_default("tags", []),
+          }
+        } else if about.get(key) is Some(v) {
+          metadata[key] = v
+        }
+      }
+    }
+  }
+  doc["assets"] = Json::array(defs)
+  if !metadata.is_empty() {
+    doc["about"] = Json::object(metadata)
+  }
+  call["asset"] = Json::string(kept_name)
+  call["override"] = unit.get_or_default("override", {})
+  let placements = arr(doc, "scene", "recipe").copy()
+  placements.push(Json::object(call))
+  doc["scene"] = Json::array(placements)
+  let edits = rebase_edits(arr(saved, "edits", "item"), "unit", id)
+  for item in edits {
+    if item is Object(row) && row.get("id") == Some(Json::string(id)) {
+      row["asset"] = Json::string(kept_name)
+    }
+  }
+  let result = if edits.is_empty() {
+    Json::object(doc)
+  } else {
+    merge_edits(Json::object(doc), edits)
+  }
+  let next = build(project.expand(result), book)
+  let source = self.scene.relative_nodes("unit")
+  let dest = next.compatible(self.scene, source, id)
+  let before = original.pack(style~)
+  let trial = look_index(next.pack(style~))
+  let paths = self.index.materials(trial, source, dest, style)
+  let revised = self.index.with_bindings(style, paths)
+  let after = match revised {
+    None => trial
+    Some(v) => look_index(next.pack(style=v))
+  }
+  let diff = self.index.compare(
+    source,
+    after,
+    dest,
+    require_mesh=true,
+    require_material=true,
+  )
+  let impact = original.pack_diff(next, [id], before, after.pack, adding=true)
+  let report : Json = {
+    "id": id,
+    "exact": true,
+    "differences": diff,
+    "impact": impact,
+    "targets": [{ "id": id, "status": "placed" }],
+    "uncheckedAspects": ["visibility", "collisions"],
+  }
+  { report, copy: Some(result), pack: Some(after.pack), style: revised, }
+}
