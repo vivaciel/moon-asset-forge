@@ -466,23 +466,46 @@ pub fn Binding::arrange(
   reserve? : Footprint,
   frame~ : Transform = at(0, 0, 0),
 ) -> Batch raise {
-  let c = self.owner
+  let unit = self.measure()
+  unit.check_slot(unit, self.owner.path + "/" + name, reserve?)
+  self.owner.place_batch(
+    name,
+    rule,
+    space,
+    params,
+    frame,
+    reserve.unwrap_or(unit),
+    reserve,
+    (_, _) => (self, unit),
+  )
+}
+
+///|
+fn Call::place_batch(
+  c : Call,
+  name : String,
+  rule : String,
+  space : Space,
+  params : Params,
+  frame : Transform,
+  slot_bounds : Footprint,
+  reserve : Footprint?,
+  choose : (Placement, Int32) -> (Binding, Footprint) raise,
+) -> Batch raise {
   valid_key(name, c.path)
   let id = c.path + "/" + name
   frame.validate(id)
-  let unit = self.measure()
-  unit.check_slot(unit, id, reserve?)
+  let seed = derive_seed(c.seed, id)
   let plan = lookup(c.runtime.book, rule, id).plan(
-    space,
-    reserve.unwrap_or(unit),
-    params,
-    derive_seed(c.seed, id),
-    id,
+    space, slot_bounds, params, seed, id,
   )
   let items = []
   let mut last = None
   for slot in plan.placements {
-    let part = self.spawn(name + "/" + slot.key).place(frame.compose(slot.pose))
+    let (binding, unit) = choose(slot, seed)
+    let part = binding
+      .spawn(name + "/" + slot.key)
+      .place(frame.compose(slot.pose))
     part.bounds.check_slot(unit, part.path, reserve?)
     items.push(part)
     last = Some(part.pose)
