@@ -2,6 +2,12 @@
 fn execute(args : Array[String]) -> Unit raise {
   let book = @library.catalog()
   match args {
+    [_, "yard", width] =>
+      println(
+        @courtyard.recipe(
+          @core.number(@json.parse(width), "yard.width", 5.76, 12),
+        ).stringify(indent=2, escape_slash=false),
+      )
     [_, "list", ..] => {
       let q = if args.length() > 2 { args[2] } else { "" }
       for _, e in book {
@@ -57,7 +63,7 @@ fn execute(args : Array[String]) -> Unit raise {
     }
     _ =>
       raise @core.Invalid(
-        "forge list [query] | show ID | check FILE | (layout|build) FILE [DIR]",
+        "forge yard WIDTH | list [query] | show ID | check FILE | (layout|build) FILE [DIR]",
       )
   }
 }

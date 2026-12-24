@@ -1,0 +1,126 @@
+// Generated file, DON'T EDIT IT
+package "vivaciel/moon_asset_forge"
+
+import {
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+}
+
+// Values
+pub fn color(Map[String, @json.Json], String) -> Vec
+
+pub fn derive_seed(Int32, String) -> Int32
+
+pub fn field(Kind, @json.Json, String, appearance? : Bool) -> Field
+
+pub fn footprint(size? : Vec, radius? : Double, anchor? : Vec) -> Footprint
+
+pub fn lookup(Map[String, Entry], String, String) -> Entry raise
+
+pub fn num(Map[String, @json.Json], String) -> Double
+
+pub fn number(@json.Json, String, Double, Double) -> Double raise
+
+pub fn register(Map[String, Entry], Entry) -> Unit raise
+
+pub fn sample(Int32, String) -> Double
+
+pub fn transform(Vec, yaw? : Double, pitch? : Double, scale? : Double) -> Transform
+
+pub fn vec(Double, Double, Double) -> Vec
+
+pub fn vector(@json.Json, String, Double, Double) -> Vec raise
+
+// Errors
+#derive(@debug.Debug)
+pub(all) suberror Invalid {
+  Invalid(String)
+}
+
+// Types and methods
+pub(all) enum Algorithm {
+  Generator((Map[String, @json.Json]) -> Footprint raise, (Map[String, @json.Json], Int32) -> Mesh raise)
+  Rule((Area, Footprint, Map[String, @json.Json], Int32) -> Plan raise)
+}
+
+pub(all) struct Area {
+  width : Double
+  depth : Double
+}
+
+pub(all) struct Entry {
+  id : String
+  purpose : String
+  tags : Array[String]
+  contract : String
+  fields : Map[String, Field]
+  algorithm : Algorithm
+}
+pub fn Entry::describe(Self, full? : Bool) -> @json.Json
+pub fn Entry::resolve(Self, Map[String, @json.Json], String, override_only? : Bool) -> Map[String, @json.Json] raise
+
+pub(all) struct Field {
+  kind : Kind
+  fallback : @json.Json
+  help : String
+  appearance : Bool
+}
+
+pub(all) struct Footprint {
+  size : Vec?
+  radius : Double?
+  anchor : Vec
+}
+
+pub(all) enum Kind {
+  Numeric(Double, Double)
+  Count(Int32, Int32)
+  Flag
+  RGB
+}
+
+pub(all) struct Mesh {
+  vertices : Array[Vec]
+  colors : Array[Vec]
+  faces : Array[(Int32, Int32, Int32)]
+}
+pub fn Mesh::new() -> Self
+pub fn Mesh::quad(Self, Int32, Int32, Int32, Int32) -> Unit
+pub fn Mesh::vertex(Self, Vec, Vec) -> Unit
+
+pub(all) struct Placement {
+  key : String
+  pose : Transform
+}
+
+pub(all) struct Plan {
+  placements : Array[Placement]
+  warnings : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Transform {
+  position : Vec
+  axis : Vec
+  w : Double
+  scale : Double
+}
+pub fn Transform::apply(Self, Vec) -> Vec
+pub fn Transform::compose(Self, Self) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Vec {
+  x : Double
+  y : Double
+  z : Double
+}
+pub fn Vec::plus(Self, Self) -> Self
+pub fn Vec::times(Self, Double) -> Self
+pub fn Vec::to_json(Self) -> @json.Json
+
+// Type aliases
+pub type Catalog = Map[String, Entry]
+
+pub type Params = Map[String, @json.Json]
+
+// Traits

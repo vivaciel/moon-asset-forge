@@ -1,0 +1,17 @@
+// Generated file, DON'T EDIT IT
+package "vivaciel/moon_asset_forge/library"
+
+import {
+  "vivaciel/moon_asset_forge",
+}
+
+// Values
+pub fn catalog() -> Map[String, @moon_asset_forge.Entry] raise
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

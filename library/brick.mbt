@@ -82,5 +82,7 @@ pub fn catalog() -> @forge.Catalog raise {
     },
     algorithm: Rule(pave),
   })
+  register_rules(book)
+  register_models(book)
   book
 }

@@ -1,0 +1,29 @@
+// Generated file, DON'T EDIT IT
+package "vivaciel/moon_asset_forge/recipe"
+
+import {
+  "moonbitlang/core/json",
+  "vivaciel/moon_asset_forge",
+}
+
+// Values
+pub fn bounds(@moon_asset_forge.Mesh) -> @json.Json
+
+pub fn build(@json.Json, Map[String, @moon_asset_forge.Entry]) -> Scene raise
+
+pub fn export_obj(@moon_asset_forge.Mesh) -> String raise
+
+// Errors
+
+// Types and methods
+pub struct Scene {
+  warnings : Array[String]
+  // private fields
+}
+pub fn Scene::count(Self) -> Int32
+pub fn Scene::layout(Self) -> @json.Json
+pub fn Scene::mesh(Self) -> @moon_asset_forge.Mesh raise
+
+// Type aliases
+
+// Traits

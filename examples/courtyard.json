@@ -1,0 +1,419 @@
+{
+  "format": 1,
+  "seed": 202612,
+  "assets": [
+    {
+      "id": "blue",
+      "source": "forge/brick@1.0.0",
+      "params": {
+        "color": [
+          91,
+          110,
+          126
+        ],
+        "variation": 15
+      }
+    },
+    {
+      "id": "red",
+      "source": "forge/brick@1.0.0",
+      "params": {
+        "color": [
+          178,
+          83,
+          53
+        ]
+      }
+    },
+    {
+      "id": "old",
+      "source": "forge/brick@1.0.0",
+      "params": {
+        "color": [
+          157,
+          132,
+          98
+        ],
+        "variation": 24
+      }
+    },
+    {
+      "id": "pair",
+      "size": [
+        0.24,
+        0.06,
+        0.24
+      ],
+      "children": [
+        {
+          "id": "a",
+          "asset": "blue",
+          "position": [
+            0,
+            0,
+            -0.06
+          ]
+        },
+        {
+          "id": "b",
+          "asset": "blue",
+          "position": [
+            0,
+            0,
+            0.06
+          ]
+        }
+      ]
+    },
+    {
+      "id": "earth",
+      "source": "forge/brick@1.0.0",
+      "params": {
+        "width": 6.24,
+        "depth": 5.04,
+        "height": 0.12,
+        "color": [
+          116,
+          139,
+          79
+        ]
+      }
+    },
+    {
+      "id": "post",
+      "source": "forge/brick@1.0.0",
+      "params": {
+        "width": 0.11,
+        "height": 1.68,
+        "depth": 0.11,
+        "color": [
+          110,
+          64,
+          40
+        ]
+      }
+    },
+    {
+      "id": "tall",
+      "source": "forge/brick@1.0.0",
+      "params": {
+        "width": 0.11,
+        "height": 2.02,
+        "depth": 0.11,
+        "color": [
+          110,
+          64,
+          40
+        ]
+      }
+    },
+    {
+      "id": "beam",
+      "source": "forge/brick@1.0.0",
+      "params": {
+        "width": 2.74,
+        "height": 0.11,
+        "depth": 0.12,
+        "color": [
+          98,
+          52,
+          31
+        ]
+      }
+    },
+    {
+      "id": "clay",
+      "source": "forge/tile@1.0.0"
+    },
+    {
+      "id": "grass",
+      "source": "forge/grass@1.0.0"
+    },
+    {
+      "id": "pine",
+      "source": "forge/tree@1.0.0",
+      "params": {
+        "taper": 0.65
+      }
+    },
+    {
+      "id": "maple",
+      "source": "forge/tree@1.0.0",
+      "params": {
+        "height": 1.8,
+        "taper": 0.13
+      }
+    }
+  ],
+  "scene": [
+    {
+      "id": "base",
+      "asset": "earth",
+      "position": [
+        3.12,
+        -0.12,
+        2.52
+      ]
+    },
+    {
+      "id": "north",
+      "rule": "forge/wall@1.0.0",
+      "asset": "blue",
+      "width": 6.24,
+      "depth": 0.96,
+      "position": [
+        0,
+        0,
+        0.06
+      ]
+    },
+    {
+      "id": "west",
+      "rule": "forge/wall@1.0.0",
+      "asset": "blue",
+      "width": 4.8,
+      "depth": 0.72,
+      "position": [
+        0.06,
+        0,
+        0.12
+      ],
+      "yaw": -90
+    },
+    {
+      "id": "east",
+      "rule": "forge/wall@1.0.0",
+      "asset": "blue",
+      "width": 4.8,
+      "depth": 0.72,
+      "position": [
+        6.180000000000001,
+        0,
+        0.12
+      ],
+      "yaw": -90
+    },
+    {
+      "id": "left",
+      "rule": "forge/wall@1.0.0",
+      "asset": "blue",
+      "width": 2.4000000000000004,
+      "depth": 0.6,
+      "position": [
+        0,
+        0,
+        4.98
+      ]
+    },
+    {
+      "id": "right",
+      "rule": "forge/wall@1.0.0",
+      "asset": "blue",
+      "width": 2.4000000000000004,
+      "depth": 0.6,
+      "position": [
+        3.84,
+        0,
+        4.98
+      ]
+    },
+    {
+      "id": "front",
+      "rule": "forge/pave@1.0.0",
+      "asset": "pair",
+      "width": 1.2,
+      "depth": 2.88,
+      "params": {
+        "alternate": true
+      },
+      "position": [
+        2.52,
+        0,
+        2.16
+      ]
+    },
+    {
+      "id": "rear",
+      "rule": "forge/pave@1.0.0",
+      "asset": "pair",
+      "width": 1.2,
+      "depth": 1.68,
+      "params": {
+        "alternate": true
+      },
+      "position": [
+        3.72,
+        0,
+        2.16
+      ],
+      "yaw": 180,
+      "override": {
+        "color": [
+          178,
+          83,
+          53
+        ]
+      }
+    },
+    {
+      "id": "patio",
+      "rule": "forge/pave@1.0.0",
+      "asset": "old",
+      "width": 2.16,
+      "depth": 1.68,
+      "position": [
+        0.3600000000000003,
+        0,
+        0.48
+      ]
+    },
+    {
+      "id": "sill",
+      "rule": "forge/pave@1.0.0",
+      "asset": "red",
+      "width": 1.2,
+      "depth": 0.12,
+      "position": [
+        2.52,
+        0,
+        0.36
+      ]
+    },
+    {
+      "id": "nw",
+      "asset": "tall",
+      "position": [
+        0.5100000000000002,
+        0,
+        0.54
+      ]
+    },
+    {
+      "id": "ne",
+      "asset": "tall",
+      "position": [
+        2.85,
+        0,
+        0.54
+      ]
+    },
+    {
+      "id": "sw",
+      "asset": "post",
+      "position": [
+        0.5100000000000002,
+        0,
+        1.92
+      ]
+    },
+    {
+      "id": "se",
+      "asset": "post",
+      "position": [
+        2.85,
+        0,
+        1.92
+      ]
+    },
+    {
+      "id": "ridge",
+      "asset": "beam",
+      "position": [
+        1.6800000000000002,
+        2.02,
+        0.54
+      ]
+    },
+    {
+      "id": "eave",
+      "asset": "beam",
+      "position": [
+        1.6800000000000002,
+        1.68,
+        1.92
+      ]
+    },
+    {
+      "id": "shed",
+      "rule": "forge/roof@1.0.0",
+      "asset": "clay",
+      "width": 2.88,
+      "depth": 2.07,
+      "position": [
+        0.2400000000000002,
+        2.195,
+        0.28
+      ],
+      "pitch": 14
+    },
+    {
+      "id": "gateTree",
+      "asset": "maple",
+      "position": [
+        1.6700000000000002,
+        0,
+        3.83
+      ]
+    },
+    {
+      "id": "grove",
+      "asset": "pine",
+      "rule": "forge/scatter@1.0.0",
+      "width": 2.06,
+      "depth": 4.5,
+      "position": [
+        3.94,
+        0,
+        0.22
+      ],
+      "params": {
+        "count": 3,
+        "gap": 0.12
+      }
+    },
+    {
+      "id": "lawn",
+      "asset": "grass",
+      "rule": "forge/scatter@1.0.0",
+      "width": 2.06,
+      "depth": 4.5,
+      "position": [
+        3.94,
+        0,
+        0.22
+      ],
+      "seed": 12,
+      "params": {
+        "count": 155
+      }
+    },
+    {
+      "id": "garden",
+      "asset": "grass",
+      "rule": "forge/scatter@1.0.0",
+      "width": 2.06,
+      "depth": 2.4,
+      "position": [
+        0.22,
+        0,
+        2.36
+      ],
+      "params": {
+        "count": 90
+      }
+    }
+  ],
+  "edits": [
+    {
+      "id": "gateTree",
+      "asset": "maple",
+      "params": {
+        "crownColor": [
+          211,
+          109,
+          42
+        ]
+      }
+    }
+  ]
+}

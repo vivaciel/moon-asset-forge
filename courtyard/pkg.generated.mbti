@@ -1,0 +1,17 @@
+// Generated file, DON'T EDIT IT
+package "vivaciel/moon_asset_forge/courtyard"
+
+import {
+  "moonbitlang/core/json",
+}
+
+// Values
+pub fn recipe(Double) -> @json.Json raise
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits
