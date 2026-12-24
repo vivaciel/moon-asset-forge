@@ -1,8 +1,10 @@
 # MoonAssetForge
 
-用 MoonBit 把一份带种子、精确版本和共享预设的 JSON 配方生成为三维场景。可以只取布局，让游戏摆放自己的模型，也可以生成带顶点色的 OBJ。核心库、命令行和小院示例共用一套登记接口。
+MoonAssetForge 是给 Coding Agent 用的 MoonBit 三维建造工具。先从项目里找到可复用的部件，按地基和规则布置，把布置结果封装成新单元，再按稳定 ID 精修其中一个物体。可只导出布局，也可生成带顶点色的 OBJ。
 
-![从示例 OBJ 独立读取的庭院，包含入口、编织路、单坡棚与植被](docs/courtyard.png)
+![左为原始星盘，右为仅改变右前方一颗星体的形态与颜色](docs/orrery-pair.png)
+
+[星盘](examples/orrery.json) 和 [灯具](examples/lamps.json) 共用四个车削预设。[路段](examples/promenade.json) 和灯具共用同一铺地规则。查看[完整流程与渲染对照](docs/workflow.md)或从 [Agent 上手指南](SKILL.md) 的一个搜索词开始。原有[小院](docs/courtyard.png)仍用于验收和回归。
 
 ## 第一次运行
 
@@ -27,7 +29,12 @@ moon run cmd/forge --target native -- build examples/courtyard.json out
 以下命令接着上一步运行。先看组合和预设，再查看生成器或规则。查询结果与实际校验共用参数定义。
 
 ```sh
-moon run cmd/forge --target native -- list pair examples/weave.json
+moon run cmd/forge --target native -- list pair
+moon run cmd/forge --target native -- show paths:panel@1
+moon run cmd/forge --target native -- build examples/promenade.json out/promenade
+moon run cmd/forge --target native -- find examples/orrery.json /planet
+moon run cmd/forge --target native -- freeze examples/orrery-edited.json > out/locked.json
+moon run cmd/forge --target native -- build out/locked.json out/clock
 moon run cmd/forge --target native -- list 砌墙
 moon run cmd/forge --target native -- show forge/pave@1.0.0
 moon run cmd/forge --target native -- check examples/courtyard.json
@@ -59,7 +66,7 @@ python3 scripts/acceptance.py
 
 ## 从 MoonBit 调用
 
-根包提供几何、随机与登记类型。`library` 登记生成器和规则，`recipe` 负责校验、布局和导出，`courtyard` 是示例项目。在引用此模块的包中导入 `vivaciel/moon_asset_forge/library` 和 `vivaciel/moon_asset_forge/recipe`。以下函数接收已解析的配方。
+根包提供几何、随机与登记类型。`library` 登记生成器和规则，`recipe` 负责校验、布局和导出，`courtyard` 是示例项目。在引用此模块的包中导入 `vivaciel/moon_asset_forge/library` 和 `vivaciel/moon_asset_forge/recipe`。以下函数接收已解析的独立配方。跨配方 ref 先用 Project.expand 展开，见[项目索引](recipe/project.mbt)。
 
 ```moonbit
 fn layout(data : Json) -> Json raise {

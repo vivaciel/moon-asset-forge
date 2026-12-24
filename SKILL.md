@@ -1,20 +1,55 @@
 ---
 name: moon-asset-forge
-description: 在已检出的 MoonAssetForge 仓库中查找、复用、检查和导出程序化资产及布局。
+description: 在 MoonAssetForge 项目内发现并引用已有资产、嵌套布局、局部精修和导出不依赖游戏引擎的场景。
 ---
 
-## 先找再改
+## 从一个搜索词开始
 
-从仓库根目录运行，确保 MoonBit 在 PATH 中。首次启动见 README。
+进入仓库根目录，首次安装见 [README](README.md)。下面的 shell 变量只在当前终端有效。
 
-1. 运行 `moon run cmd/forge --target native -- list pair examples/weave.json`，先查配方内已有的组合或预设。将搜索词与配方路径换成当前项目的值。省去路径时只查能力目录。
-2. 用 `moon run cmd/forge --target native -- show forge/pave@1.0.0` 核对兼容条件、可调字段和示例。按精确 ID 引用。保留旧配方，用副本演示升级。
-3. 需要编织纹时复用 `examples/weave.json` 的 blue、pair 和 path。改 path 的 width、depth 或 yaw 即可重排。仅改一条路的色彩时给这条路加 `"override":{"color":[178,83,53]}`，共享调色则改 blue.params.color。
-4. 执行 `moon run cmd/forge --target native -- check examples/weave.json`。核对尺寸、数量与警告。独立实例的定点修改放进 edits，同时写目标 id、预期 asset 和 params。
-5. 用 `moon run cmd/forge --target native -- build examples/weave.json out` 生成 OBJ 和布局。外部资源只跑 `moon run cmd/forge --target native -- layout examples/vegetation-external.json out/trees`。选择独立输出目录。
+```sh
+export PATH="$HOME/.moon/bin:$PATH"
+moon build --target native --debug
+forge=_build/native/debug/build/cmd/forge/forge.exe
+"$forge" list 双砖
+"$forge" show weave:pair@1
+"$forge" list 环形
+"$forge" show forge/ring@1.0.0
+```
 
-## 需要新算法时
+目录读取当前工作目录的 project 和 examples 两个目录第一层的小写 .json 文件，另加显式登记的生成器和规则。用完整的「命名空间:名称@版本」区分同名资产。show 的 example 是可直接运行的项目引用示例。能力的 example 是可放进配方的片段。
 
-参考 [独立扩展包](tests/extension_test.mbt) 的 diamond 和 center。生成器分别提供占地描述与网格函数。规则接收空间和占地，返回稳定键及变换。参数统一登记到 fields，尺寸类字段禁止外观覆盖。通过 `@forge.register` 加入应用目录，再编译。核心包无须知道新名字。
+## 在另一份配方引用已有路段
 
-运行 `moon test --target native` 和 `python3 scripts/acceptance.py`，保留正常、失败以及原场景回归结果。对外报告实际输出路径、实例数、警告和无法导出的外部资源。
+```sh
+mkdir -p out
+"$forge" show paths:panel@1
+cat > out/my-walk.json <<'JSON'
+{
+  "format":1, "seed":42,
+  "assets":[{"id":"slab","ref":"paths:panel@1"}],
+  "scene":[{"id":"walk","asset":"slab","rule":"forge/pave@1.0.0","width":2.16,"depth":0.96}]
+}
+JSON
+"$forge" find out/my-walk.json slab
+"$forge" build out/my-walk.json out/walk-default
+```
+
+在根对象加 `"edits":[{"id":"walk/r0c1","asset":"slab","params":{"color":[195,104,55],"rules":{"floor":{"alternate":false}}}}]` 即可只改一段。组合的 rules 以直接子规则 ID 为键。要让所有引用一起变，改共享定义。只影响本配方的同名预设时，改 ref 旁的 params。
+
+## 精修与交付
+
+```sh
+"$forge" find examples/orrery.json /planet
+"$forge" show atlas:body@1
+"$forge" check examples/orrery-edited.json
+"$forge" freeze examples/orrery-edited.json > out/locked.json
+"$forge" build out/locked.json out/clock
+"$forge" layout examples/vegetation-external.json out/trees
+```
+
+用 find 返回的 edit 模板，保留 id 和 asset，填写 params 后加入根级 edits。查看 show 的 instanceEdit。形态变化须保持排布尺寸、圆形占地和锚点不变。改变占地时新建独立预设并重新布局，或单独给它明确位置。更换拓扑后复核目标。外部模型走 layout。保留源配方和 freeze 的快照，并使用不同输出目录。
+
+## 什么时候写代码
+
+先查 [现有能力和示例](docs/workflow.md)。调参、引用和嵌套不能解决时，按 [扩展测试](tests/extension_test.mbt) 的 diamond 和 center 示例实现 MoonBit 登记项。生成器分别提供占地与网格函数。规则接收空间与占地，返回有稳定键的变换。用 fields 声明默认值、约束和用途，通过 `@forge.register` 加入应用目录并重编译。运行 `moon test --target native` 和 `python3 scripts/acceptance.py`。
