@@ -221,3 +221,48 @@ fn visit(
   state[name] = height
   height
 }
+
+///|
+/// Check patches even when a rule yields no placements or an edit shadows
+/// the field. Visit each reachable definition once per nonempty patch.
+fn validate_patch(
+  assets : Map[String, Asset],
+  name : String,
+  patch : Obj,
+  path : String,
+  checked : Map[String, Bool],
+) -> Unit raise {
+  if patch.is_empty() || checked.contains(name) {
+    return
+  }
+  checked[name] = true
+  let a = asset_at(assets, name, path)
+  match a.kind {
+    Built(e, _) => ignore(e.resolve(patch, path, override_only=true))
+    External(_, _) =>
+      raise @forge.Invalid(path + ": external asset has no parameters")
+    Group(children) =>
+      for child in children {
+        validate_patch(assets, child.asset, patch, path, checked)
+      }
+  }
+}
+
+///|
+fn check_footprint(b : @forge.Footprint, path : String) -> Unit raise {
+  if b.size is Some(s) {
+    for n in [s.x, s.y, s.z] {
+      if !n.is_finite() || n < 0.001 || n > 10000 {
+        raise @forge.Invalid(path + ": invalid layout dimensions")
+      }
+    }
+  }
+  if b.radius is Some(r) && (!r.is_finite() || r < 0.001 || r > 10000) {
+    raise @forge.Invalid(path + ": invalid radius")
+  }
+  for n in [b.anchor.x, b.anchor.y, b.anchor.z] {
+    if !n.is_finite() {
+      raise @forge.Invalid(path + ": invalid anchor")
+    }
+  }
+}

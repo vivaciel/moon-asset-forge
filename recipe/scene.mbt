@@ -58,6 +58,13 @@ fn Scene::place(
       if edit.asset != name {
         raise @forge.Invalid(edit.path + ".asset: target changed " + id)
       }
+      validate_patch(
+        self.assets,
+        name,
+        edit.params,
+        edit.path + ".params",
+        Map([]),
+      )
       self.edits.remove(id)
       (merge(patch, edit.params), edit.path + ".params")
     }
@@ -93,7 +100,10 @@ fn Scene::place(
       self.place(
         id + "/" + child.name,
         child.asset,
-        child.pose,
+        {
+          ..child.pose,
+          position: child.pose.position.plus(a.bounds.anchor.times(-1)),
+        },
         Some(node),
         branch,
         merge(child.patch, input),
@@ -120,6 +130,18 @@ pub fn build(data : Json, book : @forge.Catalog) -> Scene raise {
   let state : Map[String, Int32] = Map([])
   for name, a in assets {
     ignore(visit(assets, name, a.path, state, 0))
+    check_footprint(a.bounds, a.path)
+    if a.kind is Group(children) {
+      for i, c in children {
+        validate_patch(
+          assets,
+          c.asset,
+          c.patch,
+          "\{a.path}.children[\{i}].override",
+          Map([]),
+        )
+      }
+    }
   }
   let scene : Scene = {
     assets,
@@ -127,6 +149,9 @@ pub fn build(data : Json, book : @forge.Catalog) -> Scene raise {
     seen: Map([]),
     edits: Map([]),
     warnings: [],
+  }
+  for _, a in assets {
+    check_envelope(assets, a, scene.warnings)
   }
   if root.contains("edits") {
     for i, j in arr(root, "edits", "recipe") {
@@ -165,6 +190,7 @@ pub fn build(data : Json, book : @forge.Catalog) -> Scene raise {
     let name = str(m, "asset", path)
     let a = asset_at(assets, name, path)
     let patch = params(m, "override", path)
+    validate_patch(assets, name, patch, path + ".override", Map([]))
     let t = pose(m, path)
     let branch = @forge.derive_seed(
       base,
@@ -223,7 +249,7 @@ fn seed_or_zero(m : Obj, path : String) -> Int32 raise {
 }
 
 ///|
-pub fn Scene::layout(self : Scene) -> Json {
+pub fn Scene::asset_table(self : Scene) -> Array[Json] {
   let assets : Array[Json] = []
   for id, a in self.assets {
     let b = a.bounds
@@ -246,6 +272,12 @@ pub fn Scene::layout(self : Scene) -> Json {
     }
     assets.push(Json::object(m))
   }
+  assets
+}
+
+///|
+pub fn Scene::layout(self : Scene) -> Json {
+  let assets = self.asset_table()
   let instances : Array[Json] = []
   for n in self.nodes {
     let t = n.pose
@@ -303,7 +335,7 @@ pub fn Scene::mesh(self : Scene) -> @forge.Mesh raise {
           raise @forge.Invalid(node.id + ": invalid mesh")
         }
         for i, v in m.vertices {
-          let p = node.world.apply(v)
+          let p = node.world.apply(v.plus(a.bounds.anchor.times(-1)))
           let c = m.colors[i]
           for n in [p.x, p.y, p.z, c.x, c.y, c.z] {
             if !n.is_finite() {
@@ -328,4 +360,40 @@ pub fn Scene::mesh(self : Scene) -> @forge.Mesh raise {
     }
   }
   result
+}
+
+///|
+/// Compare transformed child boxes to the declared group box without
+/// generating vertices. This is a conservative envelope, not collision testing.
+fn check_envelope(
+  assets : Map[String, Asset],
+  group : Asset,
+  warnings : Array[String],
+) -> Unit raise {
+  guard group.kind is Group(children) && group.bounds.size is Some(size) else {
+    return
+  }
+  for i, child in children {
+    let a = asset_at(assets, child.asset, group.path)
+    guard a.bounds.size is Some(s) else { continue }
+    let mut outside = false
+    for x in [-s.x / 2, s.x / 2] {
+      for y in [0.0, s.y] {
+        for z in [-s.z / 2, s.z / 2] {
+          let p = child.pose
+            .apply(@forge.vec(x, y, z))
+            .plus(group.bounds.anchor.times(-1))
+          if p.x.abs() > size.x / 2 + 1.0e-8 ||
+            p.z.abs() > size.z / 2 + 1.0e-8 ||
+            p.y < -1.0e-8 ||
+            p.y > size.y + 1.0e-8 {
+            outside = true
+          }
+        }
+      }
+    }
+    if outside {
+      warnings.push("\{group.path}.children[\{i}] exceeds group size")
+    }
+  }
 }

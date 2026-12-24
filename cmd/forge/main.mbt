@@ -19,10 +19,7 @@ fn execute(args : Array[String]) -> Unit raise {
           reject_duplicate_keys=true,
         )
         let scene = @recipe.build(data, book)
-        guard scene.layout() is Object(doc) &&
-          doc.get("assets") is Some(Array(assets)) else {
-          raise @core.Invalid("invalid layout")
-        }
+        let assets = scene.asset_table()
         for group in [true, false] {
           for a in assets {
             guard a is Object(m) else { continue }
@@ -50,7 +47,7 @@ fn execute(args : Array[String]) -> Unit raise {
         .stringify(indent=2, escape_slash=false),
       )
     [_, "check" | "layout" | "build" as op, file, ..] => {
-      if args.length() > 4 {
+      if args.length() > 4 || (op == "check" && args.length() > 3) {
         raise @core.Invalid("too many arguments")
       }
       let dir = if args.length() == 4 { args[3] } else { "out" }

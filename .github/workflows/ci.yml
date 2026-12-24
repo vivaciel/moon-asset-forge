@@ -1,0 +1,22 @@
+name: MoonBit
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install MoonBit
+        run: |
+          curl -fsSL https://cli.moonbitlang.com/install/unix.sh -o "$RUNNER_TEMP/moon-install.sh"
+          bash "$RUNNER_TEMP/moon-install.sh"
+          echo "$HOME/.moon/bin" >> "$GITHUB_PATH"
+      - name: Check and reproduce
+        run: |
+          moon version --all
+          moon update
+          moon fmt --check
+          moon check --target native --deny-warn
+          moon test --target native
+          python3 scripts/acceptance.py
