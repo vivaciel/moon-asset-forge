@@ -351,12 +351,13 @@ fn Scene::check_scope(
   next : Scene,
   id : String,
   verify_draw : Bool,
+  swap~ : Bool = false,
 ) -> Unit raise {
   let old = self.branch(id)
   let updated = next.branch(id)
   let a = old[id]
   let b = updated[id]
-  if a.asset != b.asset ||
+  if (!swap && a.asset != b.asset) ||
     a.parent != b.parent ||
     a.seed != b.seed ||
     a.pose != b.pose {
@@ -366,7 +367,9 @@ fn Scene::check_scope(
     Some(call) => call.reserve
     None => None
   }
-  b.bounds.check_slot(a.bounds, id, reserve?)
+  if !swap {
+    b.bounds.check_slot(a.bounds, id, reserve?)
+  }
   let outside : Map[String, Node] = Map([])
   for n in self.nodes {
     if !old.contains(n.id) {
@@ -379,6 +382,8 @@ fn Scene::check_scope(
     }
     guard outside.get(n.id) is Some(prev) &&
       prev.asset == n.asset &&
+      self.node_source(prev) == next.node_source(n) &&
+      self.overrides.get(n.id) == next.overrides.get(n.id) &&
       prev.parent == n.parent &&
       prev.seed == n.seed &&
       prev.pose == n.pose &&
@@ -427,7 +432,15 @@ fn Scene::check_scope(
           n,
           group.bounds,
         ) {
-        raise @forge.Invalid(key + ": exceeds parent " + p)
+        raise @forge.Invalid(
+          key +
+          ": exceeds parent " +
+          p +
+          ", footprint " +
+          dimensions(n.bounds).stringify() +
+          ", available " +
+          dimensions(group.bounds).stringify(),
+        )
       }
       parent = group.parent
     }

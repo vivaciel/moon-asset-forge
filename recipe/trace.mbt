@@ -29,9 +29,10 @@ pub fn Scene::explain(
     raise @forge.Invalid(id + ": explain requires the original scene")
   }
   let draft = self.refinements.original.get_or_default(top.id, top.asset)
+  let proxy = asset_at(self.assets, draft, id)
   let slot = match self.refinements.slots.get(top.id) {
     Some(b) => b
-    None => call.reserve.unwrap_or(self.assets[draft].bounds)
+    None => call.reserve.unwrap_or(proxy.bounds)
   }
   let doc = obj(raw, "recipe", "")
   let refs : Obj = Map([])
@@ -67,6 +68,8 @@ pub fn Scene::explain(
     "refs": Json::object(refs),
     "swapRoot": top.id,
     "using": top.asset,
+    "draft": draft,
+    "topImplementation": code_location(book, self.node_source(top)),
     "swapLimit": dimensions(slot),
     "overrideIds": overrides,
     "extend": "docs/authoring.md",

@@ -173,6 +173,12 @@ fn preview_focus(
   work : String,
   key : String?,
 ) -> Unit raise {
+  if @fs.path_exists(work + "/report.json") {
+    raise @core.Invalid("saved review: preview in the original workspace")
+  }
+  if @fs.path_exists(work + "/swap.json") {
+    return apply_focus(book, work, None, preview_key=key)
+  }
   guard read(work + "/context.json") is Object(m) &&
     m.get("focus") is Some(snapshot) else {
     raise @core.Invalid("invalid focus context")
@@ -201,6 +207,7 @@ fn revise_zone(
   zone : String,
   copy : String,
   changes : Array[Json],
+  swapped : Bool,
 ) -> (Json, Json, String?) raise {
   let inherited : Map[String, Bool] = Map([])
   if selection.template is Object(t) && t.get("edits") is Some(Array(edits)) {
@@ -223,7 +230,7 @@ fn revise_zone(
     @recipe.merge_edits(selection.template, shared)
   }
   let name = copy.rev_after("/").map(s => s.to_owned()).unwrap_or(copy)
-  let fork = if shared.is_empty() {
+  let fork = if shared.is_empty() && !swapped {
     None
   } else {
     Some(name.strip_suffix(".json").unwrap().to_owned() + ".zone.json")
@@ -267,6 +274,9 @@ fn apply_focus(
   book : @core.Catalog,
   work : String,
   target : String?,
+  preview_key? : String?,
+  review? : String,
+  geometry~ : Bool = true,
 ) -> Unit raise {
   let saved = read(work + "/context.json")
   guard saved is Object(m) &&
@@ -288,7 +298,9 @@ fn apply_focus(
       ".focus.json"
     },
   )
-  ensure_new(copy)
+  if review is None && preview_key is None {
+    ensure_new(copy)
+  }
   guard copy.has_suffix(".json") else {
     raise @core.Invalid("expected a new .json copy")
   }
@@ -298,40 +310,53 @@ fn apply_focus(
       "world copy must be beside original to preserve relative recipe paths",
     )
   }
-  for path in ["project", "examples"] {
-    if @fs.path_exists(path) && dir == @fs.identity(path) {
-      raise @core.Invalid(
-        "avoid catalog conflicts: choose a copy outside " + path,
-      )
-    }
+  if review is None && preview_key is None {
+    check_destination(copy)
   }
-  let selection = select_instance(book, file, zone, id)
-  if selection.context != saved ||
-    selection.scene.isolate(id).pack().manifest !=
-    read(work + "/base/pack.json") {
+  let original = select_instance(book, file, zone, id)
+  if original.context != saved ||
+    original.scene.isolate(id).pack().manifest != read(work + "/base/pack.json") {
     raise @core.Invalid(id + ": stale focus, prepare again from " + file)
   }
-  let (preview, changes) = @recipe.preview_focus(
-    Json::object(spec),
-    read(work + "/edit.json"),
-    book,
-  )
-  if changes.is_empty() {
+  let swap = optional_doc(work + "/swap.json")
+  let (selection, snapshot) = match swap {
+    None => (original, Json::object(spec))
+    Some(request) => swap_selection(book, original, id, zone, request)
+  }
+  let delta = read(work + "/edit.json")
+  // Empty keys in the old scaffold need not exist in the replacement.
+  let patch = if swap is Some(_) && delta is Object(items) {
+    let sparse = items.copy()
+    for key, v in items {
+      if v is Object(params) && params.is_empty() {
+        sparse.remove(key)
+      }
+    }
+    Json::object(sparse)
+  } else {
+    delta
+  }
+  let (preview, changes) = @recipe.preview_focus(snapshot, patch, book)
+  if changes.is_empty() && swap is None && review is None {
     raise @core.Invalid("edit.json: no changes to apply")
   }
   let (result, template, fork) = match zone {
     None => {
-      let doc = @recipe.merge_edits(selection.source, changes)
+      let doc = if changes.is_empty() {
+        selection.source
+      } else {
+        @recipe.merge_edits(selection.source, changes)
+      }
       (doc, doc, None)
     }
-    Some(key) => revise_zone(selection, key, copy, changes)
+    Some(key) => revise_zone(selection, key, copy, changes, swap is Some(_))
   }
-  let data = expand_recipe(template)
-  let scene = match zone {
-    None => @recipe.build(data, book)
-    Some(key) => @recipe.World::new(result).zone(key).build(data, book)
+  let scene = rebuild(book, expand_recipe(template), result, zone)
+  if swap is Some(_) {
+    original.scene.check_swap(scene, id)
+  } else {
+    original.scene.check_focus(scene, id)
   }
-  selection.scene.check_focus(scene, id)
   let isolated = scene.isolate(id)
   let a = preview.pack()
   let b = isolated.pack()
@@ -339,6 +364,17 @@ fn apply_focus(
     a.manifest != b.manifest ||
     a.meshes != b.meshes {
     raise @core.Invalid(id + ": applied model differs from isolated preview")
+  }
+  if preview_key is Some(key) {
+    return focus_output(isolated, work + "/preview", work, key)
+  }
+  if review is Some(dir) {
+    return review_focus(
+      dir, work, original, scene, id, delta, swap, changes, geometry, book,
+    )
+  }
+  if @fs.path_exists(work + "/report.json") {
+    check_round(work, original.scene, scene, id)
   }
   if fork is Some(path) {
     ensure_new(path)

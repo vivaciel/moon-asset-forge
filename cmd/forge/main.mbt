@@ -22,11 +22,15 @@ fn execute(args : Array[String]) -> Unit raise {
   }
   let book = @project.catalog()
   match args {
+    [_, "reapply", old, fresh, copy] => reapply(book, old, fresh, copy)
     [_, "focus", file, id, work] => prepare_focus(book, file, None, id, work)
     [_, "world-focus", file, key, id, work] =>
       prepare_focus(book, file, Some(key), id, work)
     [_, "focus-preview", work] => preview_focus(book, work, None)
     [_, "focus-preview", work, key] => preview_focus(book, work, Some(key))
+    [_, "focus-review", work, dir] => apply_focus(book, work, None, review=dir)
+    [_, "focus-review", work, dir, "--layout"] =>
+      apply_focus(book, work, None, review=dir, geometry=false)
     [_, "focus-apply", work] => apply_focus(book, work, None)
     [_, "focus-apply", work, copy] => apply_focus(book, work, Some(copy))
     [_, "overview", file] => {
@@ -173,7 +177,7 @@ fn execute(args : Array[String]) -> Unit raise {
     }
     _ =>
       raise @core.Invalid(
-        "forge focus FILE ID WORK | world-focus WORLD ZONE ID WORK | focus-preview WORK [KEY] | focus-apply WORK [COPY.json] | overview FILE [ZONE] | pack FILE DIR [STYLE] | world-pack FILE DIR ZONE [STYLE] | world FILE DIR [ZONE] | world-build FILE DIR ZONE | world-find FILE ZONE (QUERY | --id ID) | yard WIDTH | list [query] [recipe] | show ID [--brief] | find FILE (QUERY | --id ID) | freeze FILE | check FILE | (layout|build) FILE [DIR]. Append --draft for overview, check, layout, build, pack, world, world-build or world-pack.",
+        "forge focus FILE ID WORK | world-focus WORLD ZONE ID WORK | focus-preview WORK [KEY] | focus-review WORK DIR [--layout] | focus-apply WORK [COPY.json] | reapply OLD NEW COPY.json | overview FILE [ZONE] | pack FILE DIR [STYLE] | world-pack FILE DIR ZONE [STYLE] | world FILE DIR [ZONE] | world-build FILE DIR ZONE | world-find FILE ZONE (QUERY | --id ID) | yard WIDTH | list [query] [recipe] | show ID [--brief] | find FILE (QUERY | --id ID) | freeze FILE | check FILE | (layout|build) FILE [DIR]. Append --draft for overview, check, layout, build, pack, world, world-build or world-pack.",
       )
   }
 }

@@ -46,3 +46,60 @@ test "a frozen group and a new variant share only identical imported definitions
     "conflicting frozen",
   )
 }
+
+///|
+test "swap uses the actual edited cylinder, retains the draft and rejects drift" {
+  let book = @project.catalog()
+  let raw : Json = {
+    "format": 1,
+    "seed": 12,
+    "assets": [
+      {
+        "id": "slot",
+        "source": "forge/block@1",
+        "params": { "size": [0.12, 0.08, 0.12] },
+      },
+    ],
+    "scene": [
+      { "id": "left", "asset": "slot" },
+      { "id": "right", "asset": "slot", "position": [1, 0, 0] },
+    ],
+  }
+  let original = @recipe.build(raw, book)
+  let (doc, _) = original.swap(raw, "left", {
+    "use": "knob",
+    "assets": [{ "id": "knob", "source": "studio/dial@1" }],
+  })
+  fn height(h : Double) -> @recipe.Scene raise {
+    @recipe.build(
+      @recipe.merge_edits(doc, [
+        {
+          "id": "left/cap",
+          "asset": "forge/lathe@1.0.0",
+          "params": { "height": h },
+        },
+      ]),
+      book,
+    )
+  }
+  let next = height(0.014)
+  original.check_swap(next, "left")
+  let hits = next.find("left/index", exact=true)
+  guard hits is [Object(m)] &&
+    m["worldPosition"] is Array([_, Number(y, ..), _]) else {
+    fail("index position")
+  }
+  assert_true((y - 0.066).abs() < 1.0e-9)
+  fails_with(() => ignore(height(0.04)), "available size [0.12,0.08,0.12]")
+  let unexpected = @recipe.build(
+    @recipe.merge_edits(doc, [
+      { "id": "right", "asset": "slot", "params": { "color": [1, 2, 3] } },
+    ]),
+    book,
+  )
+  fails_with(
+    () => original.check_swap(unexpected, "left"),
+    "right: changed outside selection",
+  )
+  assert_eq(original.count(), 2)
+}

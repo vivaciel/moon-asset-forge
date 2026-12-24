@@ -74,7 +74,7 @@ pub fn Call::adopt(Self, String, Entry, Map[String, @json.Json]) -> Part raise
 pub fn Call::bind(Self, String, args? : Map[String, @json.Json]) -> Binding raise
 pub fn Call::legacy_catalog(Self) -> Map[String, Entry]
 pub fn Call::make(Self, String, String, args? : Map[String, @json.Json]) -> Part raise
-pub fn Call::mix(Self, String, String, Space, Array[(Binding, Double)], reserve~ : Footprint, params? : Map[String, @json.Json], frame? : Transform, pick? : (Placement, Int32) -> Int32 raise) -> Batch raise
+pub fn Call::mix(Self, String, String, Space, Array[(Binding, Double)], reserve~ : Footprint, params? : Map[String, @json.Json], frame? : Transform, pick? : (Placement, Int32) -> Int32 raise, vary? : (Placement, String, Int32) -> (Double, Map[String, @json.Json]) raise, keep? : (Transform, Footprint) -> Bool raise) -> Batch raise
 pub fn Call::part(Self, Footprint, children? : Array[Part], sockets? : Map[String, Transform], spaces? : Map[String, Space], normal? : (Vec) -> Vec raise, draw? : () -> Mesh raise, external? : (String, String)) -> Part raise
 pub fn Call::warn(Self, String) -> Unit
 

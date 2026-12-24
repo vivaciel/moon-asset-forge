@@ -8,5 +8,6 @@ pub fn catalog() -> @f.Catalog raise {
   register_yard(book)
   register_case(book)
   register_survey(book)
+  register_dial(book)
   book
 }

@@ -6,6 +6,8 @@ import {
 }
 
 // Values
+pub fn avoid(Array[@moon_asset_forge.Part], gap? : Double) -> ((@moon_asset_forge.Transform, @moon_asset_forge.Footprint) -> Bool raise) raise
+
 pub fn box(@moon_asset_forge.Vec, @moon_asset_forge.Vec) -> @moon_asset_forge.Mesh raise
 
 pub fn catalog() -> Map[String, @moon_asset_forge.Entry] raise

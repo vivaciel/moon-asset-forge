@@ -1,6 +1,7 @@
 """Optional independent OBJ inspection. Needs trimesh, NumPy and Pillow."""
 from pathlib import Path
 import argparse
+import json
 
 import numpy as np
 import trimesh
@@ -11,13 +12,31 @@ def unit(v):
     return v / np.linalg.norm(v)
 
 
-def project(points, direction, width, height):
-    side = unit(np.cross([0, 1, 0], direction))
-    up = np.cross(direction, side)
-    p = np.einsum("ij,kj->ik", points, [side, -up, direction])
-    p -= (p.min(axis=0) + p.max(axis=0)) / 2
-    scale = 0.91 * min(width / np.ptp(p[:, 0]), height / np.ptp(p[:, 1]))
-    return p * scale + [width / 2, height / 2, 0]
+def basis(eye):
+    v = np.asarray(eye, dtype=float)
+    if v.shape != (3,) or not np.isfinite(v).all() or not np.linalg.norm(v):
+        raise ValueError("eye needs three finite components and non-zero length")
+    direction = unit(v)
+    axis = [0, 1, 0] if direction[0] or direction[2] else [0, 0, -1]
+    side = unit(np.cross(axis, direction))
+    return np.array([side, -np.cross(direction, side), direction])
+
+
+def frame(points, eye, aspect):
+    axes = basis(eye)
+    p = np.einsum("ij,kj->ik", points, axes)
+    center = np.einsum("i,ij->j", (p.min(axis=0) + p.max(axis=0)) / 2, axes)
+    span = max(np.ptp(p[:, 0]), np.ptp(p[:, 1]) * aspect) / 0.91
+    return {"eye": list(eye), "center": center.tolist(), "width": float(span)}
+
+
+def project(points, camera, width, height):
+    span = float(camera["width"])
+    center = np.asarray(camera["center"], dtype=float)
+    if span <= 0 or not np.isfinite(span) or center.shape != (3,) or not np.isfinite(center).all():
+        raise ValueError("camera requires finite center [x,y,z] and positive width in metres")
+    p = np.einsum("ij,kj->ik", points - center, basis(camera["eye"]))
+    return p * (width / span) + [width / 2, height / 2, 0]
 
 
 def raster(points, faces, width, height):
@@ -32,6 +51,8 @@ def raster(points, faces, width, height):
             continue
         left, top = np.ceil(np.minimum(np.minimum(a, b), c)[:2]).astype(int)
         right, bottom = np.maximum(np.maximum(a, b), c)[:2].astype(int)
+        left, top = max(left, 0), max(top, 0)
+        right, bottom = min(right, width-1), min(bottom, height-1)
         if left > right or top > bottom:
             continue
         x = np.arange(left, right + 1) - a[0]
@@ -47,17 +68,24 @@ def raster(points, faces, width, height):
     return z, ids, weights
 
 
-def render(path, eye):
+def load(path):
     obj = trimesh.load(path, process=False, force="mesh")
     assert obj.visual.kind == "vertex" and obj.is_winding_consistent
     assert obj.area_faces.min() > 0
     print(obj.bounds, len(obj.vertices), len(obj.faces))
+    return obj
+
+
+LIGHT = unit(np.array([-0.55, 0.93, 0.34]))
+
+
+def render(obj, view, light_view):
     points, faces = np.asarray(obj.vertices), np.asarray(obj.faces)
-    light = unit(np.array([-0.55, 0.93, 0.34]))
-    sun = project(points, light, 2048, 2048)
+    light = LIGHT
+    sun = project(points, light_view, 2048, 2048)
     shadow = raster(sun, faces, 2048, 2048)[0]
     width, height = 2400, 1800
-    camera = project(points, unit(np.array(eye)), width, height)
+    camera = project(points, view, width, height)
     _, ids, weights = raster(camera, faces, width, height)
     frame = np.full((height, width, 3), [247, 245, 238], dtype=np.uint8)
     colors = np.asarray(obj.visual.vertex_colors)[:, :3]
@@ -75,22 +103,62 @@ def render(path, eye):
     return Image.fromarray(frame).resize((1200, 900), Image.Resampling.LANCZOS)
 
 
+def compare(objects, view, output):
+    points = np.concatenate([obj.vertices for obj in objects])
+    camera = frame(points, view["eye"], 4/3)
+    camera.update(view)
+    light = frame(points, LIGHT, 1)
+    pictures = [render(obj, camera, light) for obj in objects]
+    if len(objects) == 1:
+        pictures[0].save(output)
+    else:
+        pair = Image.new("RGB", (2400, 900), (247, 245, 238))
+        for i, picture in enumerate(pictures):
+            pair.paste(picture, (1200*i, 0))
+        pair.resize((1800, 675), Image.Resampling.LANCZOS).save(output)
+    return camera
+
+
+def review(folder, views_file=None):
+    report = json.loads((folder / "report.json").read_bytes())
+    intent = json.loads((folder / "intent.json").read_bytes())
+    sources = {"selection": ("base", "preview")}
+    if report["context"]["before"]["triangles"] is not None:
+        sources["context"] = ("before", "after")
+    default = [{"scope": key, "eye": [0.39, 0.88, 1]} for key in sources]
+    views = json.loads(views_file.read_bytes()) if views_file else intent.get("views", default)
+    if not isinstance(views, list) or not views:
+        raise ValueError("expected a nonempty views array")
+    actual = []
+    for i, view in enumerate(views):
+        if not isinstance(view, dict) or "eye" not in view:
+            raise ValueError(f"views[{i}] needs an eye vector")
+        scope = view.get("scope", "selection")
+        if scope not in sources or set(view) - {"scope", "eye", "center", "width"}:
+            raise ValueError(f"invalid view or unavailable scope at views[{i}]")
+        paths = [folder / name / "scene.obj" for name in sources[scope]]
+        output = folder / f"{i+1}-{scope}.png"
+        actual.append(compare([load(p) for p in paths], {"scope":scope, **view}, output))
+        print(output)
+    (folder / "views.json").write_text(json.dumps(actual, indent=2) + "\n", encoding="utf8")
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("path", type=Path)
-    parser.add_argument("--eye", nargs=3, type=float, default=[0.39, 0.88, 1])
+    parser.add_argument("path", type=Path, help="OBJ file or focus-review directory")
+    parser.add_argument("--eye", nargs=3, type=float)
     parser.add_argument("--compare", type=Path)
     parser.add_argument("--output", type=Path)
+    parser.add_argument("--views", type=Path, help="reuse a previous review's views.json")
     args = parser.parse_args()
-    if not (args.eye[0] or args.eye[2]):
-        parser.error("camera needs a nonvertical view direction")
-    first = render(args.path, args.eye)
-    output = args.output or args.path.with_suffix(".png")
-    if args.compare:
-        second = render(args.compare, args.eye)
-        pair = Image.new("RGB", (2400, 900), (247, 245, 238))
-        pair.paste(first, (0, 0))
-        pair.paste(second, (1200, 0))
-        pair.resize((1800, 675), Image.Resampling.LANCZOS).save(output)
+    if args.path.is_dir():
+        if args.compare or args.output or args.eye:
+            parser.error("set views in intent.json or pass --views for a review directory")
+        review(args.path, args.views)
     else:
-        first.save(output)
+        if args.views:
+            parser.error("--views needs a review directory")
+        objects = [load(args.path)]
+        if args.compare:
+            objects.append(load(args.compare))
+        compare(objects, {"eye": args.eye or [0.39, 0.88, 1]}, args.output or args.path.with_suffix(".png"))
