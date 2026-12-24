@@ -1,5 +1,6 @@
 ///|
 priv struct Layout {
+  mix : Array[(String, Double)]
   rule : @forge.Entry
   area : @forge.Space
   reserve : @forge.Footprint?
@@ -64,6 +65,7 @@ fn read_child(
   path : String,
   book : @forge.Catalog,
   spaces : Map[String, Space],
+  allow_mix~ : Bool = false,
 ) -> Child raise {
   let common = "id asset position yaw pitch scale override seed"
   let has_rule = obj(item, path, "").contains("rule")
@@ -71,11 +73,40 @@ fn read_child(
     item,
     path,
     if has_rule {
-      common + " rule params width depth space reserve"
+      common +
+      " rule params width depth space reserve" +
+      (if allow_mix { " mix" } else { "" })
     } else {
       common
     },
   )
+  let mix : Array[(String, Double)] = []
+  if m.contains("mix") {
+    if m.contains("asset") || !m.contains("reserve") {
+      raise @forge.Invalid(path + ".mix: use reserve and omit asset")
+    }
+    let seen : Map[String, Bool] = Map([])
+    let mut total = 0.0
+    for i, choice in arr(m, "mix", path) {
+      let at = path + ".mix[" + i.to_string() + "]"
+      let item = obj(choice, at, "asset weight")
+      let id = str(item, "asset", at)
+      if seen.contains(id) {
+        raise @forge.Invalid(at + ": duplicate candidate " + id)
+      }
+      seen[id] = true
+      total += @forge.number(
+        item.get_or_default("weight", 1),
+        at + ".weight",
+        0.000001,
+        1000000,
+      )
+      mix.push((id, total))
+    }
+    if mix.is_empty() || mix.length() > 256 {
+      raise @forge.Invalid(path + ".mix: expected 1..256 candidates")
+    }
+  }
   let mut frame = pose(m, path)
   let layout = if has_rule {
     let rule = @forge.lookup(book, str(m, "rule", path), path + ".rule")
@@ -96,7 +127,18 @@ fn read_child(
       Rect(area(m, path))
     }
     let options = rule.resolve(params(m, "params", path), path + ".params")
-    let reserve = if m.contains("reserve") {
+    let reserve = if m.get("reserve") is Some(Number(_, ..)) {
+      Some(
+        @forge.footprint(
+          radius=@forge.number(
+            value(m, "reserve"),
+            path + ".reserve",
+            0.001,
+            10000,
+          ),
+        ),
+      )
+    } else if m.contains("reserve") {
       Some(
         @forge.footprint(
           size=@forge.vector(
@@ -110,13 +152,17 @@ fn read_child(
     } else {
       None
     }
-    Some(Layout::{ rule, area: region, options, reserve, })
+    Some(Layout::{ mix, rule, area: region, options, reserve, })
   } else {
     None
   }
   {
     name: identifier(m, path),
-    asset: str(m, "asset", path),
+    asset: if mix.is_empty() {
+      str(m, "asset", path)
+    } else {
+      mix[0].0
+    },
     pose: frame,
     patch: params(m, "override", path),
     layout,
@@ -206,6 +252,22 @@ fn Scene::expand_child(
   let asset = asset_at(self.assets, child.asset, path)
   let reserve = layout.reserve
   asset.bounds.check_slot(asset.bounds, path, reserve?)
+  for (name, _) in layout.mix {
+    let candidate = asset_at(self.assets, name, path)
+    candidate.bounds.check_slot(
+      candidate.bounds,
+      path + ".mix." + name,
+      reserve?,
+    )
+    validate_patch(
+      self.assets,
+      name,
+      patch,
+      path + ".mix." + name,
+      Map([]),
+      reserve?,
+    )
+  }
   let slot = reserve.unwrap_or(asset.bounds)
   let p = merge(layout.options, options)
   let plan = layout.rule.plan(layout.area, slot, p, branch, id) catch {
@@ -232,9 +294,20 @@ fn Scene::expand_child(
         path + ": " + id + "/" + item.key + " exceeds group size",
       )
     }
+    let mut chosen = child.asset
+    if !layout.mix.is_empty() {
+      let ticket = @forge.sample(branch, "mix/" + item.key) *
+        layout.mix[layout.mix.length() - 1].1
+      for (name, ceiling) in layout.mix {
+        if ticket < ceiling {
+          chosen = name
+          break
+        }
+      }
+    }
     self.place(
       id + "/" + item.key,
-      child.asset,
+      chosen,
       pose,
       parent,
       branch,

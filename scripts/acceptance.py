@@ -461,6 +461,76 @@ def trail():
     print("OK  project component and path rule, shared path, last slot and offline freeze")
 
 
+def world():
+    source = ROOT/"worlds/avenue.json"
+    with tempfile.TemporaryDirectory() as temp:
+        base = Path(temp)
+        manifest = base/"world.json"
+        spec = json.loads(source.read_text())
+        for name in ("park.json","block.json"):
+            (base/name).write_bytes((source.parent/name).read_bytes())
+        out = base/"map"
+
+        def generate(op="world", key=None, error=None):
+            manifest.write_text(json.dumps(spec))
+            run(op,manifest,out,*([key] if key else []),error=error)
+
+        generate()
+        index = json.loads((out/"index.json").read_bytes())
+        first = {z["id"]:(out/z["layout"]).read_bytes() for z in index["zones"]}
+        assert len(first) == 16 and index["instances"] == sum(z["instances"] for z in index["zones"]) > 20000
+        roads, totals = [], {}
+        for z in index["zones"]:
+            layout = json.loads(first[z["id"]])
+            entries = layout["instances"]
+            assert len({n["id"] for n in entries}) == len(entries) == z["instances"] <= 20000
+            for n in entries:
+                if n["parent"] is not None:
+                    continue
+                totals[n["asset"]] = totals.get(n["asset"],0)+1
+                if n["asset"] == "road":
+                    ends = [transform(z,transform(n,[0,0,d])) for d in (-.5,.5)]
+                    assert all(math.isclose(pt[2],7) for pt in ends)
+                    roads.append(tuple(sorted(round(pt[0],8) for pt in ends)))
+            trees = [n for n in entries if n["id"].startswith("grove/")]
+            for i,t in enumerate(trees):
+                assert all(math.dist(t["position"],p["position"]) >= 1.2-1e-8 for p in trees[:i])
+        assert sorted(roads) == [(i,i+1) for i in range(512)]
+        assert all(totals[k] for k in ("brick","slate","oak","maple","pine"))
+        hit = json.loads(run("world-find",manifest,"b02","lights/mark1/shaft"))
+        assert hit["instance"]["worldPosition"] == [90,.14,9.2]
+        spec["zones"].reverse()
+        generate()
+        assert all((out/k/"layout.json").read_bytes() == v for k,v in first.items())
+        spec["zones"].reverse()
+        generate("world-build","b00")
+        assert (out/"b00/layout.json").read_bytes() == first["b00"]
+        vs = vertices((out/"b00/scene.obj").read_bytes())
+        assert vs and all(-1e-8 <= x <= 32+1e-8 and -1e-8 <= z <= 14+1e-8 for x,y,z,*_ in vs)
+        generate("world-build","b03",error="missing mesh")
+        spec["zones"][0]["edits"][0]["params"]["height"] = .55
+        generate()
+        assert [k for k,v in first.items() if (out/k/"layout.json").read_bytes()!=v] == ["b00"]
+        def items(raw):
+            return {n["id"]:n for n in json.loads(raw)["instances"]}
+        before, after = items(first["b00"]),items((out/"b00/layout.json").read_bytes())
+        assert before.keys()==after.keys() and all(before[k]==after[k] for k in before if not k.startswith("lights/mark1"))
+        spec["zones"][1]["recipe"] = "not-loaded.json"
+        generate(key="b02")
+        assert (out/"b02/layout.json").read_bytes()==first["b02"]
+        generate(key="absent",error="unknown zone")
+        spec["zones"][1]["position"][0] -= 1
+        generate(error="zone overlap")
+        spec["zones"][1]["id"] = "b00"
+        generate(error="duplicate zone")
+        mix = json.loads((base/"block.json").read_text())
+        mix["scene"][2]["reserve"][0] = 2.9
+        export(mix,error="exceeds reservation")
+        mix["scene"][2]["mix"][0]["weight"] = 0
+        export(mix,error="weight")
+    print("OK  world",index["instances"],"nodes, root counts",totals)
+
+
 if __name__ == "__main__":
     subprocess.run(["moon", "build", "--target", "native", "--debug"], cwd=ROOT, check=True)
     assert "forge/pave" in run("list", "编织")
@@ -476,3 +546,4 @@ if __name__ == "__main__":
     housing()
     legacy_reservation()
     trail()
+    world()

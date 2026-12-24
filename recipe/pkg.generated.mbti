@@ -29,9 +29,27 @@ pub struct Scene {
 }
 pub fn Scene::asset_table(Self) -> Array[@json.Json]
 pub fn Scene::count(Self) -> Int32
-pub fn Scene::find(Self, String) -> Array[@json.Json]
+pub fn Scene::find(Self, String, frame? : @moon_asset_forge.Transform) -> Array[@json.Json]
 pub fn Scene::layout(Self) -> @json.Json
 pub fn Scene::mesh(Self) -> @moon_asset_forge.Mesh raise
+
+pub struct World {
+  zones : Array[Zone]
+  seed : Int32
+}
+pub fn World::new(@json.Json) -> Self raise
+pub fn World::zone(Self, String) -> Zone raise
+
+pub struct Zone {
+  id : String
+  file : String
+  frame : @moon_asset_forge.Transform
+  area : @moon_asset_forge.Area
+  seed : Int32
+  // private fields
+}
+pub fn Zone::build(Self, @json.Json, Map[String, @moon_asset_forge.Entry]) -> Scene raise
+pub fn Zone::record(Self, Scene, mesh? : Bool) -> @json.Json
 
 // Type aliases
 

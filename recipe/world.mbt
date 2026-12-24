@@ -1,0 +1,207 @@
+///|
+/// Only descriptors are held here. File lookup and output are host concerns.
+pub struct World {
+  zones : Array[Zone]
+  seed : Int32
+}
+
+///|
+pub struct Zone {
+  id : String
+  file : String
+  frame : @forge.Transform
+  area : @forge.Area
+  seed : Int32
+  priv edits : Array[Json]
+}
+
+///|
+fn inside(p : @forge.Vec, a : @forge.Area) -> Bool {
+  p.x >= -1.0e-8 &&
+  p.z >= -1.0e-8 &&
+  p.x <= a.width + 1.0e-8 &&
+  p.z <= a.depth + 1.0e-8
+}
+
+///|
+/// Rectangular zones use a common ground plane. Quarter turns keep
+/// boundaries axis aligned and avoid ambiguous ownership at shared edges.
+pub fn World::new(data : Json) -> World raise {
+  let m = obj(data, "world", "format seed zones")
+  ignore(@forge.number(value(m, "format"), "world.format", 1, 1))
+  let root = seed(m, "world")
+  let zones : Array[Zone] = []
+  let boxes : Array[(@forge.Vec, @forge.Vec)] = []
+  let seen : Map[String, Bool] = Map([])
+  let rows = arr(m, "zones", "world")
+  if rows.is_empty() || rows.length() > 4096 {
+    raise @forge.Invalid("world.zones: expected 1..4096 zones")
+  }
+  for i, item in rows {
+    let path = "world.zones[" + i.to_string() + "]"
+    let spec = obj(
+      item, path, "id recipe width depth position yaw scale seed edits",
+    )
+    let id = identifier(spec, path)
+    if seen.contains(id) {
+      raise @forge.Invalid(path + ": duplicate zone " + id)
+    }
+    for c in id.to_array() {
+      if !((c >= 'a' && c <= 'z') ||
+        (c >= '0' && c <= '9') ||
+        c == '-' ||
+        c == '_') {
+        raise @forge.Invalid(path + ".id: use a-z 0-9 _ -")
+      }
+    }
+    if id.length() > 80 {
+      raise @forge.Invalid(path + ".id: too long")
+    }
+    seen[id] = true
+    let file = str(spec, "recipe", path)
+    if file.has_prefix("/") ||
+      file.contains("..") ||
+      file.contains(":") ||
+      file.contains("\\") ||
+      !file.has_suffix(".json") {
+      raise @forge.Invalid(path + ".recipe: expected relative JSON file")
+    }
+    let a = area(spec, path)
+    let frame = pose(spec, path)
+    let turns = @forge.number(
+        spec.get_or_default("yaw", 0),
+        path + ".yaw",
+        -360,
+        360,
+      ) /
+      90
+    if turns != turns.round() ||
+      a.width * frame.scale < 0.001 ||
+      a.depth * frame.scale < 0.001 {
+      raise @forge.Invalid(
+        path + ": require quarter turns and positive zone extent",
+      )
+    }
+    let other = frame.apply(@forge.vec(a.width, 0, a.depth))
+    let p = frame.position
+    let lo = @forge.vec(p.x.min(other.x), 0, p.z.min(other.z))
+    let hi = @forge.vec(p.x.max(other.x), 0, p.z.max(other.z))
+    for j, b in boxes {
+      if hi.x.min(b.1.x) - lo.x.max(b.0.x) > 1.0e-8 &&
+        hi.z.min(b.1.z) - lo.z.max(b.0.z) > 1.0e-8 {
+        raise @forge.Invalid(id + ": zone overlap with " + zones[j].id)
+      }
+    }
+    boxes.push((lo, hi))
+    let salt = if spec.contains("seed") { seed(spec, path) } else { 0 }
+    let edits = if spec.contains("edits") {
+      arr(spec, "edits", path)
+    } else {
+      []
+    }
+    zones.push({
+      id,
+      file,
+      area: a,
+      frame,
+      seed: @forge.derive_seed(root, id + "#" + salt.to_string()),
+      edits,
+    })
+  }
+  { zones, seed: root, }
+}
+
+///|
+pub fn World::zone(self : World, id : String) -> Zone raise {
+  guard self.zones.iter().find_first(z => z.id == id) is Some(zone) else {
+    raise @forge.Invalid("unknown zone " + id)
+  }
+  zone
+}
+
+///|
+/// Resolve references before passing the document here. Zone edits are
+/// appended to template edits. Duplicate targets fail in the scene builder.
+pub fn Zone::build(
+  self : Zone,
+  data : Json,
+  book : @forge.Catalog,
+) -> Scene raise {
+  let doc = obj(data, self.id, "").copy()
+  let base = seed(doc, self.id)
+  doc["seed"] = Json::number(
+    @forge.derive_seed(self.seed, base.to_string()).to_double(),
+  )
+  let edits = if doc.contains("edits") {
+    arr(doc, "edits", self.id).copy()
+  } else {
+    []
+  }
+  for edit in self.edits {
+    edits.push(edit)
+  }
+  doc["edits"] = Json::array(edits)
+  let scene = build(Json::object(doc), book) catch {
+    @forge.Invalid(msg) => raise @forge.Invalid(self.id + "/" + msg)
+    e => raise e
+  }
+  for n in scene.nodes {
+    let b = match n.part {
+      Some(part) => part.bounds
+      None => asset_at(scene.assets, n.asset, n.id).bounds
+    }
+    let t = n.world
+    let path = self.id + "/" + n.id
+    t.validate(path)
+    if b.size is Some(s) {
+      for x in [-s.x / 2, s.x / 2] {
+        for y in [0.0, s.y] {
+          for z in [-s.z / 2, s.z / 2] {
+            if !inside(t.apply(@forge.vec(x, y, z)), self.area) {
+              raise @forge.Invalid(path + ": outside zone")
+            }
+          }
+        }
+      }
+    } else if b.radius is Some(r) {
+      if t.axis.x.abs() + t.axis.z.abs() > 1.0e-8 {
+        raise @forge.Invalid(
+          path + ": tilted disc cannot guarantee zone clearance",
+        )
+      }
+      for sign in [-1.0, 1.0] {
+        let delta = sign * t.scale * r
+        if !inside(t.position.plus(@forge.vec(delta, 0, delta)), self.area) {
+          raise @forge.Invalid(path + ": outside zone")
+        }
+      }
+    } else if n.part is Some(part) &&
+      (part.draw is Some(_) || part.external is Some(_)) {
+      raise @forge.Invalid(path + ": missing extent for zone")
+    }
+  }
+  scene
+}
+
+///|
+pub fn Zone::record(self : Zone, scene : Scene, mesh~ : Bool = false) -> Json {
+  let t = self.frame
+  {
+    "id": self.id,
+    "recipe": self.file,
+    "seed": self.seed,
+    "width": self.area.width,
+    "depth": self.area.depth,
+    "position": t.position.to_json(),
+    "rotation": [t.axis.x, t.axis.y, t.axis.z, t.w],
+    "scale": [t.scale, t.scale, t.scale],
+    "layout": self.id + "/layout.json",
+    "obj": if mesh {
+      Json::string(self.id + "/scene.obj")
+    } else {
+      Json::null()
+    },
+    "instances": scene.count(),
+    "warnings": scene.warnings,
+  }
+}

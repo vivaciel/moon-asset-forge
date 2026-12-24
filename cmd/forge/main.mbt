@@ -2,6 +2,12 @@
 fn execute(args : Array[String]) -> Unit raise {
   let book = @project.catalog()
   match args {
+    [_, "world", file, dir] => world_export(book, file, dir, None, false)
+    [_, "world", file, dir, key] =>
+      world_export(book, file, dir, Some(key), false)
+    [_, "world-build", file, dir, key] =>
+      world_export(book, file, dir, Some(key), true)
+    [_, "world-find", file, key, q] => world_find(book, file, key, q)
     [_, "yard", width] =>
       println(
         @courtyard.recipe(
@@ -102,7 +108,7 @@ fn execute(args : Array[String]) -> Unit raise {
     }
     _ =>
       raise @core.Invalid(
-        "forge yard WIDTH | list [query] [recipe] | show ID | find FILE QUERY | freeze FILE | check FILE | (layout|build) FILE [DIR]",
+        "forge world FILE DIR [ZONE] | world-build FILE DIR ZONE | world-find FILE ZONE QUERY | yard WIDTH | list [query] [recipe] | show ID | find FILE QUERY | freeze FILE | check FILE | (layout|build) FILE [DIR]",
       )
   }
 }

@@ -204,7 +204,7 @@ pub fn build(data : Json, book : @forge.Catalog) -> Scene raise {
   let names : Map[String, Bool] = Map([])
   for i, j in arr(root, "scene", "recipe") {
     let path = "scene[\{i}]"
-    let child = read_child(j, path, book, spaces)
+    let child = read_child(j, path, book, spaces, allow_mix=true)
     if names.contains(child.name) {
       raise @forge.Invalid(path + ".id: duplicate " + child.name)
     }
@@ -427,14 +427,18 @@ fn fits_box(t : @forge.Transform, s : @forge.Vec, size : @forge.Vec) -> Bool {
 
 ///|
 /// Compact edit targets without serializing the mesh or the whole layout.
-pub fn Scene::find(self : Scene, query : String) -> Array[Json] {
+pub fn Scene::find(
+  self : Scene,
+  query : String,
+  frame~ : @forge.Transform = @forge.at(0, 0, 0),
+) -> Array[Json] {
   let matches : Array[Json] = []
   for node in self.nodes {
     if node.id.contains(query) || node.asset.contains(query) {
       matches.push({
         "id": node.id,
         "asset": node.asset,
-        "worldPosition": node.world.position.to_json(),
+        "worldPosition": frame.apply(node.world.position).to_json(),
         "edit": {
           "id": node.id,
           "asset": node.asset,

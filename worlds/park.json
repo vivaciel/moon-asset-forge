@@ -1,0 +1,17 @@
+{
+  "format":1,"seed":15,
+  "assets":[
+    {"id":"road","source":"forge/brick@1.0.0","params":{"width":3,"depth":1,"height":0.08,"color":[98,103,109]}},
+    {"id":"lawn","source":"forge/brick@1.0.0","params":{"width":32,"depth":14,"height":0.12,"color":[96,151,105]}},
+    {"id":"beacon","ref":"marina:beacon@1"},
+    {"id":"oak","external":"parks/oak","version":"1","radius":0.65},
+    {"id":"pine","ref":"vegetation:pine@1"}
+  ],
+  "spaces":[{"id":"avenue","points":[[0,0,7],[32,0,7]]},{"id":"garden","width":32,"depth":5,"position":[0,0,9]}],
+  "scene":[
+    {"id":"base","asset":"lawn","position":[16,-0.12,7]},
+    {"id":"road","asset":"road","space":"avenue","rule":"studio/along@1","params":{"start":0.5,"spacing":1,"includeEnd":false}},
+    {"id":"posts","asset":"beacon","space":"avenue","rule":"studio/along@1","params":{"start":1,"spacing":2,"side":-2}},
+    {"id":"grove","space":"garden","mix":[{"asset":"oak"},{"asset":"pine"}],"reserve":0.7,"rule":"forge/scatter@1.0.0","params":{"count":25,"gap":0.2}}
+  ]
+}

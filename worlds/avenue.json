@@ -1,0 +1,20 @@
+{
+  "format":1,"seed":867,"zones":[
+    {"id":"b00","recipe":"block.json","width":32,"depth":14,"position":[0,0,0],"edits":[{"id":"lights/mark1/shaft","asset":"forge/lathe@1.0.0","params":{"height":0.32}}]},
+    {"id":"b01","recipe":"block.json","width":32,"depth":14,"position":[32,0,0]},
+    {"id":"b02","recipe":"block.json","width":32,"depth":14,"position":[96,0,14],"yaw":180},
+    {"id":"b03","recipe":"park.json","width":32,"depth":14,"position":[96,0,0]},
+    {"id":"b04","recipe":"block.json","width":32,"depth":14,"position":[128,0,0]},
+    {"id":"b05","recipe":"block.json","width":32,"depth":14,"position":[160,0,0]},
+    {"id":"b06","recipe":"block.json","width":32,"depth":14,"position":[192,0,0]},
+    {"id":"b07","recipe":"park.json","width":32,"depth":14,"position":[224,0,0]},
+    {"id":"b08","recipe":"block.json","width":32,"depth":14,"position":[256,0,0]},
+    {"id":"b09","recipe":"block.json","width":32,"depth":14,"position":[288,0,0]},
+    {"id":"b10","recipe":"block.json","width":32,"depth":14,"position":[320,0,0]},
+    {"id":"b11","recipe":"park.json","width":32,"depth":14,"position":[352,0,0]},
+    {"id":"b12","recipe":"block.json","width":32,"depth":14,"position":[384,0,0]},
+    {"id":"b13","recipe":"block.json","width":32,"depth":14,"position":[416,0,0]},
+    {"id":"b14","recipe":"block.json","width":32,"depth":14,"position":[448,0,0]},
+    {"id":"b15","recipe":"park.json","width":32,"depth":14,"position":[480,0,0]}
+  ]
+}

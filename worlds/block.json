@@ -1,0 +1,20 @@
+{
+  "format":1,"seed":73,
+  "assets":[
+    {"id":"road","source":"forge/brick@1.0.0","params":{"width":3,"depth":1,"height":0.08,"color":[98,103,109],"variation":4}},
+    {"id":"lawn","source":"forge/brick@1.0.0","params":{"width":32,"depth":14,"height":0.12,"color":[125,157,98]}},
+    {"id":"brick","source":"studio/house@1","params":{"rows":11,"gap":0.006,"color":[175,91,63]}},
+    {"id":"slate","source":"studio/house@1","params":{"rows":14,"width":2.64,"color":[72,105,123]}},
+    {"id":"pine","ref":"vegetation:pine@1"},
+    {"id":"maple","ref":"courtyard:maple@1","params":{"crownColor":[203,127,64]}},
+    {"id":"lamp","source":"studio/lamp@1"}
+  ],
+  "spaces":[{"id":"avenue","points":[[0,0,7],[32,0,7]]}],
+  "scene":[
+    {"id":"base","asset":"lawn","position":[16,-0.12,7]},
+    {"id":"road","asset":"road","space":"avenue","rule":"studio/along@1","params":{"start":0.5,"spacing":1,"includeEnd":false}},
+    {"id":"homes","mix":[{"asset":"brick","weight":3},{"asset":"slate","weight":2}],"reserve":[3.6,2,1.4],"space":"avenue","rule":"studio/along@1","params":{"start":2,"spacing":4,"side":4}},
+    {"id":"grove","mix":[{"asset":"pine"},{"asset":"maple"}],"reserve":0.6,"space":"avenue","rule":"studio/along@1","params":{"start":1,"spacing":2,"side":-3.6}},
+    {"id":"lights","asset":"lamp","space":"avenue","rule":"studio/along@1","reserve":[1.2,3,1.2],"params":{"start":2,"spacing":4,"side":-2.2}}
+  ]
+}
