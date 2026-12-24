@@ -190,6 +190,115 @@ fn instantiate(call : Obj, target : Obj, at : String) -> Obj raise {
 }
 
 ///|
+/// Both live definitions and frozen imports need all candidates, even when
+/// the current seed or a zero-slot layout happens to skip some of them.
+fn child_assets(m : Obj) -> Array[String] {
+  let names = []
+  if m.get("children") is Some(Array(items)) {
+    for item in items {
+      let records = if item is Object(row) &&
+        row.get("mix") is Some(Array(choices)) {
+        choices
+      } else {
+        [item]
+      }
+      for record in records {
+        if record is Object(c) && c.get("asset") is Some(String(dep)) {
+          names.push(dep)
+        }
+      }
+    }
+  }
+  names
+}
+
+///|
+/// Copy original definitions in source order. Project refs stay live. Validate
+/// the proposed registration on a private index without touching the caller.
+pub fn Project::collect(
+  self : Project,
+  data : Json,
+  scope : String,
+  names : Array[String],
+  book : @forge.Catalog,
+) -> Json raise {
+  if names.is_empty() {
+    raise @forge.Invalid("collect FILE NAMESPACE ASSET [ASSET ...]")
+  }
+  let doc = obj(data, "recipe", "")
+  if doc.get("format") is Some(format) {
+    ignore(@forge.number(format, "recipe.format", 1, 1))
+  }
+  let version = part(
+    if doc.contains("version") {
+      str(doc, "version", "recipe")
+    } else {
+      "1"
+    },
+    "recipe.version",
+  )
+  let all : Map[String, Obj] = Map([])
+  for i, item in arr(doc, "assets", "recipe") {
+    let at = "assets[\{i}]"
+    let raw = obj(item, at, "")
+    let key = identifier(raw, at)
+    if all.contains(key) {
+      raise @forge.Invalid(at + ": duplicate " + key)
+    }
+    all[key] = raw
+  }
+  let needed : Map[String, Bool] = Map([])
+  let queue = []
+  fn include_asset(key : String, at : String) -> Unit raise {
+    if !all.contains(key) {
+      raise @forge.Invalid(at + ": missing local asset " + key)
+    }
+    if !needed.contains(key) {
+      needed[key] = true
+      queue.push(key)
+    }
+  }
+  for name in names {
+    include_asset(name, "collect")
+  }
+  let roots = queue.length()
+  let mut i = 0
+  while i < queue.length() {
+    let key = queue[i]
+    for dep in child_assets(all[key]) {
+      include_asset(dep, key + ".children")
+    }
+    i += 1
+  }
+  let defs = []
+  let about = params(doc, "about", "recipe")
+  let metadata : Obj = Map([])
+  for key, raw in all {
+    if needed.contains(key) {
+      defs.push(Json::object(raw))
+      if about.get(key) is Some(info) {
+        metadata[key] = info
+      }
+    }
+  }
+  let result : Json = {
+    "format": 1,
+    "seed": 42,
+    "namespace": scope,
+    "version": version,
+    "about": Json::object(metadata),
+    "assets": defs,
+    "scene": [],
+  }
+  let trial : Project = { entries: self.entries.copy(), }
+  trial.add(result, scope, "collect")
+  for name in queue[:roots] {
+    ignore(trial.show(scope + ":" + name + "@" + version, book))
+  }
+  result
+}
+
+///|
 /// Expand only transitive dependencies. Preserve local IDs on public imports.
 pub fn Project::expand(self : Project, data : Json) -> Json raise {
   let doc = obj(data, "recipe", "").copy()
@@ -219,31 +328,18 @@ pub fn Project::expand(self : Project, data : Json) -> Json raise {
   let mut index = 0
   while index < output.length() {
     let m = obj(output[index], "assets", "")
-    if m.get("children") is Some(Array(items)) {
-      for item in items {
-        let records = if item is Object(row) &&
-          row.get("mix") is Some(Array(choices)) {
-          choices
-        } else {
-          [item]
-        }
-        for record in records {
-          if record is Object(c) &&
-            c.get("asset") is Some(String(dep)) &&
-            loaded.get(dep) is Some(raw) &&
-            !needed.contains(dep) {
-            needed[dep] = true
-            if defined.get(dep) is Some(existing) {
-              if existing != Json::object(raw) {
-                raise @forge.Invalid(
-                  dep +
-                  ": conflicting frozen and imported definitions, use a distinct version",
-                )
-              }
-            } else {
-              output.push(Json::object(raw))
-            }
+    for dep in child_assets(m) {
+      if loaded.get(dep) is Some(raw) && !needed.contains(dep) {
+        needed[dep] = true
+        if defined.get(dep) is Some(existing) {
+          if existing != Json::object(raw) {
+            raise @forge.Invalid(
+              dep +
+              ": conflicting frozen and imported definitions, use a distinct version",
+            )
           }
+        } else {
+          output.push(Json::object(raw))
         }
       }
     }

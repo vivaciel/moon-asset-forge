@@ -139,6 +139,15 @@ fn execute(args : Array[String]) -> Unit raise {
         println(hit.stringify(escape_slash=false))
       }
     }
+    [_, "collect", file, scope, ..] => {
+      let library = discover().collect(
+        read(file),
+        scope,
+        args[4:].to_owned(),
+        book,
+      )
+      println(library.stringify(indent=2, escape_slash=false))
+    }
     [_, "freeze", file] => {
       let expanded = load_recipe(file)
       ignore(@recipe.build(expanded, book))
@@ -181,7 +190,7 @@ fn execute(args : Array[String]) -> Unit raise {
     }
     _ =>
       raise @core.Invalid(
-        "forge focus FILE ID WORK | world-focus WORLD ZONE ID WORK | focus-preview WORK [KEY] | focus-options WORK PLAN DIR [--layout] | focus-review WORK DIR [--layout] | focus-apply WORK [COPY.json] | reapply OLD NEW COPY.json | overview FILE [ZONE] | pack FILE DIR [STYLE] | world-pack FILE DIR ZONE [STYLE] | world FILE DIR [ZONE] | world-build FILE DIR ZONE | world-find FILE ZONE (QUERY | --id ID) | yard WIDTH | list [query] [recipe] | show ID [--brief] | find FILE (QUERY | --id ID) | freeze FILE | check FILE | (layout|build) FILE [DIR]. Append --draft for overview, check, layout, build, pack, world, world-build or world-pack.",
+        "forge focus FILE ID WORK | world-focus WORLD ZONE ID WORK | focus-preview WORK [KEY] | focus-options WORK PLAN DIR [--layout] | focus-review WORK DIR [--layout] | focus-apply WORK [COPY.json] | reapply OLD NEW COPY.json | overview FILE [ZONE] | pack FILE DIR [STYLE] | world-pack FILE DIR ZONE [STYLE] | world FILE DIR [ZONE] | world-build FILE DIR ZONE | world-find FILE ZONE (QUERY | --id ID) | yard WIDTH | list [query] [recipe] | show ID [--brief] | find FILE (QUERY | --id ID) | collect FILE NAMESPACE ASSET [ASSET ...] | freeze FILE | check FILE | (layout|build) FILE [DIR]. Append --draft for overview, check, layout, build, pack, world, world-build or world-pack.",
       )
   }
 }

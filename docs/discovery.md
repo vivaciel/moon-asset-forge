@@ -44,7 +44,7 @@ cmp out/discovery/red/scene.obj out/discovery/replay/scene.obj
 
 ## 登记自己的库
 
-在运行 CLI 的工作目录添加可选的 [forge.index.json](../forge.index.json)。本仓库只额外登记一份配方。
+在运行 CLI 的工作目录添加可选的 [forge.index.json](../forge.index.json)。例如只额外登记一份配方时可写成下面这样。
 
 ```json
 {"recipes":["worlds/harbor/shore.json"]}
@@ -56,3 +56,43 @@ cmp out/discovery/red/scene.obj out/discovery/replay/scene.obj
 4. 全局 `list` 和项目 `show` 会报告失效的登记路径。解析带引用的配方时，允许未用到的登记文件缺失，以便单独生成一个区。引用无法解析时会同时报告引用位置和缺少的文件。所有存在的登记文件仍会读取，格式错误或重名会影响目录。只将确实要共享的配方列入索引。
 
 独立复测运行 `python3 scripts/discovery.py`。脚本先用两栋店铺验证一块招牌的颜色变化，再从无索引的临时项目开始登记实验台面，检查版本、跨库别名、未选区缺失和错误路径。
+
+## 从已有配方只带走一组定义
+
+`forge collect FILE NAMESPACE ASSET [ASSET ...]` 读取原始配方或项目库，向标准输出写一份可登记的 JSON。用 `find FILE --id 实例路径` 查目标的 asset，或看 trace.placement 和 owner 找到本地组合。命令行填写 FILE 内 `assets[].id`，可以一次列多个。生成器内部的零件路径不能直接当成本地资产名。
+
+下面从双砖示例取出组合和它用到的一种砖，放到独立的临时项目。命令在仓库根执行，不动当前项目的登记目录。
+
+```sh
+export PATH="$HOME/.moon/bin:$PATH"
+moon build --target native --debug
+forge="$PWD/_build/native/debug/build/cmd/forge/forge.exe"
+mkdir -p out
+d=$(mktemp -d out/collect-demo.XXXXXX)
+"$forge" find examples/weave.json --id path/r0c0
+"$forge" collect examples/weave.json saved pair > "$d/parts.json"
+"$forge" collect examples/promenade.json savedPath slab > "$d/alias.json"
+mkdir "$d/demo"
+cp "$d/parts.json" "$d/demo/parts.json"
+(
+  cd "$d/demo"
+  printf '%s\n' '{"recipes":["parts.json"]}' > forge.index.json
+  "$forge" list 双砖
+  "$forge" show saved:pair@1 --brief > detail.json
+  python3 -c 'import json; print(json.dumps(json.load(open("detail.json"))["example"]))' > use.json
+  "$forge" build use.json live
+  "$forge" freeze use.json > ../locked.json
+)
+(
+  cd "$d"
+  "$forge" build locked.json replay
+  cmp demo/live/layout.json replay/layout.json
+  cmp demo/live/scene.obj replay/scene.obj
+)
+```
+
+- `parts.json` 保留 pair 的说明和标签、子件相对摆放及 blue 的原始参数。子组合、内部空间、规则和 mix 的全部候选跟随定义，同一依赖只取一次，顺序与原文件一致。外层场景、空间、refine 和实例 edits 不带走。输出使用空 scene 和占位 seed 42，实际摆放与随机分支由新配方决定。
+- `alias.json` 只保留 slab 对 `paths:panel@1` 的引用及参数，不带 walk/r0c1 的特例。要继续跟随项目库更新，保留原来的 ref 及依赖库。要在没有这些库的目录复建，用 `freeze` 固定使用方的配方。自写算法代码、外部模型和运行环境仍需另外提供。
+- 目的命名空间由调用者指定，版本沿用原库的字符串 version，缺省为 `"1"`。若原组合没有中文说明，可在导出的 about 中补上用途和标签，如 `"wheel":{"purpose":"四叶风轮","tags":["风车"]}`。随后将审过的文件放入目标项目的 project 目录或通过索引登记。**先输出到未登记目录并确认退出成功**，直接重定向到已扫描目录会让 shell 提前创建或截断文件。
+- collect 按现有登记规则读取目录，在临时索引里对每个选中的根执行 show 校验，不修改原库。缺少依赖、引用循环、非法参数或与已登记的完整 ID 重名会失败。使用新命名空间可避免重名。只验证所选定义的默认调用，原场景中其他摆放和实例修改需另行验证。
+- SDK 入口为 `index.collect(raw, "saved", ["pair"], book)`，需要时再调用 Project.add。完整调用和失败样例见[项目测试](../tests/project_test.mbt)与[跨库试验](../scripts/discovery.py)。

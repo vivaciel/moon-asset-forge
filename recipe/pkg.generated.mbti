@@ -31,6 +31,7 @@ pub struct Pack {
 
 type Project
 pub fn Project::add(Self, @json.Json, String, String) -> Unit raise
+pub fn Project::collect(Self, @json.Json, String, Array[String], Map[String, @moon_asset_forge.Entry]) -> @json.Json raise
 pub fn Project::expand(Self, @json.Json) -> @json.Json raise
 pub fn Project::new() -> Self
 pub fn Project::search(Self, String, Map[String, @moon_asset_forge.Entry]) -> Array[@json.Json]

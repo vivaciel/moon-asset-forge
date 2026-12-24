@@ -91,6 +91,46 @@ def street(tmp):
     print("OK  商铺", key, len(expected["instances"]), "nodes,", edit["id"], "RGB only, standalone replay")
 
 
+def collect(root):
+    # A portable instrument panel shares a finish with another library.
+    # Moving the panel must not carry over a one-off calibration or the bench.
+    source = root / "bench.json"
+    finish = root / "project/finish.json"
+    write(finish, {"assets":[{"id":"face","source":"forge/block@1"}]})
+    case = dict(id="case", ref="finish:face@1", params={"size":[1,1,1]})
+    unit = dict(id="meter", size=[1,1,1], children=[dict(id="body", asset="case")])
+    write(source, dict(format=1, seed=7, version="2", assets=[unit, case, dict(id="bench",source="forge/block@1")],
+                       about={"meter":{"tags":["读数表"]},"bench":{"tags":["实验台"]}},
+                       scene=[dict(id="trial", asset="meter", position=[12,0,0])],
+                       edits=[dict(id="trial/body",asset="case",params={"color":[17,42,9]})]))
+    original = source.read_bytes()
+    run("collect", source, "kits", cwd=root, error="collect FILE")
+    run("collect", source, "bad/name", "meter", cwd=root, error="invalid project name")
+    run("collect", source, "kits", "trial/body", cwd=root, error="missing local asset")
+    raw = run("collect", source, "kits", "case", "meter", cwd=root)
+    assert raw == run("collect", source, "kits", "meter", cwd=root)
+    data = json.loads(raw)
+    assert data["assets"] == [unit, case] and data["about"] == {"meter":{"tags":["读数表"]}}
+    assert not data["scene"] and "edits" not in data
+    assert source.read_bytes() == original and not run("list", "kits:", cwd=root)
+    library = root / "project/modules.json"
+    write(library, data)
+    run("collect", source, "kits", "meter", cwd=root, error="duplicate kits:")
+    assert json.loads(run("list", "读数表", cwd=root))["id"] == "kits:meter@2"
+    example = json.loads(run("show", "kits:meter@2", "--brief", cwd=root))["example"]
+    write(root / "rack.json", example)
+    live = build("rack.json", root / "live", cwd=root)
+    child = json.loads(live[0])["instances"][1]
+    assert child["id"] == "sample/body" and child["params"]["color"] != [17,42,9]
+    frozen = root / "frozen.json"
+    frozen.write_text(run("freeze", "rack.json", cwd=root))
+    write(finish, {"assets":[{"id":"face","source":"forge/block@1","params":{"color":[17,42,9]}}]})
+    assert build("rack.json", root / "updated", cwd=root)[1] != live[1]
+    assert build(frozen, root / "replay", cwd=root) == live
+    assert source.read_bytes() == original
+    print("OK  collect, live nested ref, no scene edits, explicit registration and frozen replay")
+
+
 def custom(root):
     index = root / "forge.index.json"
     source = "models/lab/plate.json"
@@ -152,5 +192,6 @@ if __name__ == "__main__":
     subprocess.run(["moon", "build", "--target", "native", "--debug"], cwd=ROOT, check=True)
     with TemporaryDirectory() as temp:
         street(Path(temp))
+        collect(Path(temp) / "isolated")
         custom(Path(temp))
         failures(Path(temp))
