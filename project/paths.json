@@ -1,0 +1,13 @@
+{
+  "namespace":"paths","version":"1",
+  "about":{
+    "panel":{"purpose":"可调编织路段，双砖方块铺成 72 × 48 厘米模块","tags":["路面","编织","双砖","模块"]},
+    "pair":{"purpose":"复用旧示例的双砖方块","tags":["砖"]}
+  },
+  "assets":[
+    {"id":"pair","ref":"weave:pair@1"},
+    {"id":"panel","size":[0.72,0.06,0.48],"anchor":[0.36,0,0.24],"children":[
+      {"id":"floor","rule":"forge/pave@1.0.0","asset":"pair","width":0.72,"depth":0.48,"params":{"alternate":true}}
+    ]}
+  ]
+}

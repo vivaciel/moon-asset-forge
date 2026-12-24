@@ -219,6 +219,15 @@ pub fn Entry::describe(self : Entry, full~ : Bool = false) -> Json {
         "default": spec.fallback,
         "help": spec.help,
         "overridable": spec.appearance,
+        "instanceEdit": match self.algorithm {
+          Generator(_, _) =>
+            if spec.appearance {
+              "appearance"
+            } else {
+              "requires unchanged footprint and anchor"
+            }
+          Rule(_) => "rule parameter"
+        },
       }
     }
     info["params"] = Json::object(specs)
@@ -252,4 +261,44 @@ pub fn derive_seed(seed : Int32, key : String) -> Int32 {
 ///|
 pub fn sample(seed : Int32, key : String) -> Double {
   derive_seed(seed, key).to_double() / 2147483648.0
+}
+
+///|
+/// Validate the complete candidate, then recompute its layout contract.
+/// Shape changes are legal only if every layout input stays identical.
+pub fn Entry::refine(
+  self : Entry,
+  base : Params,
+  patch : Params,
+  path : String,
+  expected : Footprint,
+) -> Params raise {
+  if patch.is_empty() {
+    return base
+  }
+  let config = base.copy()
+  for k, v in patch {
+    config[k] = v
+  }
+  let next = self.resolve(config, path)
+  guard self.algorithm is Generator(describe, _) else {
+    raise Invalid(path + ": expected generator")
+  }
+  let actual = describe(next)
+  if actual.size != expected.size ||
+    actual.radius != expected.radius ||
+    actual.anchor != expected.anchor {
+    for k, _ in patch {
+      if self.fields.get(k) is Some(spec) && !spec.appearance {
+        raise Invalid(
+          path +
+          "." +
+          k +
+          ": changes footprint or anchor; edit the shared preset or use a separately placed asset",
+        )
+      }
+    }
+    raise Invalid(path + ": changes footprint or anchor")
+  }
+  next
 }

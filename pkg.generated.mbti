@@ -57,6 +57,7 @@ pub(all) struct Entry {
   algorithm : Algorithm
 }
 pub fn Entry::describe(Self, full? : Bool) -> @json.Json
+pub fn Entry::refine(Self, Map[String, @json.Json], Map[String, @json.Json], String, Footprint) -> Map[String, @json.Json] raise
 pub fn Entry::resolve(Self, Map[String, @json.Json], String, override_only? : Bool) -> Map[String, @json.Json] raise
 
 pub(all) struct Field {

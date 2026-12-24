@@ -285,5 +285,22 @@ pub fn Project::show(
     first.get("source") is Some(String(s)) {
     spec["generator"] = @forge.lookup(book, s, key).describe(full=true)
   }
+  if resolved is Object(doc) &&
+    doc.get("assets") is Some(Array([Object(first), ..])) &&
+    first.get("children") is Some(Array(children)) {
+    let options : Obj = Map([])
+    for item in children {
+      if item is Object(c) && c.get("rule") is Some(String(id)) {
+        let e = @forge.lookup(book, id, key)
+        let defaults = e.resolve(params(c, "params", key), key)
+        options[str(c, "id", key)] = {
+          "rule": id,
+          "defaults": Json::object(defaults),
+          "show": id,
+        }
+      }
+    }
+    spec["rules"] = Json::object(options)
+  }
   Json::object(spec)
 }

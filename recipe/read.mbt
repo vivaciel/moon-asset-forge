@@ -91,13 +91,16 @@ priv struct Child {
   asset : String
   pose : @forge.Transform
   patch : Obj
+  layout : Layout?
+  seed : Int32?
+  path : String
 }
 
 ///|
 priv enum Source {
   Built(@forge.Entry, Obj)
   External(String, String)
-  Group(Array[Child])
+  Group(Array[Child], Obj)
 }
 
 ///|
@@ -154,28 +157,22 @@ fn read_asset(j : Json, path : String, book : @forge.Catalog) -> Asset raise {
     }
     return { kind: External(key, str(m, "version", path)), bounds, path, }
   }
-  let m = obj(j, path, "id children size radius anchor")
+  let m = obj(j, path, "id children size radius anchor params")
   let children : Array[Child] = []
   let names : Map[String, Bool] = Map([])
   for i, item in arr(m, "children", path) {
     let at = "\{path}.children[\{i}]"
-    let c = obj(item, at, "id asset position yaw pitch scale override")
-    let name = identifier(c, at)
-    if names.contains(name) {
-      raise @forge.Invalid(at + ".id: duplicate " + name)
+    let child = read_child(item, at, book)
+    if names.contains(child.name) {
+      raise @forge.Invalid(at + ".id: duplicate " + child.name)
     }
-    names[name] = true
-    children.push({
-      name,
-      asset: str(c, "asset", at),
-      pose: pose(c, at),
-      patch: params(c, "override", at),
-    })
+    names[child.name] = true
+    children.push(child)
   }
   if children.is_empty() {
     raise @forge.Invalid(path + ".children: empty")
   }
-  { kind: Group(children), bounds, path, }
+  { kind: Group(children, params(m, "params", path)), bounds, path, }
 }
 
 ///|
@@ -209,7 +206,7 @@ fn visit(
   }
   state[name] = -1
   let mut height = 1
-  if a.kind is Group(children) {
+  if a.kind is Group(children, _) {
     for i, c in children {
       let at = "\{a.path}.children[\{i}]"
       height = height.max(1 + visit(assets, c.asset, at, state, depth + 1))
@@ -238,13 +235,15 @@ fn validate_patch(
   checked[name] = true
   let a = asset_at(assets, name, path)
   match a.kind {
-    Built(e, _) => ignore(e.resolve(patch, path, override_only=true))
+    Built(e, base) => ignore(e.refine(base, patch, path, a.bounds))
     External(_, _) =>
       raise @forge.Invalid(path + ": external asset has no parameters")
-    Group(children) =>
+    Group(children, _) => {
+      let (common, _) = split_group(children, patch, path)
       for child in children {
-        validate_patch(assets, child.asset, patch, path, checked)
+        validate_patch(assets, child.asset, common, path, checked)
       }
+    }
   }
 }
 

@@ -1,0 +1,6 @@
+{
+  "format":1, "seed":42,
+  "assets":[{"id":"slab","ref":"paths:panel@1","params":{"color":[67,118,133]}}],
+  "scene":[{"id":"walk","rule":"forge/pave@1.0.0","asset":"slab","width":2.16,"depth":0.96,"params":{"gap":0}}],
+  "edits":[{"id":"walk/r0c1","asset":"slab","params":{"color":[195,104,55],"rules":{"floor":{"alternate":false}}}}]
+}

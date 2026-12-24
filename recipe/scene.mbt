@@ -20,6 +20,7 @@ priv struct Edit {
 pub struct Scene {
   priv assets : Map[String, Asset]
   priv nodes : Array[Node]
+  priv mut calls : Int32
   priv seen : Map[String, Bool]
   priv edits : Map[String, Edit]
   warnings : Array[String]
@@ -66,20 +67,19 @@ fn Scene::place(
         Map([]),
       )
       self.edits.remove(id)
-      (merge(patch, edit.params), edit.path + ".params")
+      (overlay(patch, edit.params), edit.path + ".params")
     }
     None => (patch, path + ".override")
   }
   let config = match a.kind {
-    Built(entry, defaults) =>
-      merge(defaults, entry.resolve(input, at, override_only=true))
+    Built(entry, defaults) => entry.refine(defaults, input, at, a.bounds)
     External(_, _) => {
       if !input.is_empty() {
         raise @forge.Invalid(at + ": external asset has no parameters")
       }
       input
     }
-    Group(_) => input
+    Group(_, defaults) => overlay(defaults, input)
   }
   let world = match parent {
     Some(n) => n.world.compose(t)
@@ -95,19 +95,16 @@ fn Scene::place(
     config,
   }
   self.nodes.push(node)
-  if a.kind is Group(children) {
+  if a.kind is Group(children, _) {
+    let (common, rules) = split_group(children, config, at)
     for child in children {
-      self.place(
-        id + "/" + child.name,
-        child.asset,
-        {
-          ..child.pose,
-          position: child.pose.position.plus(a.bounds.anchor.times(-1)),
-        },
+      self.expand_child(
+        child,
         Some(node),
+        a.bounds.anchor,
+        common,
+        params(rules, child.name, at),
         branch,
-        merge(child.patch, input),
-        path,
       )
     }
   }
@@ -133,7 +130,8 @@ pub fn build(data : Json, book : @forge.Catalog) -> Scene raise {
   for name, a in assets {
     ignore(visit(assets, name, a.path, state, 0))
     check_footprint(a.bounds, a.path)
-    if a.kind is Group(children) {
+    if a.kind is Group(children, defaults) {
+      validate_patch(assets, name, defaults, a.path + ".params", Map([]))
       for i, c in children {
         validate_patch(
           assets,
@@ -148,6 +146,7 @@ pub fn build(data : Json, book : @forge.Catalog) -> Scene raise {
   let scene : Scene = {
     assets,
     nodes: [],
+    calls: 0,
     seen: Map([]),
     edits: Map([]),
     warnings: [],
@@ -173,81 +172,25 @@ pub fn build(data : Json, book : @forge.Catalog) -> Scene raise {
   let names : Map[String, Bool] = Map([])
   for i, j in arr(root, "scene", "recipe") {
     let path = "scene[\{i}]"
-    let rule = obj(j, path, "").contains("rule")
-    let common = "id asset position yaw pitch scale override seed"
-    let m = obj(
-      j,
-      path,
-      if rule {
-        common + " rule params width depth"
-      } else {
-        common
-      },
-    )
-    let id = identifier(m, path)
-    if names.contains(id) {
-      raise @forge.Invalid(path + ".id: duplicate " + id)
+    let child = read_child(j, path, book)
+    if names.contains(child.name) {
+      raise @forge.Invalid(path + ".id: duplicate " + child.name)
     }
-    names[id] = true
-    let name = str(m, "asset", path)
-    let a = asset_at(assets, name, path)
-    let patch = params(m, "override", path)
-    validate_patch(assets, name, patch, path + ".override", Map([]))
-    let t = pose(m, path)
-    let branch = @forge.derive_seed(
-      base,
-      id + "#" + seed_or_zero(m, path).to_string(),
+    names[child.name] = true
+    ignore(asset_at(assets, child.asset, path))
+    validate_patch(
+      assets,
+      child.asset,
+      child.patch,
+      path + ".override",
+      Map([]),
     )
-    if rule {
-      let e = @forge.lookup(book, str(m, "rule", path), path + ".rule")
-      guard e.algorithm is Rule(run) else {
-        raise @forge.Invalid(path + ".rule: expected rule")
-      }
-      let p = e.resolve(params(m, "params", path), path + ".params")
-      let width = @forge.number(value(m, "width"), path + ".width", 0, 10000)
-      let depth = @forge.number(value(m, "depth"), path + ".depth", 0, 10000)
-      let plan = run({ width, depth, }, a.bounds, p, branch) catch {
-        @forge.Invalid(msg) =>
-          raise @forge.Invalid(path + " (" + id + "): " + msg)
-        err => raise err
-      }
-      if plan.placements.is_empty() {
-        scene.warnings.push(id + ": no units fit")
-      }
-      for note in plan.warnings {
-        scene.warnings.push(id + ": " + note)
-      }
-      for item in plan.placements {
-        if item.key == "" || item.key.contains("/") {
-          raise @forge.Invalid(path + ": invalid placement key")
-        }
-        scene.place(
-          id + "/" + item.key,
-          name,
-          t.compose(item.pose),
-          None,
-          branch,
-          patch,
-          path,
-        )
-      }
-    } else {
-      scene.place(id, name, t, None, branch, patch, path)
-    }
+    scene.expand_child(child, None, @forge.vec(0, 0, 0), Map([]), Map([]), base)
   }
   for id, edit in scene.edits {
     raise @forge.Invalid(edit.path + ".id: stale target " + id)
   }
   scene
-}
-
-///|
-fn seed_or_zero(m : Obj, path : String) -> Int32 raise {
-  if m.contains("seed") {
-    seed(m, path)
-  } else {
-    0
-  }
 }
 
 ///|
@@ -270,7 +213,7 @@ pub fn Scene::asset_table(self : Scene) -> Array[Json] {
         m["external"] = Json::string(key)
         m["version"] = Json::string(v)
       }
-      Group(_) => m["source"] = "recipe/group@1"
+      Group(_, _) => m["source"] = "recipe/group@1"
     }
     assets.push(Json::object(m))
   }
@@ -320,7 +263,7 @@ pub fn Scene::mesh(self : Scene) -> @forge.Mesh raise {
   for node in self.nodes {
     let a = asset_at(self.assets, node.asset, node.id)
     match a.kind {
-      Group(_) => continue
+      Group(_, _) => continue
       External(key, _) =>
         raise @forge.Invalid(node.id + ": missing mesh for " + key)
       Built(e, _) => {
@@ -372,30 +315,39 @@ fn check_envelope(
   group : Asset,
   warnings : Array[String],
 ) -> Unit raise {
-  guard group.kind is Group(children) && group.bounds.size is Some(size) else {
+  guard group.kind is Group(children, _) && group.bounds.size is Some(size) else {
     return
   }
   for i, child in children {
+    if child.layout is Some(_) {
+      continue
+    }
     let a = asset_at(assets, child.asset, group.path)
     guard a.bounds.size is Some(s) else { continue }
-    let mut outside = false
-    for x in [-s.x / 2, s.x / 2] {
-      for y in [0.0, s.y] {
-        for z in [-s.z / 2, s.z / 2] {
-          let p = child.pose
-            .apply(@forge.vec(x, y, z))
-            .plus(group.bounds.anchor.times(-1))
-          if p.x.abs() > size.x / 2 + 1.0e-8 ||
-            p.z.abs() > size.z / 2 + 1.0e-8 ||
-            p.y < -1.0e-8 ||
-            p.y > size.y + 1.0e-8 {
-            outside = true
-          }
-        }
-      }
+    let t = {
+      ..child.pose,
+      position: child.pose.position.plus(group.bounds.anchor.times(-1)),
     }
-    if outside {
+    if !fits_box(t, s, size) {
       warnings.push("\{group.path}.children[\{i}] exceeds group size")
     }
   }
+}
+
+///|
+fn fits_box(t : @forge.Transform, s : @forge.Vec, size : @forge.Vec) -> Bool {
+  for x in [-s.x / 2, s.x / 2] {
+    for y in [0.0, s.y] {
+      for z in [-s.z / 2, s.z / 2] {
+        let p = t.apply(@forge.vec(x, y, z))
+        if p.x.abs() > size.x / 2 + 1.0e-8 ||
+          p.z.abs() > size.z / 2 + 1.0e-8 ||
+          p.y < -1.0e-8 ||
+          p.y > size.y + 1.0e-8 {
+          return false
+        }
+      }
+    }
+  }
+  true
 }
