@@ -1,0 +1,11 @@
+{
+  "goal": "双排街市留出中央通道，选一稿继续调整摊位细节",
+  "keep": ["第二档黄柜台", "街边三间店铺、路缘和树"],
+  "assumptions": ["局部色采自已打光的参考，不代表原材质。", "摊区按 10 × 4 米规划，图上方为街屋，摄影视角只供比较。"],
+  "references": [
+    {"source":"docs/focus-pair.png","region":[144,75,310,160],"borrow":"暖朱红棚布"},
+    {"source":"docs/dial-pair.png","region":[140,214,183,116],"borrow":"蓝绿冷色"},
+    {"source":"studies/market/court.pgm","role":"plan","cells":[5,2],"borrow":"街屋侧留中轴，靠路两角设摊"}
+  ],
+  "views":[{"scope":"context","eye":[0.3,0.76,1]},{"scope":"selection","eye":[0.16,0.60,1]}]
+}

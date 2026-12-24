@@ -1,0 +1,6 @@
+P2
+# Plaza in local coordinates, X to the right and Z down
+5 2
+255
+255 255   0 255 255
+255   0   0   0 255

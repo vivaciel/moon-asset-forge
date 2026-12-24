@@ -1,0 +1,29 @@
+{
+  "format":1, "seed":305,
+  "assets":[
+    {"id":"stall","source":"studio/stall@1"},
+    {"id":"plaza","size":[10,2.8,4],"anchor":[5,0,2],"children":[
+      {"id":"row","rule":"forge/mask@1","asset":"stall","width":10,"depth":4,
+       "reserve":[1.95,2.8,1.8],"params":{"grid":[[255,255,0,255,255],[0,0,0,0,0]]}}
+    ]},
+    {"id":"shop","ref":"harbor:ochre@1"},
+    {"id":"inn","ref":"harbor:mint@1"},
+    {"id":"tree","ref":"harbor:orchard@1"},
+    {"id":"base","source":"forge/block@1","params":{"size":[12,0.32,9.2],"color":[210,173,133]}},
+    {"id":"street","source":"forge/block@1","params":{"size":[12,0.2,2.6],"color":[69,87,91]}},
+    {"id":"paint","source":"forge/block@1","params":{"size":[1,0.01,0.12],"color":[253,227,164]}},
+    {"id":"kerb","source":"forge/block@1","params":{"size":[0.98,0.17,0.18],"color":[245,217,171]}}
+  ],
+  "scene":[
+    {"id":"base","asset":"base","position":[0,-0.32,0]},
+    {"id":"street","asset":"street","position":[0,-0.32,5.9]},
+    {"id":"dash","asset":"paint","rule":"forge/pave@1.0.0","width":11,"depth":0.12,"position":[-5.5,-0.12,5.84],"params":{"gap":1}},
+    {"id":"kerb","asset":"kerb","rule":"forge/pave@1.0.0","width":12,"depth":0.18,"position":[-6,-0.12,4.42],"params":{"gap":0.02}},
+    {"id":"left","asset":"shop","position":[-4,0,-2.7]},
+    {"id":"middle","asset":"inn","position":[0,0,-2.7]},
+    {"id":"right","asset":"shop","position":[4,0,-2.7]},
+    {"id":"elm","asset":"tree","position":[-5.49,0,2.9],"scale":0.75},
+    {"id":"market","asset":"plaza","position":[0,0,2.1]}
+  ],
+  "edits":[{"id":"market/row/r0c1/counter","asset":"forge/rounded-box@1","params":{"color":[247,171,50]}}]
+}
