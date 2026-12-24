@@ -5,6 +5,7 @@ description: 在 MoonAssetForge 中查找、编写和复用 MoonBit 部件与布
 
 ## 按任务选入口
 
+- **一次试多稿**　先 focus，再用 `focus-options WORK PLAN BATCH`，PLAN 填候选数组，每项给 id 和 edit 或 swap。按 index.json 的成本、影响范围、preserved 和 movedEdits 比较。直接把选中的 rounds/ID 当成下一轮 WORK，或用 focus-apply 生成副本。见[无图自动选稿、局部取色、规划遮罩和多稿对照](docs/options.md)。
 - **只借用点位或改变一层**　看[等距、成团与避让](docs/variation.md)。SDK 可只调用规则的 plan，或给 Call.mix 传选型、缩放配色和过滤函数。
 - **接手旧场景**　用 `find FILE --id ID` 或 `world-find WORLD ZONE --id ID`。看 `trace.placement`、`refs` 和 `ownerImplementation` 追来源，`overrideIds` 查已有编辑，`swapRoot` 和 `swapLimit` 查整件替换位置和可用空间。
 - **换实现或对照参考**　看[仪表面板两轮改稿](docs/review.md)。可留在命令行，参考由作者解读。继续写自己的函数见[登记入口](docs/authoring.md)。

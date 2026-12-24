@@ -8,6 +8,12 @@ MoonAssetForge 是给 Coding Agent 用的 MoonBit 三维建造工具。先从项
 
 从 [Agent 指南](SKILL.md) 的最小配方上手。另见[检索与登记](docs/discovery.md)、[白盒、精修和实时检查](docs/refinement.md)、[写自己的生成器](docs/authoring.md)及[分区流程](docs/world.md)。旧版[星盘、灯具和路段](docs/workflow.md)仍可使用。[旅行箱](examples/luggage.json) 展示共享造型和单件材质。[双岸街区验收](docs/game-review.md)记录了更大规模的布局和检查器实测。
 
+## 从本地参考试几种摆法
+
+[市集街区](docs/options.md)取两张参考图局部的颜色，用灰度规划图控制摊位。`focus-options` 从原场景一次生成多套可继续编辑的候选。程序读 index.json，人可以看同机位的 OBJ 对照图。无图时直接提交参数、规则或替换请求。项目可继续用自己的代码决定布局和选稿。
+
+![市集的两个颜色参考、一张规划图和原稿与三种候选](docs/market-options.png)
+
 ## 第一次运行
 
 在 macOS 或 Linux 上准备 Git、C 编译器和 [MoonBit 官方工具链](https://www.moonbitlang.com/download)。已有 MoonBit 时跳过第一行。在仓库根目录执行。
@@ -122,10 +128,11 @@ python3 scripts/discovery.py
 python3 scripts/refinement.py
 python3 scripts/focus.py
 python3 scripts/review.py
+python3 scripts/options_test.py
 python3 scripts/scenes.py
 ```
 
-六个脚本使用 Python 3.9+ 标准库，编译 CLI 后在临时目录独立读取 OBJ、布局与失败样例。完整演示、可选渲染、实测版本及限制见[验收记录](docs/verification.md)。
+七个脚本使用 Python 3.9+ 标准库，编译 CLI 后在临时目录独立读取 OBJ、布局与失败样例。完整演示、可选渲染、实测版本及限制见[验收记录](docs/verification.md)。
 
 ## 从 MoonBit 调用
 
