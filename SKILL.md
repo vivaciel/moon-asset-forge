@@ -3,21 +3,60 @@ name: moon-asset-forge
 description: 在 MoonAssetForge 中查找、编写和复用 MoonBit 部件与布局规则，精修实例，按分区导出布局、OBJ 和实时网格包。
 ---
 
-## 从一个搜索词开始
+## 从白盒到精修
 
-进入仓库根目录，首次安装见 [README](README.md)。下面的 shell 变量只在当前终端有效。
+在仓库根目录运行，首次安装见 [README](README.md)。配方和输出可放在临时目录。工作目录决定项目索引的位置。
 
 ```sh
 export PATH="$HOME/.moon/bin:$PATH"
 moon build --target native --debug
 forge=_build/native/debug/build/cmd/forge/forge.exe
-"$forge" list 双砖
-"$forge" show weave:pair@1
-"$forge" list 环形
-"$forge" show forge/ring@1.0.0
+"$forge" list 白盒
+"$forge" list 商铺
+"$forge" show harbor:mint@1 --brief
 ```
 
-目录读取当前工作目录的 project 和 examples 两个目录第一层的小写 .json 文件，另加显式登记的生成器和规则。用完整的「命名空间:名称@版本」区分同名资产。项目引用和新部件的 `show` 结果中，`example` 含 `format` 时可直接另存为配方。旧生成器或矩形规则返回的片段分别放进 `assets` 或 `scene`。
+项目资产先看 `footprint`（米，宽高深或半径、锚点）和 `example`。示例带 `format` 时可以直接保存成配方。去掉 `--brief` 看依赖和参数。搜索读取 project 和 examples 第一层、[显式登记的配方](docs/discovery.md)以及编译时登记的算法。
+
+**最小配方**　把下面保存为 `out/row.json`（先 `mkdir -p out`）。这是沿 X 排四个白盒、保留第二个白盒的做法。先省略 `refine` 和还没选好的资产也能运行。
+
+```json
+{
+  "format": 1, "seed": 42,
+  "assets": [
+    {"id":"plot","source":"forge/block@1","params":{"size":[4,6.5,3.4]}},
+    {"id":"shop","ref":"harbor:mint@1"}
+  ],
+  "scene":[{"id":"street","asset":"plot","rule":"forge/pave@1.0.0","width":16,"depth":3.4}],
+  "refine":[
+    {"asset":"plot","use":"shop"},
+    {"id":"street/r0c1","asset":"plot","use":"plot","at":[6,0,1.7]}
+  ]
+}
+```
+
+```sh
+"$forge" overview out/row.json
+"$forge" find out/row.json --id street/r0c1
+"$forge" build out/row.json out/plain --draft
+"$forge" build out/row.json out/detail
+```
+
+- 单独放置可直接在 `scene` 写 `{"id":"door","asset":"plot","position":[2,0,2]}`。批量铺排从左后角开始，列沿 +X、行沿 +Z，编号从 0 开始。无间距时区域宽、深分别是单件宽、深乘列、行数。留缝用规则的 `params.gap`。白盒单件的 `position` 是底面中心。
+- `refine` 只换顶层摆位。按原资产名换一类，按 `id` 给例外。用 `find FILE --id ID` 复制 `refine` 模板，只改 `use` 为本配方内的资产名。保留原名可排除这一件。保留 `at` 能拦截位置漂移。槽位默认按原占地检查上限，锚点必须一致。只改部件用命中的 `edit` 模板。
+- `build` 同时写 `layout.json` 与 `scene.obj`。只取布局用 `layout`。尾参 `--draft` 从同一配方导出白盒对照，先校验精修，再跳过替换及其分支上的编辑。用不同输出目录保留两版。
+- 世界清单先用 `overview WORLD` 看分区概况，再用 `overview WORLD ZONE` 看一个区。用 `world-find WORLD ZONE --id ID` 取区内模板，`at` 是区内坐标。只精修一个区时把 `refine` 或 `edits` 放到对应分区。
+
+## 接手已有场景
+
+```sh
+"$forge" overview examples/cafe.json
+"$forge" find examples/cafe.json --id tables/r1c0/left/seat
+"$forge" overview worlds/district/world.json east0
+"$forge" world-find worlds/district/world.json east0 --id shops/r0c1/front/shopSign
+```
+
+精确查找中的 `params` 是这件物体当前生效的参数。`edit.params` 只含已有的实例覆盖，未单独编辑时为空。继续调色时改 `edit.params.color`，把整条 `edit` 放回原来的 `edits` 数组，同一 ID 只保留一条。模糊查找适合先定位，再用 `--id` 取原值。见[咖啡馆、街区及可打开的检查页](docs/refinement.md)。
 
 ## 先试精修，再决定要不要写代码
 
@@ -61,7 +100,7 @@ JSON
 "$forge" layout examples/vegetation-external.json out/trees
 ```
 
-用 `find` 返回的 `edit` 模板，保留 `id` 和 `asset`，填好 `params` 再加入根级 `edits`。已有同目标条目就修改它。查看 `show` 的 `instanceEdit`。默认批量槽位要求实例占地与锚点保持不变。若需要原地增宽，提前按 [三栋房屋](examples/houses.json) 的方式给规则指定 `reserve`。更换拓扑后复核目标。保留源配方、冻结快照和对应代码修订，分目录输出。
+用 `find FILE --id ID` 返回的 `edit` 模板，保留 `id` 和 `asset`，填好 `params` 再加入根级 `edits`。已有同目标条目就修改它。查看 `show` 的 `instanceEdit`。默认批量槽位要求实例占地与锚点保持不变。若需要原地增宽，提前按 [三栋房屋](examples/houses.json) 的方式给规则指定 `reserve`。更换拓扑后复核目标。保留源配方、冻结快照和对应代码修订，分目录输出。
 
 ## 分区与实时宿主
 

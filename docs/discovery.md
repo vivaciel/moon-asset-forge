@@ -8,7 +8,7 @@ moon build --target native --debug
 forge=_build/native/debug/build/cmd/forge/forge.exe
 "$forge" list 商铺
 mkdir -p out/discovery
-"$forge" show harbor:mint@1 | python3 -c '
+"$forge" show harbor:mint@1 --brief | python3 -c '
 import json, sys
 s = json.load(sys.stdin)
 print(s["id"], s["footprint"], file=sys.stderr)

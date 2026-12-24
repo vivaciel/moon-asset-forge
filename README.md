@@ -2,13 +2,11 @@
 
 MoonAssetForge 是给 Coding Agent 用的 MoonBit 三维建造工具。先从项目里找到可复用的部件，按地基和规则布置，把布置结果封装成新单元，再按稳定 ID 精修其中一个物体。可按区生成布局、带顶点色的 OBJ，或给实时宿主的共享网格、实例和材质清单。
 
-![两只旅行箱共享造型，左图为窄边，右图增大倒角，两只箱子的配色和锁扣例外保留](docs/luggage-pair.png)
+![同一间咖啡馆。左图用白盒确定桌椅、吧台和过道，右图替换成实物并单独改变窗边坐垫的颜色](docs/cafe-pair.png)
 
-[旅行箱](examples/luggage.json) 演示怎样将共享造型精修到单件。[长街](worlds/avenue.json) 演示怎样沿一条道路混排建筑和植被、单独生成其中一区。图由实际 OBJ 重建。法线和材质见[实时包](docs/pack.md)。
+[咖啡馆](examples/cafe.json) 只有 9 个顶层摆位。四组桌椅共用一种排法，靠窗一组加花瓶，左侧坐垫单独改黄。[电车街](worlds/district/world.json) 把相同桌椅搬到街边，24 区只精修其中两区。每个场景用一份配方导出前后对照，上图由实际 OBJ 重建。详见[独立验收](docs/independent-review.md)。
 
-从 [Agent 指南](SKILL.md) 上手。写新算法见[作者指南](docs/authoring.md)，大场景见[分区流程](docs/world.md)。验收范围和未完成项见[架构](docs/core-v2.md)与[实测记录](docs/verification.md)。旧版[星盘、灯具和路段](docs/workflow.md)仍可使用。
-
-从[多资产街区和实时检查](docs/game-review.md)进入实测流程。用一份配方生成河岸两侧的街区，复用商铺、树和旅行箱，点击模型取得精修模板。
+从 [Agent 指南](SKILL.md) 的最小配方上手。另见[检索与登记](docs/discovery.md)、[白盒、精修和实时检查](docs/refinement.md)、[写自己的生成器](docs/authoring.md)及[分区流程](docs/world.md)。旧版[星盘、灯具和路段](docs/workflow.md)仍可使用。[旅行箱](examples/luggage.json) 展示共享造型和单件材质。[双岸街区验收](docs/game-review.md)记录了更大规模的布局和检查器实测。
 
 ## 第一次运行
 
@@ -27,6 +25,23 @@ moon run cmd/forge --target native -- build examples/courtyard.json out
 - `out/scene.obj` 是合并后的世界坐标网格。每个 `v` 行依次写入 XYZ 和 0–1 RGB，`f` 使用从 1 开始的三角形索引。查看器需要支持顶点色扩展。没有 MTL、UV、纹理或显式法线。
 - `out/layout.json` 保留资产表、父子关系、局部变换、实例种子和参数。只需要位置时使用下方的 `layout`。配方仍应单独保存。
 - 输出目录的上级须存在。重复构建会覆盖同名输出。建议不同配方使用不同目录，`layout` 不会清理旧的 OBJ。
+
+## 先看一间店，再看一个区
+
+```sh
+moon build --target native --debug
+forge=_build/native/debug/build/cmd/forge/forge.exe
+mkdir -p out
+"$forge" list 桌椅
+"$forge" show cafe:window@1 --brief
+"$forge" build examples/cafe.json out/cafe-base --draft
+"$forge" build examples/cafe.json out/cafe
+"$forge" find examples/cafe.json --id tables/r1c0/left/seat
+"$forge" overview worlds/district/world.json
+"$forge" world-build worlds/district/world.json out/street east0
+```
+
+`--draft` 保留原摆位，省去 `refine` 指定的替换。去掉这个开关即可应用精修。精确查找返回生效的 `params` 和只含显式覆盖的 `edit.params`。想看两版实时场景，按[检查页步骤](docs/refinement.md#打开本地检查页)生成四个离线 HTML。
 
 ## 按区建造与精修
 
@@ -79,9 +94,12 @@ moon fmt --check
 moon check --target native --deny-warn
 moon test --target native
 python3 scripts/acceptance.py
+python3 scripts/discovery.py
+python3 scripts/refinement.py
+python3 scripts/scenes.py
 ```
 
-最后一行需要 Python 3.9+，只用标准库。它会编译 CLI，在临时目录中生成和独立读取 OBJ、布局与失败样例。完整演示、可选渲染、实测版本及限制见[验收记录](docs/verification.md)。
+四个脚本使用 Python 3.9+ 标准库，编译 CLI 后在临时目录独立读取 OBJ、布局与失败样例。完整演示、可选渲染、实测版本及限制见[验收记录](docs/verification.md)。
 
 ## 从 MoonBit 调用
 
