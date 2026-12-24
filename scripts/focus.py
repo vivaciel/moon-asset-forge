@@ -228,9 +228,35 @@ def shared_template(tmp):
     print("OK  inherited edit forked for one zone, collision refused and shared source preserved")
 
 
+def footprint_diagnostic(tmp):
+    source, work, copy = tmp / "vase.json", tmp / "glaze", tmp / "glazed.json"
+    old = {"color": [40, 160, 191], "twist": 21}
+    save(source, dict(format=1, seed=73, assets=[
+        dict(id="clay", source="forge/lathe@1.0.0", params=dict(radius=.29, height=.6)),
+        dict(id="set", size=[1, 1, 1], children=[dict(id="vase", asset="clay")])],
+        scene=[dict(id="shelf", asset="set")],
+        edits=[dict(id="shelf/vase", asset="clay", params=old)]))
+    original = source.read_bytes()
+    run("focus", source, "shelf", work)
+    for patch in ({"radius": .97}, {"sides": 18, "radius": .97}):
+        save(work / "edit.json", {"vase": patch})
+        for cmd in (("focus-preview", work), ("focus-apply", work, copy)):
+            message = run(*cmd, error="radius 0.29 -> 0.97")
+            assert "shelf/vase" in message and "twist" not in message and "sides" not in message, message
+        assert not copy.exists() and source.read_bytes() == original
+    save(work / "edit.json", {"vase": {"twist": 37}})
+    preview = json.loads(run("focus-preview", work, "vase"))["instance"]
+    assert preview["params"]["twist"] == 37 and preview["params"]["radius"] == .29
+    run("focus-apply", work, copy)
+    assert read(copy)["edits"][0]["params"] == dict(old, twist=37)
+    assert source.read_bytes() == original
+    print("OK  measured footprint diagnostic, retained colour after a legal twist edit")
+
+
 if __name__ == "__main__":
     subprocess.run(["moon", "build", "--target", "native", "--debug"], cwd=ROOT, check=True)
     with TemporaryDirectory() as folder:
         luggage(Path(folder))
         district(Path(folder))
         shared_template(Path(folder))
+        footprint_diagnostic(Path(folder))

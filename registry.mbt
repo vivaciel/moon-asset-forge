@@ -330,17 +330,41 @@ pub fn Entry::refine_measured(
   if actual.size != expected.size ||
     actual.radius != expected.radius ||
     actual.anchor != expected.anchor {
-    for k, _ in patch {
-      if self.fields.get(k) is Some(spec) && !spec.appearance {
-        raise Invalid(
-          path +
-          "." +
-          k +
-          ": changes footprint or anchor; edit the shared preset or use a separately placed asset",
-        )
-      }
+    // A patch may combine several inherited edits and new values. Only
+    // name a single input when it is unambiguous. Always report the actual
+    // layout differences, independent of parameter names and map order.
+    let at = if patch.length() == 1 {
+      path + "." + patch.keys().next().unwrap()
+    } else {
+      path
     }
-    raise Invalid(path + ": changes footprint or anchor")
+    let differences : Array[String] = []
+    if actual.radius != expected.radius {
+      fn radius(b : Footprint) -> String {
+        b.radius.map(r => r.to_string()).unwrap_or("none")
+      }
+      differences.push("radius " + radius(expected) + " -> " + radius(actual))
+    }
+    if actual.size != expected.size {
+      fn size(b : Footprint) -> String {
+        b.size.map(v => v.to_json().stringify()).unwrap_or("none")
+      }
+      differences.push("size " + size(expected) + " -> " + size(actual))
+    }
+    if actual.anchor != expected.anchor {
+      differences.push(
+        "anchor " +
+        expected.anchor.to_json().stringify() +
+        " -> " +
+        actual.anchor.to_json().stringify(),
+      )
+    }
+    raise Invalid(
+      at +
+      ": changes footprint or anchor (" +
+      differences.join(", ") +
+      "). Keep the original footprint or use a separately placed asset.",
+    )
   }
   (next, actual)
 }

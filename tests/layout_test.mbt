@@ -26,6 +26,22 @@ test "instance shape refinement checks recomputed extent" {
 }
 
 ///|
+test "multi-field refinement diagnoses the actual size and anchor without guessing an input" {
+  let brick = @forge.lookup(@library.catalog(), "forge/brick@1.0.0", "test")
+  let base = brick.resolve({ "width": 1, "height": 1, "depth": 1 }, "defaults")
+  let expected = @forge.footprint(
+    size=@forge.vec(1, 1, 1),
+    anchor=@forge.vec(0.5, 0, 0),
+  )
+  fails_with(
+    () => {
+      ignore(brick.refine(base, { "width": 2, "height": 3 }, "edit", expected))
+    },
+    "edit: changes footprint or anchor (size [1,1,1] -> [2,3,1], anchor [0.5,0,0] -> [0,0,0])",
+  )
+}
+
+///|
 test "rule children with an external unit preserve hierarchy without meshes" {
   let data : Json = {
     "format": 1,

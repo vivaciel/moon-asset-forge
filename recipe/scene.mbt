@@ -222,7 +222,17 @@ fn assemble(
       // runtime. Keep its sparse patch available for exact inspection.
       let patch = params(m, "params", path)
       scene.overrides[id] = patch
-      scene.edits[id] = { asset: str(m, "asset", path), params: patch, path, }
+      // Replay merges template and zone patches into a synthetic array.
+      // Only the instance path is meaningful to the person editing it.
+      scene.edits[id] = {
+        asset: str(m, "asset", path),
+        params: patch,
+        path: if replay is Some(_) {
+          id
+        } else {
+          path
+        },
+      }
     }
   }
   if replay is Some((id, asset, call)) {
