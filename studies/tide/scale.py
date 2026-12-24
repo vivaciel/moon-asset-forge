@@ -51,7 +51,7 @@ def metrics(path):
     return roots, metrics
 
 
-def study(temp):
+def plan():
     key = 'tide:coffee@1'
     width, height, depth = forge('show', key, '--brief')['footprint']['size']
     asset = dict(id='placeholder', source='forge/block@1', params=dict(size=[width, height, depth]))
@@ -65,6 +65,15 @@ def study(temp):
         params=dict(gap=spacing),
     )
     doc = dict(format=1, seed=125, assets=[asset, dict(id='shop', ref=key)], scene=[grid])
+    common = dict(asset='placeholder', use='shop')
+    # One local, metre-based rule. Only the independent oracle above needs grid IDs.
+    center = [4 * width + 3.5 * spacing, 0, 4 * depth + 3.5 * spacing]
+    near = [dict(common, within=dict(center=center, radius=8))]
+    return doc, common, near, width + spacing, depth + spacing
+
+
+def study(temp):
+    doc, common, near, stride_x, stride_z = plan()
     source = temp / 'plan.json'
     source.write_text(json.dumps(doc))
     forge('layout', source, temp / 'draft')
@@ -73,11 +82,7 @@ def study(temp):
     baseline = {r['id']: [r[k] for k in ('position', 'rotation', 'scale', 'seed')] for r in rows}
     selected = {f'district/r{r}c{c}' for r in [3, 4] for c in [3, 4]}
     assert selected <= baseline.keys()
-    common = dict(asset='placeholder', use='shop')
     manual = [dict(common, id=k, at=baseline[k][0]) for k in sorted(selected)]
-    # One local, metre-based rule. Only the independent oracle above needs grid IDs.
-    center = [4 * width + 3.5 * spacing, 0, 4 * depth + 3.5 * spacing]
-    near = [dict(common, within=dict(center=center, radius=8))]
     source.write_text(json.dumps(dict(doc, refine=manual)))
     reference = temp / 'manual'
     forge('pack', source, reference)
@@ -104,6 +109,7 @@ def study(temp):
                 assert previous == stats
             previous = stats
         else:
+            assert n != 64, 'expected the single-zone mesh budget to reject 64 shops'
             results.append(dict(detailed=n, zones=1, medianMs=round(median(durations), 1), **stats))
             if n == 4:
                 assert forge('overview', source)['refined'] == 4
@@ -116,7 +122,9 @@ def study(temp):
                 results[-1]['matchesManual'] = True
 
     # Keep the same site positions, changing ownership to four explicitly authored zones.
-    w, d = 4 * (width + spacing), 4 * (depth + spacing)
+    w, d = 4 * stride_x, 4 * stride_z
+    grid = doc['scene'][0]
+    spacing = grid['params']['gap']
     grid.update(width=w - spacing + 0.001, depth=d - spacing + 0.001)
     source.write_text(json.dumps(dict(doc, refine=[common])))
     zones = [
