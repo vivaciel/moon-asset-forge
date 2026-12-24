@@ -9,6 +9,7 @@ priv struct Node {
   config : Obj
   bounds : @forge.Footprint
   part : @forge.Part?
+  invocation : Invocation?
 }
 
 ///|
@@ -61,6 +62,7 @@ fn Scene::place_asset(
   }
   self.seen[id] = true
   let a = asset_at(self.assets, name, path)
+  let invocation : Invocation = { branch, patch, reserve, }
   let (input, at) = match self.edits.get(id) {
     Some(edit) => {
       if edit.asset != name {
@@ -90,7 +92,7 @@ fn Scene::place_asset(
     if strict || parent is Some(_) {
       part.bounds.check_slot(a.bounds, id, reserve?)
     }
-    self.insert_part(part.place(t), name, parent)
+    self.insert_part(part.place(t), name, parent, invocation~)
     return
   }
   let (config, bounds) = match a.kind {
@@ -118,6 +120,7 @@ fn Scene::place_asset(
     config,
     bounds,
     part: None,
+    invocation: Some(invocation),
   }
   self.nodes.push(node)
   if a.kind is Group(children, _) {
@@ -145,7 +148,11 @@ pub fn build(
 }
 
 ///|
-fn assemble(data : Json, book : @forge.Catalog) -> Scene raise {
+fn assemble(
+  data : Json,
+  book : @forge.Catalog,
+  replay? : (String, String, Invocation),
+) -> Scene raise {
   let root = obj(
     data, "recipe", "format seed assets scene edits about namespace version spaces refine",
   )
@@ -217,6 +224,18 @@ fn assemble(data : Json, book : @forge.Catalog) -> Scene raise {
       scene.overrides[id] = patch
       scene.edits[id] = { asset: str(m, "asset", path), params: patch, path, }
     }
+  }
+  if replay is Some((id, asset, call)) {
+    scene.place_asset(
+      id,
+      asset,
+      @forge.at(0, 0, 0),
+      None,
+      call.branch,
+      call.patch,
+      id,
+      reserve?=call.reserve,
+    )
   }
   let spaces = read_spaces(root, "recipe")
   let names : Map[String, Bool] = Map([])
@@ -473,6 +492,8 @@ pub fn Scene::find(
     }
     if exact {
       hit["params"] = Json::object(node.config.copy())
+      hit["source"] = Json::string(self.node_source(node))
+      hit["footprint"] = dimensions(node.bounds)
     }
     if exact && node.parent is None {
       hit["refine"] = {
@@ -493,6 +514,7 @@ fn Scene::insert_part(
   part : @forge.Part,
   name : String,
   parent : Node?,
+  invocation? : Invocation,
 ) -> Unit raise {
   if self.nodes.length() >= 20000 {
     raise @forge.Invalid(part.path + ": instance budget exceeded")
@@ -512,6 +534,7 @@ fn Scene::insert_part(
     config: part.config,
     bounds: part.bounds,
     part: Some(part),
+    invocation,
   }
   self.nodes.push(node)
   for child in part.children {

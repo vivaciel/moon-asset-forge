@@ -15,6 +15,10 @@ pub fn export_obj(@moon_asset_forge.Mesh) -> String raise
 
 pub fn legacy_parts(@moon_asset_forge.Call, @json.Json, frame? : @moon_asset_forge.Transform) -> Array[@moon_asset_forge.Part] raise
 
+pub fn merge_edits(@json.Json, Array[@json.Json]) -> @json.Json raise
+
+pub fn preview_focus(@json.Json, @json.Json, Map[String, @moon_asset_forge.Entry]) -> (Scene, Array[@json.Json]) raise
+
 // Errors
 
 // Types and methods
@@ -35,8 +39,13 @@ pub struct Scene {
   // private fields
 }
 pub fn Scene::asset_table(Self) -> Array[@json.Json]
+pub fn Scene::check_focus(Self, Self, String) -> Unit raise
 pub fn Scene::count(Self) -> Int32
 pub fn Scene::find(Self, String, frame? : @moon_asset_forge.Transform, exact? : Bool) -> Array[@json.Json]
+pub fn Scene::focus(Self, @json.Json, String, raw? : @json.Json, frame? : @moon_asset_forge.Transform) -> @json.Json raise
+pub fn Scene::focus_edits(Self) -> @json.Json raise
+pub fn Scene::focus_layout(Self) -> @json.Json raise
+pub fn Scene::isolate(Self, String) -> Self raise
 pub fn Scene::layout(Self) -> @json.Json
 pub fn Scene::mesh(Self) -> @moon_asset_forge.Mesh raise
 pub fn Scene::overview(Self) -> @json.Json

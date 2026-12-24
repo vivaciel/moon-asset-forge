@@ -96,7 +96,11 @@ fn discover(missing? : Array[String]) -> @recipe.Project raise {
 
 ///|
 fn load_recipe(path : String) -> Json raise {
-  let doc = read(path)
+  expand_recipe(read(path))
+}
+
+///|
+fn expand_recipe(doc : Json) -> Json raise {
   if doc is Object(m) && m.get("assets") is Some(Array(items)) {
     if m.contains("namespace") ||
       m.contains("about") ||

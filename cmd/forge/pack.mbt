@@ -10,6 +10,28 @@ fn export_pack(
     Some(f) => read(f)
   }
   let pack = scene.pack(style=bindings, zone?)
+  let suffix = match zone {
+    None => ""
+    Some(z) => "-" + z.id
+  }
+  let (path, created) = write_pack(pack, dir, suffix)
+  let report : Json = {
+    "pack": path,
+    "instances": scene.count(),
+    "prototypes": pack.meshes.length(),
+    "created": created,
+    "warnings": scene.warnings,
+  }
+  println(report.stringify(escape_slash=false))
+}
+
+///|
+fn write_pack(
+  pack : @recipe.Pack,
+  dir : String,
+  suffix : String,
+  exclusive~ : Bool = false,
+) -> (String, Int32) raise {
   make_dir(dir)
   make_dir(dir + "/meshes")
   let mut created = 0
@@ -20,22 +42,16 @@ fn export_pack(
         raise @core.Invalid(file + ": prototype content mismatch")
       }
     } else {
-      @fs.write_string_to_file(file, raw)
+      @fs.write_file(file, @utf8.encode(raw), create_mode=CreateNew)
       created += 1
     }
   }
-  let suffix = match zone {
-    None => ""
-    Some(z) => "-" + z.id
-  }
   let path = dir + "/pack" + suffix + ".json"
-  @fs.write_string_to_file(path, pack.manifest.stringify(escape_slash=false))
-  let report : Json = {
-    "pack": path,
-    "instances": scene.count(),
-    "prototypes": pack.meshes.length(),
-    "created": created,
-    "warnings": scene.warnings,
+  let raw = pack.manifest.stringify(escape_slash=false)
+  if exclusive {
+    @fs.write_file(path, @utf8.encode(raw), create_mode=CreateNew)
+  } else {
+    @fs.write_string_to_file(path, raw)
   }
-  println(report.stringify(escape_slash=false))
+  (path, created)
 }

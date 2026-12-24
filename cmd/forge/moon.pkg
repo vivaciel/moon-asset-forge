@@ -3,6 +3,7 @@ import {
   "vivaciel/moon_asset_forge/project",
   "vivaciel/moon_asset_forge/recipe",
   "moonbitlang/core/env",
+  "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/json",
   "moonbitlang/x/fs",
 }
