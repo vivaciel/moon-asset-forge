@@ -1,0 +1,10 @@
+import {
+  "vivaciel/moon_asset_forge" @core,
+  "vivaciel/moon_asset_forge/library",
+  "vivaciel/moon_asset_forge/recipe",
+  "moonbitlang/core/env",
+  "moonbitlang/core/json",
+  "moonbitlang/x/fs",
+}
+
+pkgtype(kind: "executable")

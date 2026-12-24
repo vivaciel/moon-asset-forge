@@ -1,0 +1,14 @@
+{
+  "format": 1,
+  "seed": 42,
+  "assets": [
+    {"id": "blue", "source": "forge/brick@1.0.0", "params": {"color": [83, 108, 125], "variation": 12}},
+    {"id": "pair", "size": [0.24, 0.06, 0.24], "children": [
+      {"id": "a", "asset": "blue", "position": [0, 0, -0.06]},
+      {"id": "b", "asset": "blue", "position": [0, 0, 0.06]}
+    ]}
+  ],
+  "scene": [
+    {"id": "path", "rule": "forge/pave@1.0.0", "asset": "pair", "width": 0.72, "depth": 0.48, "params": {"alternate": true}}
+  ]
+}

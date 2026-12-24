@@ -1,0 +1,223 @@
+///|
+type Obj = Map[String, Json]
+
+///|
+fn obj(j : Json, path : String, keys : String) -> Obj raise {
+  guard j is Object(m) else { raise @forge.Invalid(path + ": expected object") }
+  if keys != "" {
+    for k, _ in m {
+      if k == "" ||
+        k.contains(" ") ||
+        !(" " + keys + " ").contains(" " + k + " ") {
+        raise @forge.Invalid(path + "." + k + ": unknown field")
+      }
+    }
+  }
+  m
+}
+
+///|
+fn arr(m : Obj, key : String, path : String) -> Array[Json] raise {
+  guard m.get(key) is Some(Array(a)) else {
+    raise @forge.Invalid(path + "." + key + ": expected array")
+  }
+  a
+}
+
+///|
+fn str(m : Obj, key : String, path : String) -> String raise {
+  guard m.get(key) is Some(String(s)) && s.length() > 0 && s.length() <= 256 else {
+    raise @forge.Invalid(path + "." + key + ": expected nonempty string")
+  }
+  s
+}
+
+///|
+fn identifier(m : Obj, path : String) -> String raise {
+  let id = str(m, "id", path)
+  if id.contains("/") {
+    raise @forge.Invalid(path + ".id: slash reserved for paths")
+  }
+  id
+}
+
+///|
+fn value(m : Obj, key : String) -> Json {
+  m.get_or_default(key, Json::null())
+}
+
+///|
+fn params(m : Obj, key : String, path : String) -> Obj raise {
+  obj(m.get_or_default(key, Json::empty_object()), path + "." + key, "")
+}
+
+///|
+fn seed(m : Obj, path : String) -> Int32 raise {
+  let n = @forge.number(value(m, "seed"), path + ".seed", 0, 2147483647)
+  if n != n.floor() {
+    raise @forge.Invalid(path + ".seed: expected integer")
+  }
+  n.to_int()
+}
+
+///|
+fn pose(m : Obj, path : String) -> @forge.Transform raise {
+  @forge.transform(
+    @forge.vector(
+      m.get_or_default("position", [0, 0, 0]),
+      path + ".position",
+      -100000,
+      100000,
+    ),
+    yaw=@forge.number(m.get_or_default("yaw", 0), path + ".yaw", -360, 360),
+    pitch=@forge.number(
+      m.get_or_default("pitch", 0),
+      path + ".pitch",
+      -360,
+      360,
+    ),
+    scale=@forge.number(
+      m.get_or_default("scale", 1),
+      path + ".scale",
+      0.001,
+      100,
+    ),
+  )
+}
+
+///|
+priv struct Child {
+  name : String
+  asset : String
+  pose : @forge.Transform
+  patch : Obj
+}
+
+///|
+priv enum Source {
+  Built(@forge.Entry, Obj)
+  External(String, String)
+  Group(Array[Child])
+}
+
+///|
+priv struct Asset {
+  kind : Source
+  bounds : @forge.Footprint
+  path : String
+}
+
+///|
+fn read_asset(j : Json, path : String, book : @forge.Catalog) -> Asset raise {
+  let raw = obj(j, path, "")
+  if raw.contains("source") {
+    let m = obj(j, path, "id source params")
+    let entry = @forge.lookup(book, str(m, "source", path), path + ".source")
+    guard entry.algorithm is Generator(describe, _) else {
+      raise @forge.Invalid(path + ".source: expected generator")
+    }
+    let p = entry.resolve(params(m, "params", path), path + ".params")
+    let bounds = describe(p) catch {
+      @forge.Invalid(msg) => raise @forge.Invalid(path + ".params: " + msg)
+      e => raise e
+    }
+    return { kind: Built(entry, p), bounds, path, }
+  }
+  let anchor = @forge.vector(
+    raw.get_or_default("anchor", [0, 0, 0]),
+    path + ".anchor",
+    -100,
+    100,
+  )
+  let bounds = if raw.contains("radius") {
+    if raw.contains("size") {
+      raise @forge.Invalid(path + ": use radius or size")
+    }
+    @forge.footprint(
+      radius=@forge.number(value(raw, "radius"), path + ".radius", 0.001, 100),
+      anchor~,
+    )
+  } else {
+    @forge.footprint(
+      size=@forge.vector(value(raw, "size"), path + ".size", 0.001, 100),
+      anchor~,
+    )
+  }
+  if raw.contains("external") {
+    let m = obj(j, path, "id external version size radius anchor")
+    let key = str(m, "external", path)
+    if key.has_prefix("/") ||
+      key.contains(":") ||
+      key.contains("\\") ||
+      key.contains("..") {
+      raise @forge.Invalid(path + ".external: expected logical resource key")
+    }
+    return { kind: External(key, str(m, "version", path)), bounds, path, }
+  }
+  let m = obj(j, path, "id children size radius anchor")
+  let children : Array[Child] = []
+  let names : Map[String, Bool] = Map([])
+  for i, item in arr(m, "children", path) {
+    let at = "\{path}.children[\{i}]"
+    let c = obj(item, at, "id asset position yaw pitch scale override")
+    let name = identifier(c, at)
+    if names.contains(name) {
+      raise @forge.Invalid(at + ".id: duplicate " + name)
+    }
+    names[name] = true
+    children.push({
+      name,
+      asset: str(c, "asset", at),
+      pose: pose(c, at),
+      patch: params(c, "override", at),
+    })
+  }
+  if children.is_empty() {
+    raise @forge.Invalid(path + ".children: empty")
+  }
+  { kind: Group(children), bounds, path, }
+}
+
+///|
+fn asset_at(
+  assets : Map[String, Asset],
+  name : String,
+  path : String,
+) -> Asset raise {
+  guard assets.get(name) is Some(a) else {
+    raise @forge.Invalid(path + ".asset: missing " + name)
+  }
+  a
+}
+
+///|
+fn visit(
+  assets : Map[String, Asset],
+  name : String,
+  path : String,
+  state : Map[String, Int32],
+  depth : Int32,
+) -> Int32 raise {
+  if depth > 32 {
+    raise @forge.Invalid(path + ": nesting exceeds 32")
+  }
+  let a = asset_at(assets, name, path)
+  match state.get(name) {
+    Some(-1) => raise @forge.Invalid(path + ".asset: cycle at " + name)
+    Some(n) => return n
+    None => ()
+  }
+  state[name] = -1
+  let mut height = 1
+  if a.kind is Group(children) {
+    for i, c in children {
+      let at = "\{a.path}.children[\{i}]"
+      height = height.max(1 + visit(assets, c.asset, at, state, depth + 1))
+      if height > 32 {
+        raise @forge.Invalid(at + ": nesting exceeds 32")
+      }
+    }
+  }
+  state[name] = height
+  height
+}

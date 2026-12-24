@@ -1,0 +1,255 @@
+///|
+#derive(Debug)
+pub(all) suberror Invalid {
+  Invalid(String)
+}
+
+///|
+pub type Params = Map[String, Json]
+
+///|
+pub(all) enum Kind {
+  Numeric(Double, Double)
+  Count(Int32, Int32)
+  Flag
+  RGB
+}
+
+///|
+pub(all) struct Field {
+  kind : Kind
+  fallback : Json
+  help : String
+  appearance : Bool
+}
+
+///|
+pub fn field(
+  kind : Kind,
+  fallback : Json,
+  help : String,
+  appearance~ : Bool = false,
+) -> Field {
+  { kind, fallback, help, appearance, }
+}
+
+///|
+pub fn number(
+  value : Json,
+  path : String,
+  low : Double,
+  high : Double,
+) -> Double raise {
+  match value {
+    Number(n, ..) if n.is_finite() && n >= low && n <= high => n
+    _ => raise Invalid("\{path}: expected number in [\{low}, \{high}]")
+  }
+}
+
+///|
+pub fn vector(
+  value : Json,
+  path : String,
+  low : Double,
+  high : Double,
+) -> Vec raise {
+  match value {
+    Array([a, b, c]) =>
+      vec(
+        number(a, path + "[0]", low, high),
+        number(b, path + "[1]", low, high),
+        number(c, path + "[2]", low, high),
+      )
+    _ => raise Invalid("\{path}: expected three numbers")
+  }
+}
+
+///|
+pub fn num(p : Params, key : String) -> Double {
+  match p.get(key) {
+    Some(Number(n, ..)) => n
+    _ => abort("missing numeric field " + key)
+  }
+}
+
+///|
+pub fn color(p : Params, key : String) -> Vec {
+  match p.get(key) {
+    Some(Array([Number(r, ..), Number(g, ..), Number(b, ..)])) => vec(r, g, b)
+    _ => abort("missing RGB field " + key)
+  }
+}
+
+///|
+pub(all) struct Footprint {
+  size : Vec?
+  radius : Double?
+  anchor : Vec
+}
+
+///|
+pub fn footprint(
+  size? : Vec,
+  radius? : Double,
+  anchor~ : Vec = vec(0, 0, 0),
+) -> Footprint {
+  { size, radius, anchor, }
+}
+
+///|
+pub(all) struct Area {
+  width : Double
+  depth : Double
+}
+
+///|
+pub(all) struct Placement {
+  key : String
+  pose : Transform
+}
+
+///|
+pub(all) struct Plan {
+  placements : Array[Placement]
+  warnings : Array[String]
+}
+
+///|
+pub(all) enum Algorithm {
+  Generator((Params) -> Footprint raise, (Params, Int32) -> Mesh raise)
+  Rule((Area, Footprint, Params, Int32) -> Plan raise)
+}
+
+///|
+pub(all) struct Entry {
+  id : String
+  purpose : String
+  tags : Array[String]
+  contract : String
+  fields : Map[String, Field]
+  algorithm : Algorithm
+}
+
+///|
+pub type Catalog = Map[String, Entry]
+
+///|
+pub fn register(book : Catalog, entry : Entry) -> Unit raise {
+  if book.contains(entry.id) {
+    raise Invalid("duplicate entry: " + entry.id)
+  }
+  ignore(entry.resolve({}, entry.id))
+  book[entry.id] = entry
+}
+
+///|
+pub fn lookup(book : Catalog, id : String, path : String) -> Entry raise {
+  guard book.get(id) is Some(entry) else {
+    raise Invalid("\{path}: missing exact version \{id}")
+  }
+  entry
+}
+
+///|
+pub fn Entry::resolve(
+  self : Entry,
+  input : Params,
+  path : String,
+  override_only~ : Bool = false,
+) -> Params raise {
+  let result : Params = Map([])
+  for key, v in self.fields {
+    if !override_only {
+      result[key] = v.fallback
+    }
+  }
+  for key, value in input {
+    result[key] = value
+  }
+  for key, value in result {
+    let at = path + "." + key
+    guard self.fields.get(key) is Some(spec) else {
+      raise Invalid(at + ": unknown field for " + self.id)
+    }
+    if override_only && !spec.appearance {
+      raise Invalid(at + ": cannot override layout parameter")
+    }
+    match spec.kind {
+      Numeric(lo, hi) => ignore(number(value, at, lo, hi))
+      Count(lo, hi) => {
+        let n = number(value, at, lo.to_double(), hi.to_double())
+        if n != n.floor() {
+          raise Invalid(at + ": expected integer")
+        }
+      }
+      RGB => ignore(vector(value, at, 0, 255))
+      Flag =>
+        if !(value is True || value is False) {
+          raise Invalid(at + ": expected boolean")
+        }
+    }
+  }
+  result
+}
+
+///|
+pub fn Entry::describe(self : Entry, full~ : Bool = false) -> Json {
+  let kind = match self.algorithm {
+    Generator(_, _) => "generator"
+    Rule(_) => "rule"
+  }
+  let info : Params = {
+    "id": self.id,
+    "kind": kind,
+    "purpose": self.purpose,
+    "tags": self.tags,
+    "contract": self.contract,
+  }
+  if full {
+    let specs : Params = Map([])
+    for name, spec in self.fields {
+      let t = match spec.kind {
+        Numeric(a, b) => "number [\{a}, \{b}]"
+        Count(a, b) => "integer [\{a}, \{b}]"
+        Flag => "boolean"
+        RGB => "RGB [0, 255]"
+      }
+      specs[name] = {
+        "type": t,
+        "default": spec.fallback,
+        "help": spec.help,
+        "overridable": spec.appearance,
+      }
+    }
+    info["params"] = Json::object(specs)
+    info["example"] = match self.algorithm {
+      Generator(_, _) => { "id": "unit", "source": self.id }
+      Rule(_) =>
+        {
+          "id": "group",
+          "asset": "unit",
+          "rule": self.id,
+          "width": 1,
+          "depth": 1,
+        }
+    }
+  }
+  Json::object(info)
+}
+
+///|
+/// v1: FNV-style UTF-16 fold followed by a 32-bit avalanche.
+pub fn derive_seed(seed : Int32, key : String) -> Int32 {
+  let mut h = seed ^ 0x12345678
+  for i in 0..<key.length() {
+    h = (h ^ key[i].to_int()) * 16777619
+  }
+  h = (h ^ (h >> 16)) * 0x45d9f3b
+  h = (h ^ (h >> 16)) * 0x45d9f3b
+  (h ^ (h >> 16)) & 0x7fffffff
+}
+
+///|
+pub fn sample(seed : Int32, key : String) -> Double {
+  derive_seed(seed, key).to_double() / 2147483648.0
+}

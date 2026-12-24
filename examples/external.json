@@ -1,0 +1,10 @@
+{
+  "format": 1,
+  "seed": 42,
+  "assets": [
+    {"id": "blue", "external": "game/stone", "version": "1", "anchor": [0, 0, 0], "size": [0.24, 0.06, 0.12]}
+  ],
+  "scene": [
+    {"id": "path", "rule": "forge/pave@1.0.0", "asset": "blue", "width": 0.72, "depth": 0.48}
+  ]
+}
