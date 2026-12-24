@@ -1,0 +1,32 @@
+{
+  "materials": {
+    "stone":{"roughness":0.85},
+    "stucco":{"roughness":0.91},
+    "enamel":{"roughness":0.36},
+    "metal":{"roughness":0.27,"metallic":0.32},
+    "timber":{"roughness":0.69},
+    "leaf":{"roughness":0.8}
+  },
+  "assets": {
+    "ochre":{"material":"stucco"},
+    "mint":{"material":"stucco"},
+    "ivory":{"material":"stucco"},
+    "harbor:window@1":{"material":"enamel"},
+    "harbor:door@1":{"material":"enamel"},
+    "harbor:shopSign@1":{"material":"enamel"},
+    "harbor:bolt@1":{"material":"metal"},
+    "harbor:ridge@1":{"material":"timber"},
+    "harbor:trunk@1":{"material":"timber"},
+    "orchard":{"material":"leaf"},
+    "bay":{"material":"leaf"},
+    "terrace":{"material":"timber"},
+    "cafe:cup@1":{"material":"enamel"},
+    "cafe:top@1":{"material":"enamel"},
+    "cafe:cushion@1":{"material":"enamel"},
+    "road":{"material":"stone"},
+    "terracotta":{"material":"stone"},
+    "veranda":{"material":"stone"},
+    "kerb":{"material":"stone"},
+    "rail":{"material":"metal"}
+  }
+}

@@ -179,7 +179,7 @@ const dome=new T.Mesh(new T.SphereGeometry(1,32,18),new T.ShaderMaterial({
 dome.renderOrder=-1;
 dome.scale.setScalar(camera.far*.83);
 world.add(dome);
-world.fog=new T.FogExp2(sky, .48/span);
+if(options.fog!==false) world.fog=new T.FogExp2(sky, .48/span);
 // Post-process only screen color and scene depth. All surfaces come from the pack.
 const target=new T.WebGLRenderTarget(10,10,{type:T.HalfFloatType,samples:4,depthTexture:new T.DepthTexture(10,10)});
 const post=new T.Scene(), ortho=new T.OrthographicCamera(-1,1,1,-1,0,1);

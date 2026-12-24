@@ -1,0 +1,36 @@
+{
+  "format": 1,
+  "seed": 413,
+  "namespace": "roastery",
+  "assets": [
+    {"id":"plot","source":"forge/block@1","params":{"size":[2,1.25,1.2],"color":[136,182,171]}},
+    {"id":"counter","source":"forge/block@1","params":{"size":[4.25,1.75,0.9],"color":[226,146,95]}},
+    {"id":"base","source":"forge/block@1","params":{"size":[6.4,0.275,6.8],"color":[236,213,184]}},
+    {"id":"aisle","source":"forge/block@1","params":{"size":[0.92,0.018,4],"color":[213,125,90]}},
+    {"id":"carpet","ref":"cafe:carpet@1"},
+    {"id":"deck","ref":"cafe:deck@1"},
+    {"id":"bay","ref":"cafe:bay@1"},
+    {"id":"wall","ref":"cafe:wall@1"},
+    {"id":"bar","ref":"cafe:bar@1"},
+    {"id":"table","ref":"cafe:table@1"},
+    {"id":"window","ref":"cafe:window@1"}
+  ],
+  "scene": [
+    {"id":"floor","asset":"base","position":[0,-0.275,0]},
+    {"id":"runner","asset":"aisle","position":[0,0,1.05]},
+    {"id":"rear","asset":"wall","position":[0,0,-2.42]},
+    {"id":"glazing","asset":"bay","position":[-3.107,0,0.12],"yaw":90},
+    {"id":"service","asset":"counter","position":[0,0,-1.95]},
+    {"id":"tables","asset":"plot","rule":"forge/pave@1.0.0","width":5.2,"depth":3.6,"params":{"gap":1.2},"position":[-2.6,0,-0.5]}
+  ],
+  "refine": [
+    {"asset":"plot","use":"table"},
+    {"asset":"plot","id":"tables/r1c0","at":[-1.6,0,2.5],"use":"window"},
+    {"asset":"counter","use":"bar"},
+    {"asset":"base","use":"deck"},
+    {"asset":"aisle","use":"carpet"}
+  ],
+  "edits": [
+    {"id":"tables/r1c0/left/seat","asset":"cafe:cushion@1","params":{"color":[254,177,49]}}
+  ]
+}

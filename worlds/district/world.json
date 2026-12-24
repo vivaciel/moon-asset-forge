@@ -1,0 +1,56 @@
+{
+  "format": 1,
+  "seed": 385,
+  "zones": [
+    {
+      "id":"east0","recipe":"block.json","width":16,"depth":12,"position":[0,0,0],
+      "refine":[
+        {"asset":"plot","use":"ochre"},
+        {"asset":"plot","use":"mint","id":"shops/r0c1","at":[6,0,2]},
+        {"asset":"plot","use":"ivory","id":"shops/r0c3","at":[14,0,2]},
+        {"asset":"tableSlot","use":"terrace"},
+        {"asset":"tableSlot","use":"flowerTable","id":"tables/r0c2","at":[10,0,5.8]},
+        {"asset":"treeSlot","use":"grove"},
+        {"asset":"lightSlot","use":"lamp"},
+        {"asset":"patio","use":"terracotta"}
+      ],
+      "edits":[
+        {"id":"shops/r0c1/front/shopSign","asset":"harbor:shopSign@1","params":{"color":[31,88,80]}}
+      ]
+    },
+    {
+      "id":"west0","recipe":"block.json","width":16,"depth":12,"position":[16,0,24],"yaw":180,
+      "refine":[
+        {"asset":"plot","use":"ivory"},
+        {"asset":"plot","use":"ochre","id":"shops/r0c1","at":[6,0,2]},
+        {"asset":"plot","use":"mint","id":"shops/r0c2","at":[10,0,2]},
+        {"asset":"tableSlot","use":"terrace"},
+        {"asset":"treeSlot","use":"bay"},
+        {"asset":"lightSlot","use":"lamp"},
+        {"asset":"patio","use":"terracotta"}
+      ]
+    },
+    {"id":"east1","recipe":"block.json","width":16,"depth":12,"position":[16,0,0]},
+    {"id":"west1","recipe":"block.json","width":16,"depth":12,"position":[32,0,24],"yaw":180},
+    {"id":"east2","recipe":"block.json","width":16,"depth":12,"position":[32,0,0]},
+    {"id":"west2","recipe":"block.json","width":16,"depth":12,"position":[48,0,24],"yaw":180},
+    {"id":"east3","recipe":"block.json","width":16,"depth":12,"position":[48,0,0]},
+    {"id":"west3","recipe":"block.json","width":16,"depth":12,"position":[64,0,24],"yaw":180},
+    {"id":"east4","recipe":"block.json","width":16,"depth":12,"position":[64,0,0]},
+    {"id":"west4","recipe":"block.json","width":16,"depth":12,"position":[80,0,24],"yaw":180},
+    {"id":"east5","recipe":"block.json","width":16,"depth":12,"position":[80,0,0]},
+    {"id":"west5","recipe":"block.json","width":16,"depth":12,"position":[96,0,24],"yaw":180},
+    {"id":"east6","recipe":"block.json","width":16,"depth":12,"position":[96,0,0]},
+    {"id":"west6","recipe":"block.json","width":16,"depth":12,"position":[112,0,24],"yaw":180},
+    {"id":"east7","recipe":"block.json","width":16,"depth":12,"position":[112,0,0]},
+    {"id":"west7","recipe":"block.json","width":16,"depth":12,"position":[128,0,24],"yaw":180},
+    {"id":"east8","recipe":"block.json","width":16,"depth":12,"position":[128,0,0]},
+    {"id":"west8","recipe":"block.json","width":16,"depth":12,"position":[144,0,24],"yaw":180},
+    {"id":"east9","recipe":"block.json","width":16,"depth":12,"position":[144,0,0]},
+    {"id":"west9","recipe":"block.json","width":16,"depth":12,"position":[160,0,24],"yaw":180},
+    {"id":"east10","recipe":"block.json","width":16,"depth":12,"position":[160,0,0]},
+    {"id":"west10","recipe":"block.json","width":16,"depth":12,"position":[176,0,24],"yaw":180},
+    {"id":"east11","recipe":"block.json","width":16,"depth":12,"position":[176,0,0]},
+    {"id":"west11","recipe":"block.json","width":16,"depth":12,"position":[192,0,24],"yaw":180}
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "name": "晴窗 · 双人咖啡馆",
+  "fog": false,
+  "finishes": {"oak":"wood","paint":"plaster","ceramic":"glaze","leaf":"leaf","linen":"slate"},
+  "views": [
+    {"name":"全景","eye":[2.92,5.74,8.29],"target":[0,-0.33,0],"fov":57},
+    {"name":"入店","eye":[1.61,2.51,5.57],"target":[-0.76,0.54,-1.28],"fov":54},
+    {"name":"窗边","eye":[-0.69,1.54,4.51],"target":[-1.61,0.76,2.34],"fov":38},
+    {"name":"吧台","eye":[0.99,1.68,0.18],"target":[0.10,1.6,-2.5],"fov":52}
+  ]
+}

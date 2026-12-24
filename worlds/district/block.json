@@ -1,0 +1,51 @@
+{
+  "format": 1,
+  "seed": 925,
+  "assets": [
+    {"id":"plot","source":"forge/block@1","params":{"size":[4,6.5,3.4],"color":[216,219,220]}},
+    {"id":"tableSlot","source":"forge/block@1","params":{"size":[2,1.25,1.2],"color":[229,192,152]}},
+    {"id":"treeSlot","source":"forge/block@1","params":{"size":[1.2,2.5,1.2],"color":[160,193,165]}},
+    {"id":"lightSlot","source":"forge/block@1","params":{"size":[1,3,1],"color":[170,186,206]}},
+    {"id":"patio","source":"forge/block@1","params":{"size":[16,0.06,4],"color":[218,195,168]}},
+    {"id":"ochre","ref":"harbor:ochre@1"},
+    {"id":"mint","ref":"harbor:mint@1"},
+    {"id":"ivory","ref":"harbor:ivory@1"},
+    {"id":"terrace","ref":"cafe:table@1"},
+    {"id":"flowerTable","ref":"cafe:window@1"},
+    {"id":"orchard","ref":"harbor:orchard@1"},
+    {"id":"bay","ref":"harbor:bay@1"},
+    {"id":"treePot","source":"forge/rounded-box@1","params":{"width":1.02,"height":0.21,"depth":1.02,"color":[61,106,101],"bevel":0.045,"segments":2}},
+    {"id":"soil","source":"forge/rounded-box@1","params":{"width":0.86,"height":0.03,"depth":0.86,"color":[105,78,62],"bevel":0.012,"segments":1}},
+    {"id":"grove","size":[1.2,2.5,1.2],"children":[
+      {"id":"pot","asset":"treePot"},
+      {"id":"bed","asset":"soil","position":[0,0.21,0]},
+      {"id":"tree","asset":"orchard","position":[0,0.24,0],"scale":0.9}
+    ]},
+    {"id":"lamp","ref":"harbor:boulevard@1"},
+    {"id":"tile","ref":"harbor:paver@1","params":{"width":0.8,"height":0.06,"depth":0.4,"color":[224,193,153]}},
+    {"id":"clay","ref":"harbor:paver@1","params":{"width":0.8,"height":0.06,"depth":0.4,"color":[211,168,132]}},
+    {"id":"terracotta","size":[16,0.06,4],"children":[
+      {"id":"tiles","rule":"forge/pave@1.0.0","mix":[{"asset":"tile","weight":3},{"asset":"clay"}],"reserve":[0.8,0.06,0.4],"position":[-8,0,-2],"width":16,"depth":4}
+    ]},
+    {"id":"pavement","source":"forge/block@1","params":{"size":[16,0.24,8.8],"color":[165,139,122]}},
+    {"id":"veranda","source":"forge/block@1","params":{"size":[16,0.06,4.4],"color":[212,190,161]}},
+    {"id":"kerb","source":"forge/block@1","params":{"size":[16,0.06,0.4],"color":[232,213,184]}},
+    {"id":"road","source":"forge/block@1","params":{"size":[16,0.16,3.2],"color":[97,107,114]}},
+    {"id":"rail","source":"forge/block@1","params":{"size":[16,0.013,0.085],"color":[198,207,212]}},
+    {"id":"stripe","source":"forge/block@1","params":{"size":[2,0.005,0.24],"color":[246,225,177]}}
+  ],
+  "spaces":[{"id":"edge","points":[[0,0,8.15],[16,0,8.15]]}],
+  "scene":[
+    {"id":"walk","asset":"pavement","position":[8,-0.3,4.4]},
+    {"id":"entry","asset":"veranda","position":[8,-0.06,2.2]},
+    {"id":"square","asset":"patio","position":[8,-0.06,6.4]},
+    {"id":"rim","asset":"kerb","position":[8,-0.06,8.6]},
+    {"id":"lane","asset":"road","position":[8,-0.3,10.4]},
+    {"id":"tracks","asset":"rail","rule":"forge/pave@1.0.0","width":16,"depth":1.52,"position":[0,-0.14,9.64],"params":{"gap":1.35}},
+    {"id":"crossing","asset":"stripe","rule":"forge/pave@1.0.0","width":2,"depth":3.05,"position":[7,-0.14,8.95],"params":{"gap":0.29}},
+    {"id":"shops","asset":"plot","rule":"forge/pave@1.0.0","width":16,"depth":3.4,"position":[0,0,0.3]},
+    {"id":"tables","asset":"tableSlot","rule":"forge/pave@1.0.0","width":14,"depth":1.2,"position":[1,0,5.2],"params":{"gap":2}},
+    {"id":"trees","asset":"treeSlot","space":"edge","rule":"studio/along@1","params":{"start":4,"spacing":4,"side":-2.35,"includeEnd":false}},
+    {"id":"lights","asset":"lightSlot","space":"edge","rule":"studio/along@1","params":{"start":4,"spacing":8,"includeEnd":false}}
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  "name": "电车街 · 露天咖啡",
+  "finishes": {"stone":"slate","stucco":"plaster","enamel":"glaze","timber":"wood","leaf":"leaf"},
+  "views": [
+    {"name":"街景","eye":[1,6.8,13.3],"target":[10,2.2,5],"fov":49},
+    {"name":"露台","eye":[8.52,1.77,8.34],"target":[10.04,0.96,5.26],"fov":50},
+    {"name":"店招","eye":[5.21,1.64,5.86],"target":[6.14,1.36,3.26],"fov":55},
+    {"name":"分区","eye":[23.8,24,35],"target":[16,0.7,12],"fov":48}
+  ]
+}
