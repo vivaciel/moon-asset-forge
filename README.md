@@ -1,33 +1,82 @@
 # MoonAssetForge
 
-MoonAssetForge 是面向 Coding Agent 的 MoonBit 程序化三维建造工具。AI 自己设计地基、选择材料和排列方式，可以把新算法、调好的参数和做好的组合留下来，供同一个世界的其他地方继续使用。
+用 MoonBit 把一份带种子、精确版本和共享预设的 JSON 配方生成为三维场景。可以只取布局，让游戏摆放自己的模型，也可以生成带顶点色的 OBJ。核心库、命令行和小院示例共用一套登记接口。
 
-**当前阶段为设计定稿，尚无可运行代码。** 首版目标是最晚于 2026 年 12 月 30 日完成可复现的小院示例及验收材料，给 31 日留出余量。
+![从示例 OBJ 独立读取的庭院，包含入口、编织路、单坡棚与植被](docs/courtyard.png)
 
-## 希望它怎样工作
+## 第一次运行
 
-假设 AI 已经搭好一个前院，现在要给后院做一条更短的路。
+在 macOS 或 Linux 上准备 Git、C 编译器和 [MoonBit 官方工具链](https://www.moonbitlang.com/download)。已有 MoonBit 时跳过第一行。在仓库根目录执行。
 
-1. 在项目里找到前院的编织纹路面，查看可调参数和所需的地面范围。
-2. 引用原来的双砖方块和铺地规则，换一块更短的地基，转一个方向。
-3. 只把后院的路换成红砖。前院和围墙仍然使用共享的青砖预设。
-4. 改进青砖的颜色变化时，所有仍引用青砖的位置一起更新。旧配方继续使用锁定的版本。
+```sh
+curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash
+export PATH="$HOME/.moon/bin:$PATH"
+moon version --all
+moon update
+moon run cmd/forge --target native -- build examples/courtyard.json out
+```
 
-换到一个已有树木模型的游戏项目里，AI 也可以只用散布规则，拿到每棵树的位置、朝向和大小，让游戏摆放自己的模型。
+首次编译会下载 `moonbitlang/x`。默认小院宽 6.24 米、深 5.04 米。正常结果有 1,866 个节点（包含双砖方块父节点）、19,539 个顶点、28,058 个三角形，警告列表为空。
 
-## 第一版验证什么
+- `out/scene.obj` 是合并后的世界坐标网格。每个 `v` 行依次写入 XYZ 和 0–1 RGB，`f` 使用从 1 开始的三角形索引。查看器需要支持顶点色扩展。没有 MTL、UV、纹理或显式法线。
+- `out/layout.json` 保留资产表、父子关系、局部变换、实例种子和参数。只需要位置时使用下方的 `layout`。配方仍应单独保存。
+- 输出目录的上级须存在。重复构建会覆盖同名输出。建议不同配方使用不同目录，`layout` 不会清理旧的 OBJ。
 
-- 同一生成器调参数可以做出不同外观，同一资产可以参与不同布局。
-- 同一布局能使用不同的兼容资产，排好的组合可以继续作为新单元参与布局。
-- AI 能找到、调整和扩展已有能力。砖、瓦、草、简化树都通过公开接口接入。
-- 同一套配方可以重建场景，导出 OBJ，并单独导出供其他程序使用的布局 JSON。
+## 找到并复用已有能力
 
-## 阅读顺序
+以下命令接着上一步运行。先看组合和预设，再查看生成器或规则。查询结果与实际校验共用参数定义。
 
-| 文档 | 适用场景 |
+```sh
+moon run cmd/forge --target native -- list pair examples/weave.json
+moon run cmd/forge --target native -- list 砌墙
+moon run cmd/forge --target native -- show forge/pave@1.0.0
+moon run cmd/forge --target native -- check examples/courtyard.json
+moon run cmd/forge --target native -- layout examples/vegetation-external.json out/trees
+moon run cmd/forge --target native -- yard 7.2 > out/wider.json
+moon run cmd/forge --target native -- check out/wider.json
+```
+
+`check` 在内存中生成并检查网格，打印包围盒和数量。`layout` 跳过网格，可直接使用外部资源。示例植被分支有 3 棵树、155 丛草。`yard` 把根据院宽派生的新配方打印到标准输出，7.2 米的示例有 1,970 个节点。
+
+| 想验证的行为 | 从这里开始 |
 | --- | --- |
-| [本期交付与验收](docs/release-plan.md) | 看截止时间、演示步骤、完成标准和取舍 |
-| [核心设计与跨平台接口](docs/design.md) | 看数据如何流动、如何局部修改、哪些接口要留给插件 |
-| [开发接手说明](AGENTS.md) | 新会话从这里开始，按当前仓库状态推进 |
+| 24 × 12 × 6 厘米单砖，按整块铺地 | [单砖](examples/paving.json) 和 [同尺寸外部模型](examples/external.json) |
+| 两块砖拼成方块，交替旋转 | [双砖编织纹](examples/weave.json) |
+| 只改变上沿色，保留旧配方 | [显式改用砖 1.1.0](examples/upgrade.json) 与 [原版 1.0.0](examples/paving.json) |
+| 共享青砖、局部红砖、单独改树冠 | [完整小院](examples/courtyard.json) 和 [地基派生计算](courtyard/yard.mbt) |
+| 同一组位置换成游戏里的树 | [内置植被](examples/vegetation.json) 和 [外部树](examples/vegetation-external.json) |
 
-可运行版本完成后，本页将补齐实际安装与运行命令、示例输出、测试方式、许可和参考来源。
+## 验证
+
+```sh
+moon fmt --check
+moon check --target native --deny-warn
+moon test --target native
+python3 scripts/acceptance.py
+```
+
+最后一行需要 Python 3.9+，只用标准库。它会编译 CLI，在临时目录中生成和独立读取 OBJ、布局与失败样例。完整演示、可选渲染、实测版本及限制见[验收记录](docs/verification.md)。
+
+## 从 MoonBit 调用
+
+根包提供几何、随机与登记类型。`library` 登记生成器和规则，`recipe` 负责校验、布局和导出，`courtyard` 是示例项目。在引用此模块的包中导入 `vivaciel/moon_asset_forge/library` 和 `vivaciel/moon_asset_forge/recipe`。以下函数接收已解析的配方。
+
+```moonbit
+fn layout(data : Json) -> Json raise {
+  let scene = @recipe.build(data, @library.catalog())
+  scene.layout()
+}
+```
+
+需要网格时调用 `scene.mesh()`，再交给 `@recipe.export_obj`。参见可编译的[扩展测试](tests/extension_test.mbt)、[使用指南](SKILL.md)、[设计说明](docs/design.md)和[验收表](docs/release-plan.md)。当前从源码使用，未发布到 Mooncakes。
+
+## 常见问题
+
+- 找不到 `moon` 时，在当前终端执行上面的 `export PATH`。若不识别 `moon.mod`，请先对照验收记录检查工具链版本。
+- `missing exact version` 表示目录里没有这个完整 ID。用 `list` 查已登记版本，先复制配方再改版本。
+- `missing mesh` 表示模型由外部项目提供。使用 `layout` 获取变换，或在完整导出前换成有生成器的预设。
+- `stale target` 表示编辑指向已消失的实例。检查 `edits` 和新布局中的 ID。不要按数组顺序猜测目标。
+
+## 许可与来源
+
+[MIT](LICENSE)，© 2026 vivaciel。模型、规则和示例在本项目中用代码生成，没有引入第三方模型。使用 [MoonBit 标准库](https://github.com/moonbitlang/core) 和 [moonbitlang/x](https://github.com/moonbitlang/x) 的文件接口。预览使用独立工具读取导出文件，依赖见验收记录。各依赖保留原许可。
