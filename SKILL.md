@@ -1,6 +1,6 @@
 ---
 name: moon-asset-forge
-description: 在 MoonAssetForge 项目内发现并引用已有资产、嵌套布局、局部精修和导出不依赖游戏引擎的场景。
+description: 在 MoonAssetForge 中查找、编写和复用 MoonBit 部件与布局规则，精修实例，按分区导出布局、OBJ 和实时网格包。
 ---
 
 ## 从一个搜索词开始
@@ -17,7 +17,20 @@ forge=_build/native/debug/build/cmd/forge/forge.exe
 "$forge" show forge/ring@1.0.0
 ```
 
-目录读取当前工作目录的 project 和 examples 两个目录第一层的小写 .json 文件，另加显式登记的生成器和规则。用完整的「命名空间:名称@版本」区分同名资产。show 的 example 是可直接运行的项目引用示例。能力的 example 是可放进配方的片段。
+目录读取当前工作目录的 project 和 examples 两个目录第一层的小写 .json 文件，另加显式登记的生成器和规则。用完整的「命名空间:名称@版本」区分同名资产。项目引用和新部件的 `show` 结果中，`example` 含 `format` 时可直接另存为配方。旧生成器或矩形规则返回的片段分别放进 `assets` 或 `scene`。
+
+## 先试精修，再决定要不要写代码
+
+```sh
+mkdir -p out
+"$forge" list 倒角
+"$forge" show atelier:trunk@1
+"$forge" show forge/rounded-box@1
+"$forge" find examples/luggage.json /boss
+"$forge" pack examples/luggage.json out/rt-case worlds/lacquer.json
+```
+
+[两个旅行箱](examples/luggage.json) 引用 [同一个预设](project/atelier.json)。改预设的 `bevel` 和 `segments` 可统一细化边缘。第二只箱子的红漆与锁扣颜色保存在 `edits`，锁扣的独立材质保存在 [样式表](worlds/lacquer.json) 的 `paths`。打开 `out/rt-case/pack.json` 检查实例使用的 `mesh` 和 `material`。下一步可看[新物体和新规则的写法](docs/authoring.md)。
 
 ## 在另一份配方引用已有路段
 
@@ -48,8 +61,19 @@ JSON
 "$forge" layout examples/vegetation-external.json out/trees
 ```
 
-用 find 返回的 edit 模板，保留 id 和 asset，填写 params 后加入根级 edits。查看 show 的 instanceEdit。形态变化须保持排布尺寸、圆形占地和锚点不变。改变占地时新建独立预设并重新布局，或单独给它明确位置。更换拓扑后复核目标。外部模型走 layout。保留源配方和 freeze 的快照，并使用不同输出目录。
+用 `find` 返回的 `edit` 模板，保留 `id` 和 `asset`，填好 `params` 再加入根级 `edits`。已有同目标条目就修改它。查看 `show` 的 `instanceEdit`。默认批量槽位要求实例占地与锚点保持不变。若需要原地增宽，提前按 [三栋房屋](examples/houses.json) 的方式给规则指定 `reserve`。更换拓扑后复核目标。保留源配方、冻结快照和对应代码修订，分目录输出。
+
+## 分区与实时宿主
+
+```sh
+"$forge" world worlds/avenue.json out/avenue
+"$forge" world-find worlds/avenue.json b02 lights/mark1/shaft
+"$forge" world-build worlds/avenue.json out/avenue b00
+"$forge" world-pack worlds/avenue.json out/rt b00 worlds/style.json
+```
+
+看[分区与混排](docs/world.md)和[实时网格包](docs/pack.md)。`layout` 与 `world` 可跳过绘制。带外部模型的区域可以导出实时包，由宿主加载资源。完整 OBJ 需要每个可见模型都有本地几何。
 
 ## 什么时候写代码
 
-先查 [现有能力和示例](docs/workflow.md)。调参、引用和嵌套不能解决时，按 [扩展测试](tests/extension_test.mbt) 的 diamond 和 center 示例实现 MoonBit 登记项。生成器分别提供占地与网格函数。规则接收空间与占地，返回有稳定键的变换。用 fields 声明默认值、约束和用途，通过 `@forge.register` 加入应用目录并重编译。运行 `moon test --target native` 和 `python3 scripts/acceptance.py`。
+先查 [现有能力和示例](docs/workflow.md)。需要新的算法或结构联动时，按[作者指南](docs/authoring.md)在项目包新增普通 MoonBit 函数，用 [project/catalog.mbt](project/catalog.mbt) 登记，重新编译。CLI 和 SDK 都用 `@project.catalog()`。新代码跑 `moon test --target native` 和 `python3 scripts/acceptance.py`，核对原有场景与局部修改后的实际几何。

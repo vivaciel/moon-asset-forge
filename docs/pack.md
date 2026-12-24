@@ -1,11 +1,16 @@
 # 实时宿主接口 v1
 
-在仓库根目录用 native debug 的 forge 执行。下列为接口约定，验证记录另列。
+在仓库根目录执行，详见[分区流程](world.md)。
 
 ```sh
-forge pack examples/lamp-row.json out/rt
-forge world-pack worlds/avenue.json out/rt b00
-forge world-pack worlds/avenue.json out/rt b00 worlds/style.json
+export PATH="$HOME/.moon/bin:$PATH"
+moon build --target native --debug
+forge=_build/native/debug/build/cmd/forge/forge.exe
+mkdir -p out
+"$forge" pack examples/lamp-row.json out/rt
+"$forge" world-pack worlds/avenue.json out/rt b00
+"$forge" world-pack worlds/avenue.json out/rt b00 worlds/style.json
+"$forge" pack examples/luggage.json out/rt-case worlds/lacquer.json
 ```
 
 普通配方输出 `out/rt/pack.json`，分区输出 `out/rt/pack-b00.json`。两种命令末尾均可加独立样式绑定表路径。清单可直接按 JSON 读取。
@@ -26,4 +31,16 @@ forge world-pack worlds/avenue.json out/rt b00 worlds/style.json
 }
 ```
 
-按算法完整 ID、当地资产名、区内实例路径依次匹配，后者覆盖前者。每项可指定 material，或 external 与 version，也可两者都给。替换时可传模型原生 anchor，默认零。绑定表可复用于多个区，未命中键不影响其他区。
+材质从父件继承，再按算法完整 ID（sources）、命名材质槽（slots）、本地资产名（assets）、区内实例路径（paths）依次匹配，后者覆盖前者。每项可指定 material，或 external 与 version，也可两者都给。替换时可传模型原生 anchor，默认零。绑定表可复用于多个区，未命中键不影响其他区。
+
+## 一次精修应用到整组物体
+
+![固定视角，左为窄边，右为加大圆角的两只旅行箱](luggage-pair.png)
+
+图由两份导出的 OBJ 重建。左图将共享预设改为 0.002 米、1 段，右图为 0.045 米、2 段，薄件会自动缩小半径。预览脚本采用面法线。连续法线、金属度和粗糙度只在实时包中提供给宿主。
+
+- 搜索倒角，查看 `forge/rounded-box@1`。可用 [library.rounded_box](../library/bevel.mbt) 直接生成底面中心锚定的盒体，或调用已登记部件并设置 bevel、segments、smooth。圆角仅适用于盒体。默认连续法线，smooth 设为 false 可看分面。自定义模型可在 c.part 传 normal 回调，输入为模型空间顶点，返回方向。未提供时按面生成法线。
+- [旅行箱](../project/case.mbt) 给不同子件调用 with_slot。每个可绘制节点有一个材质槽，分材质时将几何拆为具名子件。[样式](../worlds/lacquer.json) 把槽指向可复用材质，并给右箱锁扣单独指定玉石。修改 [共享定义](../project/atelier.json) 中的 segments 或 bevel，再构建[行李配方](../examples/luggage.json)，两个箱子的边缘一起变化，右箱红漆和锁扣覆盖仍保留。改变算法时可登记新版本，显式更新共享定义的 source。子件改名后必须复核旧路径。
+- SDK 在 [测试](../tests/parts_test.mbt) 调用 scene.pack(style~)。返回 manifest 和以原型 ID 为键的 meshes 字符串表。按 manifest.meshes 指定路径保存。CLI 已实现写盘与已有原型内容核对。
+- 原型按最终的局部位置、法线、颜色、索引序列确定。种子不同但实际输出一样可以复用。颜色变化也会产生新原型。匹配时比较完整内容，冲突报错。共用目录能复用文件，生成阶段仍逐个执行绘制。每区按实例累计原始网格至多 50 万顶点和 100 万三角形，分面可能拆点，去重后的原型 JSON 合计至多 128 MiB。
+- 未提供纹理、UV、切线、蒙皮、自动 LOD 或引擎插件。外部资源绑定只给逻辑键和版本，宿主负责加载、验证尺寸并报告缺失项。替换不会重算原配方占地，尺寸改变时先改资产定义再布局。

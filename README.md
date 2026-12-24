@@ -1,12 +1,12 @@
 # MoonAssetForge
 
-MoonAssetForge 是给 Coding Agent 用的 MoonBit 三维建造工具。先从项目里找到可复用的部件，按地基和规则布置，把布置结果封装成新单元，再按稳定 ID 精修其中一个物体。可只导出布局，也可生成带顶点色的 OBJ。
+MoonAssetForge 是给 Coding Agent 用的 MoonBit 三维建造工具。先从项目里找到可复用的部件，按地基和规则布置，把布置结果封装成新单元，再按稳定 ID 精修其中一个物体。可按区生成布局、带顶点色的 OBJ，或给实时宿主的共享网格、实例和材质清单。
 
-![左为原始星盘，右为仅改变右前方一颗星体的形态与颜色](docs/orrery-pair.png)
+![两只旅行箱共享造型，左图为窄边，右图增大倒角，两只箱子的配色和锁扣例外保留](docs/luggage-pair.png)
 
-[星盘](examples/orrery.json) 和 [灯具](examples/lamps.json) 共用四个车削预设。[路段](examples/promenade.json) 和灯具共用同一铺地规则。查看[完整流程与渲染对照](docs/workflow.md)或从 [Agent 上手指南](SKILL.md) 的一个搜索词开始。原有[小院](docs/courtyard.png)仍用于验收和回归。
+[旅行箱](examples/luggage.json) 演示怎样将共享造型精修到单件。[长街](worlds/avenue.json) 演示怎样沿一条道路混排建筑和植被、单独生成其中一区。图由实际 OBJ 重建。法线和材质见[实时包](docs/pack.md)。
 
-开发与验收按[可编程部件与布局结果](docs/core-v2.md)推进。下面的命令描述已验证的使用方式。
+从 [Agent 指南](SKILL.md) 上手。写新算法见[作者指南](docs/authoring.md)，大场景见[分区流程](docs/world.md)。验收范围和未完成项见[架构](docs/core-v2.md)与[实测记录](docs/verification.md)。旧版[星盘、灯具和路段](docs/workflow.md)仍可使用。
 
 ## 第一次运行
 
@@ -25,6 +25,21 @@ moon run cmd/forge --target native -- build examples/courtyard.json out
 - `out/scene.obj` 是合并后的世界坐标网格。每个 `v` 行依次写入 XYZ 和 0–1 RGB，`f` 使用从 1 开始的三角形索引。查看器需要支持顶点色扩展。没有 MTL、UV、纹理或显式法线。
 - `out/layout.json` 保留资产表、父子关系、局部变换、实例种子和参数。只需要位置时使用下方的 `layout`。配方仍应单独保存。
 - 输出目录的上级须存在。重复构建会覆盖同名输出。建议不同配方使用不同目录，`layout` 不会清理旧的 OBJ。
+
+## 按区建造与精修
+
+```sh
+moon build --target native --debug
+forge=_build/native/debug/build/cmd/forge/forge.exe
+"$forge" world worlds/avenue.json out/avenue
+"$forge" world-find worlds/avenue.json b02 lights/mark1/shaft
+"$forge" world-pack worlds/avenue.json out/rt b00
+"$forge" list 倒角
+"$forge" show atelier:trunk@1
+"$forge" pack examples/luggage.json out/rt-case worlds/lacquer.json
+```
+
+全图布局在 out/avenue/index.json。单区实时包在 out/rt/pack-b00.json。行李样例在 out/rt-case/pack.json。需要宿主读取清单和 meshes 目录。外部模型由宿主按键加载，当前仓库未捆绑游戏引擎。
 
 ## 找到并复用已有能力
 
@@ -68,7 +83,7 @@ python3 scripts/acceptance.py
 
 ## 从 MoonBit 调用
 
-根包提供几何、随机与登记类型。`library` 登记生成器和规则，`recipe` 负责校验、布局和导出，`courtyard` 是示例项目。在引用此模块的包中导入 `vivaciel/moon_asset_forge/library` 和 `vivaciel/moon_asset_forge/recipe`。以下函数接收已解析的独立配方。跨配方 ref 先用 Project.expand 展开，见[项目索引](recipe/project.mbt)。
+根包提供几何、随机、登记和部件类型。项目开发使用 [project.catalog()](project/catalog.mbt) 注册新部件和规则，与 CLI 共用入口。以下是仅需基础库的用法。`library` 登记生成器和规则，`recipe` 负责校验、布局和导出，`courtyard` 是示例项目。在引用此模块的包中导入 `vivaciel/moon_asset_forge/library` 和 `vivaciel/moon_asset_forge/recipe`。以下函数接收已解析的独立配方。跨配方 ref 先用 Project.expand 展开，见[项目索引](recipe/project.mbt)。
 
 ```moonbit
 fn layout(data : Json) -> Json raise {
