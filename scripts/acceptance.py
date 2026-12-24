@@ -342,6 +342,60 @@ def lamp_row():
     print("OK  edited child drives sockets and OBJ, unrelated lamps unchanged")
 
 
+def housing():
+    # These samples have only eight-vertex brick leaves. Read each actual
+    # OBJ box in traversal order and check its bottom and top independently.
+    for height, gap, limit, expected in [
+        (.06,0,False,[.60,.72,.60]), (.08,0,False,[.80,.96,.80]),
+        (.08,0,True,[.56]*3), (.06,.01,False,[.69,.83,.69]),
+    ]:
+        data = read("houses")
+        data["assets"][0]["params"].update(brickHeight=height,gap=gap,useLimit=limit)
+        _, raw, obj = export(data,"build")
+        verts = vertices(obj)
+        index = 0
+        supports = {}
+        for item in json.loads(raw)["instances"]:
+            key = item["id"]
+            if item["asset"] != "forge/brick@1.0.0":
+                continue
+            ys = [v[1] for v in verts[index:index+8]]
+            index += 8
+            _, house, side, *rest = key.split("/")
+            if side == "roof":
+                y = expected[int(house[-1])]
+                assert math.isclose(y,min(ys)) and math.isclose(y,item["position"][1])
+                for name in ("front","back"):
+                    assert math.isclose(supports[house,name],min(ys))
+            else:
+                row = int(rest[-1][1:].split("c")[0])
+                bottom = row * (height + gap)
+                assert math.isclose(min(ys),bottom,abs_tol=1e-9)
+                assert math.isclose(max(ys),bottom+height)
+                supports[house,side] = max(supports.get((house,side),0),max(ys))
+        assert index == len(verts) and len(supports) == 6
+    data = read("houses")
+    edit = data["edits"][0]
+    edit["params"] = {"rows":0}
+    export(data,error="no supporting bricks")
+    edit.update(id="street/r0c1/front",asset="studio/wall@1",params={"rows":11})
+    export(data,error="non-coplanar")
+    edit.update(id="street/r0c1/front/bricks/r0c0",asset="forge/brick@1.0.0",params={"height":.09})
+    export(data,error="strict slot")
+    data = read("houses")
+    before = nodes(data)
+    data["edits"][0]["params"] = {"width":4}
+    after = nodes(data)
+    assert after["street/r0c1"]["size"][0] == 4
+    assert before["street/r0c1"]["position"] == after["street/r0c1"]["position"]
+    assert all(after[k] == v for k,v in before.items() if not k.startswith("street/r0c1"))
+    data["edits"][0]["params"] = {"width":6}
+    export(data,error="exceeds reservation")
+    del data["scene"][0]["reserve"]
+    export(data,error="strict slot")
+    print("OK  actual brick boxes, support planes, roof, gaps, limit and reservation")
+
+
 if __name__ == "__main__":
     subprocess.run(["moon", "build", "--target", "native", "--debug"], cwd=ROOT, check=True)
     assert "forge/pave" in run("list", "编织")
@@ -354,3 +408,4 @@ if __name__ == "__main__":
     nested_layout()
     refinement()
     lamp_row()
+    housing()

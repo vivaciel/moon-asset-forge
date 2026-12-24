@@ -1,0 +1,9 @@
+{
+  "format":1,"seed":418,
+  "assets":[{"id":"home","source":"studio/house@1","params":{"brickHeight":0.06}}],
+  "scene":[
+    {"id":"street","asset":"home","rule":"forge/pave@1.0.0",
+     "width":15,"depth":1.2,"reserve":[5,2,1.2]}
+  ],
+  "edits":[{"id":"street/r0c1","asset":"home","params":{"rows":12}}]
+}
