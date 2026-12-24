@@ -74,6 +74,8 @@ JSON
 
 看[分区与混排](docs/world.md)和[实时网格包](docs/pack.md)。`layout` 与 `world` 可跳过绘制。带外部模型的区域可以导出实时包，由宿主加载资源。完整 OBJ 需要每个可见模型都有本地几何。
 
+需要从玩家视角检查造型时，用[本地检查页生成步骤](docs/game-review.md#本地复跑)加载实际 pack。可只重做需要检查的区。选择模型后复制精修模板，把局部路径放回对应区的 edits。共享造型改完要同时复核局部例外。
+
 ## 什么时候写代码
 
 先查 [现有能力和示例](docs/workflow.md)。需要新的算法或结构联动时，按[作者指南](docs/authoring.md)在项目包新增普通 MoonBit 函数，用 [project/catalog.mbt](project/catalog.mbt) 登记，重新编译。CLI 和 SDK 都用 `@project.catalog()`。新代码跑 `moon test --target native` 和 `python3 scripts/acceptance.py`，核对原有场景与局部修改后的实际几何。

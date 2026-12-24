@@ -8,6 +8,8 @@ MoonAssetForge 是给 Coding Agent 用的 MoonBit 三维建造工具。先从项
 
 从 [Agent 指南](SKILL.md) 上手。写新算法见[作者指南](docs/authoring.md)，大场景见[分区流程](docs/world.md)。验收范围和未完成项见[架构](docs/core-v2.md)与[实测记录](docs/verification.md)。旧版[星盘、灯具和路段](docs/workflow.md)仍可使用。
 
+从[多资产街区和实时检查](docs/game-review.md)进入实测流程。用一份配方生成河岸两侧的街区，复用商铺、树和旅行箱，点击模型取得精修模板。
+
 ## 第一次运行
 
 在 macOS 或 Linux 上准备 Git、C 编译器和 [MoonBit 官方工具链](https://www.moonbitlang.com/download)。已有 MoonBit 时跳过第一行。在仓库根目录执行。
