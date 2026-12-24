@@ -4,13 +4,14 @@
 
 ## 先读与先跑
 
-1. 看 [README](README.md)、[实际用法](SKILL.md) 和 [产品流程](docs/workflow.md)。再查 [验收范围](docs/release-plan.md) 及 [设计边界](docs/design.md)。无需查旧聊天。
+1. 看 [README](README.md)、[实际用法](SKILL.md) 和 [产品流程](docs/workflow.md)。开发以 [当前架构和迁移验收](docs/core-v2.md) 为准。另查 [申报底线](docs/release-plan.md) 和 [旧版兼容边界](docs/design.md)。无需查旧聊天。
 2. 核对 Git 工作树、已有提交与工具链。当前模块使用 MIT。若会话里找不到 moon，先执行 `export PATH="$HOME/.moon/bin:$PATH"`。
 3. 在仓库根目录运行 `moon run cmd/forge --target native -- list 双砖`。不预先提供文件路径，验证目录检索、show、跨配方引用、find、edits、freeze。修改体验时同步复跑 [端到端脚本](scripts/acceptance.py)，查看真实导出的 OBJ 和布局。
 4. 完成前执行 README 中的格式、检查与测试。记录实际版本、输出、未验证项。区分本地提交和远程状态，保留用户改动，按真实工作提交。
 
 ## 分层与扩展
 
+- 新建部件和布局按 [V2](docs/core-v2.md) 做。先解析实例，再从同一份已校验参数取得占地、连接点和延迟几何。父件只读已应用例外的子件和实际摆放结果。禁止在上层抄写下层默认尺寸。使用者从真实 CLI 或 SDK 调用项目登记项，两条路径要共用执行逻辑。
 - MoonBit 为主。根包负责数学、登记契约、参数与随机数。recipe 解析项目索引、空间、组合和实例。文件读取在 cmd/forge。具体算法放在 library 或独立扩展包，题材和造型放在 project、examples 或项目自己的 MoonBit 包。
 - 优先搜索项目内组合、预设、规则和工具。先尝试改参数、拼组合和命名空间。确实缺少算法时再通过公开登记入口扩展并重编译。参考 [测试包](tests/extension_test.mbt) 与 [旋转成型和环排](library/radial.mbt)。保持帮助、默认值、校验和查询信息同源。
 - 保证布局可在无网格、无引擎时生成。子布局与顶层共用解析和排布代码。检查锚点、占地、层级变换、循环与预算。修改实例时重新计算排布契约，不能为某个字段全局关闭保护。

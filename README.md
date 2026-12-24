@@ -6,6 +6,8 @@ MoonAssetForge 是给 Coding Agent 用的 MoonBit 三维建造工具。先从项
 
 [星盘](examples/orrery.json) 和 [灯具](examples/lamps.json) 共用四个车削预设。[路段](examples/promenade.json) 和灯具共用同一铺地规则。查看[完整流程与渲染对照](docs/workflow.md)或从 [Agent 上手指南](SKILL.md) 的一个搜索词开始。原有[小院](docs/courtyard.png)仍用于验收和回归。
 
+开发与验收按[可编程部件与布局结果](docs/core-v2.md)推进。下面的命令描述已验证的使用方式。
+
 ## 第一次运行
 
 在 macOS 或 Linux 上准备 Git、C 编译器和 [MoonBit 官方工具链](https://www.moonbitlang.com/download)。已有 MoonBit 时跳过第一行。在仓库根目录执行。
