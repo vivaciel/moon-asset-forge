@@ -161,11 +161,23 @@ fn shelf(book : @core.Catalog, query : String, offset : Int32) -> Unit raise {
         }
       }
       row["place"] = ["place", key, "-", "NEW"]
+      if info.get("materials") is Some(Array(names)) &&
+        names.iter().any(v => v != Json::string("default")) {
+        row["materials"] = Json::array(names[:names.length().min(6)].to_owned())
+        if query != key && names.length() > 6 {
+          row["moreMaterials"] = Json::number((names.length() - 6).to_double())
+        }
+        if query == key {
+          row["materials"] = Json::array(names)
+          row["parts"] = "locate FILE --under ID --material KEY --style STYLE"
+        }
+      } else if query != key {
+        row.remove("materials")
+      }
       if query != key {
         for
           field in [
-            "registeredAs", "requires", "source", "materials", "footprint", "editMode",
-            "note",
+            "registeredAs", "requires", "source", "footprint", "editMode", "note",
           ] {
           row.remove(field)
         }
@@ -214,6 +226,7 @@ fn use_item(
   ensure_new(dir)
   let kept = @recipe.Kept::open(shelf_record(key), book)
   let mut i = 0
+  let mut input_style = None
   let mut placement : Json = { "id": "item" }
   if op == "place" && flags.length() > 0 && !flags[0].has_prefix("--") {
     placement = @json.parse(flags[0], reject_duplicate_keys=true)
@@ -224,6 +237,7 @@ fn use_item(
   while i < flags.length() {
     match flags[i] {
       "--style" if style is None && i + 1 < flags.length() => {
+        input_style = Some(flags[i + 1])
         style = Some(read(flags[i + 1]))
         i += 2
       }
@@ -246,6 +260,28 @@ fn use_item(
       )
     }
     let batch = kept.place(discover(missing=[]), raw, placement, book, style?)
+    let file = if batch.style is Some(_) {
+      Some(dir + "/style.json")
+    } else {
+      input_style
+    }
+    if file is Some(path) &&
+      batch.report is Object(r) &&
+      r.get("id") is Some(String(root)) &&
+      r.contains("partMaterials") {
+      r["locate"] = [
+        "locate",
+        dir + "/result.json",
+        "--under",
+        root,
+        "--material",
+        "KEY",
+        "--style",
+        path,
+        "--save",
+        "PICK",
+      ]
+    }
     write_reuse(batch, key, dir, false)
   } else {
     guard i + 1 < flags.length() &&

@@ -262,60 +262,22 @@ fn bindings(
 }
 
 ///|
-pub fn Scene::pack(
+/// Apply the same ordered bindings for search and export. Only the exporter
+/// needs the draw closure. Hidden descendants never acquire a binding.
+fn Scene::bind_style(
   self : Scene,
-  style~ : Json = Json::empty_object(),
-  zone? : Zone,
-) -> Pack raise {
+  style : Json,
+  rows : Array[Json],
+  emit : (Node, Obj) -> Bool raise,
+) -> Obj raise {
   let options = obj(style, "style", "materials sources slots assets paths")
   let materials = parse_materials(options)
   let sources = bindings(options, "sources", materials)
   let slots = bindings(options, "slots", materials)
   let aliases = bindings(options, "assets", materials)
   let targets = bindings(options, "paths", materials)
-  let table : Obj = Map([])
-  let blobs : Map[String, String] = Map([])
   let hidden : Map[String, Bool] = Map([])
   let inherited : Map[String, Json] = Map([])
-  let doc = obj(self.layout(), "layout", "")
-  let rows = arr(doc, "instances", "layout")
-  let mut vertices = 0
-  let mut faces = 0
-  let mut bytes = 0
-  let mut encoded = 0
-  let mut reused = 0
-  // Per-pack admission limits: up to 8 MiB of numeric payload plus array
-  // capacity and table overhead. A full cache never blocks a valid pack.
-  let reuse : Map[Int32, (Prepared, String)] = Map([])
-  let mut remaining = 8 * 1024 * 1024
-  fn intern(data : Prepared, id : String) -> String raise {
-    let bucket = data.bucket()
-    if reuse.get(bucket) is Some((cached, key)) && cached == data {
-      reused += 1
-      return key
-    }
-    let raw = data.encode()
-    encoded += 1
-    let key = mesh_key(raw)
-    if blobs.get(key) is Some(prev) {
-      if prev != raw {
-        raise @forge.Invalid(id + ": mesh key collision " + key)
-      }
-    } else {
-      bytes += raw.length()
-      if bytes > 134217728 {
-        raise @forge.Invalid(id + ": prototype budget exceeded")
-      }
-      blobs[key] = raw
-      table[key] = Json::string("meshes/" + key + ".json")
-    }
-    let cost = 24 * data.positions.length() + 4 * data.indices.length()
-    if cost <= remaining && reuse.length() < 2048 && !reuse.contains(bucket) {
-      reuse[bucket] = (data, key)
-      remaining -= cost
-    }
-    key
-  }
   for i, node in self.nodes {
     let row = obj(rows[i], node.id, "")
     node.world.validate(node.id)
@@ -375,7 +337,80 @@ pub fn Scene::pack(
       row["material"] = material
       continue
     }
-    guard self.geometry(node) is Some((m, origin)) else { continue }
+    if emit(node, row) {
+      row["material"] = material
+    }
+  }
+  materials
+}
+
+///|
+fn Scene::material_rows(self : Scene, style : Json) -> Obj raise {
+  let rows = self.nodes.map(_ => Json::empty_object())
+  ignore(
+    self.bind_style(style, rows, (n, _) => {
+      match n.part {
+        Some(part) => part.draw is Some(_)
+        None => self.assets[n.asset].kind is Built(_, _)
+      }
+    }),
+  )
+  let results : Obj = Map([])
+  for i, n in self.nodes {
+    results[n.id] = rows[i]
+  }
+  results
+}
+
+///|
+pub fn Scene::pack(
+  self : Scene,
+  style~ : Json = Json::empty_object(),
+  zone? : Zone,
+) -> Pack raise {
+  let table : Obj = Map([])
+  let blobs : Map[String, String] = Map([])
+  let doc = obj(self.layout(), "layout", "")
+  let rows = arr(doc, "instances", "layout")
+  let mut vertices = 0
+  let mut faces = 0
+  let mut bytes = 0
+  let mut encoded = 0
+  let mut reused = 0
+  // Per-pack admission limits: up to 8 MiB of numeric payload plus array
+  // capacity and table overhead. A full cache never blocks a valid pack.
+  let reuse : Map[Int32, (Prepared, String)] = Map([])
+  let mut remaining = 8 * 1024 * 1024
+  fn intern(data : Prepared, id : String) -> String raise {
+    let bucket = data.bucket()
+    if reuse.get(bucket) is Some((cached, key)) && cached == data {
+      reused += 1
+      return key
+    }
+    let raw = data.encode()
+    encoded += 1
+    let key = mesh_key(raw)
+    if blobs.get(key) is Some(prev) {
+      if prev != raw {
+        raise @forge.Invalid(id + ": mesh key collision " + key)
+      }
+    } else {
+      bytes += raw.length()
+      if bytes > 134217728 {
+        raise @forge.Invalid(id + ": prototype budget exceeded")
+      }
+      blobs[key] = raw
+      table[key] = Json::string("meshes/" + key + ".json")
+    }
+    let cost = 24 * data.positions.length() + 4 * data.indices.length()
+    if cost <= remaining && reuse.length() < 2048 && !reuse.contains(bucket) {
+      reuse[bucket] = (data, key)
+      remaining -= cost
+    }
+    key
+  }
+  let materials = self.bind_style(style, rows, (node, row) => {
+    guard self.geometry(node) is Some((m, origin)) else { return false }
     vertices += m.vertices.length()
     faces += m.faces.length()
     if vertices > 500000 || faces > 1000000 {
@@ -390,8 +425,8 @@ pub fn Scene::pack(
       err => raise err
     }
     row["mesh"] = Json::string(intern(data, node.id))
-    row["material"] = material
-  }
+    true
+  })
   doc["packVersion"] = 1
   doc["zone"] = match zone {
     None => Json::null()

@@ -150,11 +150,20 @@ fn Scene::pack_diff(
         (None, _) => fields.push("added")
         _ => fields.push("removed")
       }
-      changes.push({
+      let change : Obj = {
         "id": key,
         "fields": fields,
         "params": Json::object(params),
-      })
+      }
+      if left is Some(Object(l)) &&
+        right is Some(Object(r)) &&
+        (
+          l.get("material") != r.get("material") ||
+          (l.get("material") is Some(String(name)) && name != "default")
+        ) {
+        change["material"] = [value(l, "material"), value(r, "material")]
+      }
+      changes.push(Json::object(change))
     }
   }
   for key, row in old {

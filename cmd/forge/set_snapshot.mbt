@@ -18,14 +18,19 @@ fn set_ordered(value : Json) -> Json {
 }
 
 ///|
+fn snapshot_digest(value : Json) -> String {
+  let data = @utf8.encode(set_ordered(value).stringify(escape_slash=false))
+  @crypto.bytes_to_hex_string(@crypto.sha256(data))
+}
+
+///|
 /// Fingerprint the same full v1 evidence rebuilt by locate_request. Keep
 /// editable source files separate; sets are disposable stale-input guards.
 fn compact_set(full : Json) -> Json raise {
   guard full is Object(fields) else {
     raise @core.Invalid("expected a set snapshot")
   }
-  let data = @utf8.encode(set_ordered(full).stringify(escape_slash=false))
-  let digest = @crypto.bytes_to_hex_string(@crypto.sha256(data))
+  let digest = snapshot_digest(full)
   {
     "format": 2,
     "file": fields["file"],

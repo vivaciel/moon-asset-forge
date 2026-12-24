@@ -134,8 +134,21 @@ pub fn Project::locate(
   labels~ : Json = {},
   roles~ : Json = {},
   members~ : Bool = false,
+  style? : Json,
 ) -> Json raise {
-  let q = obj(request, "locate", "text id under children in offset limit")
+  let q = obj(
+    request, "locate", "text id under children in offset limit material",
+  )
+  let material = if q.contains("material") {
+    Some(str(q, "material", "locate"))
+  } else {
+    None
+  }
+  let bindings = match (style, material) {
+    (Some(input), Some(_)) => scene.material_rows(input)
+    (None, None) => Map([])
+    _ => raise @forge.Invalid("use material and style together")
+  }
   let limit = page_number(q, "limit", 5, 1, 100)
   let offset = page_number(q, "offset", 0, 0, 20000)
   let text = if q.contains("text") { str(q, "text", "locate") } else { "" }
@@ -239,11 +252,29 @@ pub fn Project::locate(
     let needle = (if narrowing { names[step] } else { text }).to_lower()
     let branch = if root == "" { None } else { Some(scene.branch(root)) }
     let hits : Array[(Place, String)] = []
+    let mut external = 0
     for id, place in places {
       if branch is Some(m) && (!m.contains(id) || id == root) {
         continue
       }
       if !narrowing && q.contains("children") && place.node.parent != Some(root) {
+        continue
+      }
+      if !narrowing && material is Some(name) {
+        guard bindings[id] is Object(row) &&
+          row.get("material") == Some(Json::string(name)) else {
+          continue
+        }
+        if exact != "" && id != exact {
+          continue
+        }
+        if text != "" && place.matches(needle, false) is None {
+          continue
+        }
+        if row.contains("external") {
+          external += 1
+        }
+        hits.push((place, "material " + name))
         continue
       }
       if !narrowing && exact != "" {
@@ -267,6 +298,8 @@ pub fn Project::locate(
       "past-end"
     } else if narrowing {
       "ambiguous"
+    } else if external > 0 && (members || total == 1) {
+      "external"
     } else if members && uncertain {
       "stale"
     } else if total > 1 {
@@ -289,6 +322,13 @@ pub fn Project::locate(
         "match": reason,
       }
       if row is Object(m) {
+        if !narrowing && bindings.get(n.id) is Some(Object(binding)) {
+          for field in ["material", "slot", "external", "version"] {
+            if binding.get(field) is Some(v) {
+              m[field] = v
+            }
+          }
+        }
         if place.name != "" {
           m["name"] = Json::string(place.name)
         }
@@ -325,8 +365,18 @@ pub fn Project::locate(
       "hits": page,
     }
     if result is Object(m) {
+      if external > 0 {
+        m["externalMatches"] = Json::number(external.to_double())
+      }
       if status == "unique" && children.contains(hits[0].0.node.id) {
         let id = hits[0].0.node.id
+        if hits[0].1.has_prefix("purpose ") {
+          m["hint"] = Json::string(
+            "用途命中的是组合本身。找子件可用 --under " +
+            id +
+            " --material KEY --style FILE",
+          )
+        }
         let mut edits = 0
         for key, _ in scene.branch(id) {
           if key != id && scene.overrides.contains(key) {

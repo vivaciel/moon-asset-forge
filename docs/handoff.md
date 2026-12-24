@@ -22,6 +22,28 @@ d=$(mktemp -d out/shop.XXXXXX)
 - 没有收录过的试稿不会出现在 kept 中。可按用途、标签、来源、旧实例 ID 或算法检索。搜完整收录名可看尺寸、锚点、材料、依赖及手记。搜索读项目目录与收录 JSON，不构建场景或网格。缺少索引文件看 `missing`，缺少收录依赖看 `missingCode`，使用时会实际重建校验。重名需明确选定版本，不自动选第一条。
 - `place KEY FILE|- NEW [摆位JSON] [--style FILE]` 将一件放进目标配方的顶层。减号表示空配方，省略摆位默认在原点，ID 为 item。可给 id、position、yaw、pitch、scale、seed。摆位参数按现有配方检查，不解算通道或碰撞。若原有目标有样式，传目标的样式。输出是独立可改的配方、实际包和报告。出现新的路径绑定时还会输出 style.json，此后与结果配方一起用；否则沿用目标原样式。原文件不动，每稿选新目录。
 
+## 按材质找子件
+
+用途可能描述整件和局部。查到 `match` 为 purpose 且有子件时，先核对命中的 ID。要改组合里的某个部件，可以从 `shelf` 的 materials 取得材质键。放置回包的 `partMaterials` 给出后代中实际使用的材质和数量，最多六项。把 `locate` 命令数组里的 KEY 和 PICK 换为选定键及新的选择文件名。用到新样式副本时提示已指向副本。旧版放置结果也能按相同方式查询。
+
+以下直接用项目已有的旅行箱与样式。无需知道锁扣的内部路径。
+
+```sh
+forge=_build/native/debug/build/cmd/forge/forge.exe
+mkdir -p out
+d=$(mktemp -d out/clasp.XXXXXX)
+"$forge" locate examples/luggage.json --under pair/r0c1 --material jade \
+  --style worlds/lacquer.json --save "$d/pick.json"
+"$forge" try-edit "$d/pick.json" '{"sides":16}' "$d/revise"
+"$forge" focus-apply "$d/revise"
+"$forge" pack examples/luggage.json "$d/original" worlds/lacquer.json
+"$forge" check-edit "$d/revise" "$d/original/pack.json" worlds/lacquer.json
+```
+
+- 按材质键精确匹配，区分大小写。使用与 pack 相同的父级继承、来源、槽位、资产和路径绑定顺序。查询只读布局和样式，不生成网格。SDK 用 `Project::locate` 的请求字段 material 和可选实参 style。不会从中文名、颜色或像素猜材质。
+- 多个结果即使只看一条也不保存单件。可再按 `--under`、`--id` 筛选。外部模型替换后隐藏的后代不列入结果，宿主资源本身会标出 external，不会用材质查询保存成可改目标。材质选择在使用时重查样式，变动后重新定位。
+- 试改回包的 `checkStyle` 提醒核验时使用同一份样式。已有原包时省略示例中的 pack。最终查看 `changes` 中的材质键对和完整包。本例 66 条只变一条，锁扣 12 段变 16 段，前后都是 jade。局部 OBJ 和局部预览包不承担整场样式核验。
+
 ## 借给已有对象
 
 ```sh

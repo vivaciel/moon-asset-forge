@@ -395,5 +395,16 @@ test "locate joins labels and project tags without drawing and keeps ambiguity a
     "removed": "旧门前",
   })
   assert_true(stale is Object(m) && m["status"] == "stale")
+  let by_material = project.locate(scene, raw, book, { "material": "tile" }, style={
+    "materials": { "tile": {} },
+    "assets": { "one": { "material": "tile" } },
+    "paths": { "b": { "material": "default" } },
+  })
+  assert_true(
+    by_material is Object(result) &&
+    result["hits"] is Array([Object(hit)]) &&
+    hit["id"] == "a" &&
+    hit["material"] == "tile",
+  )
   assert_eq(draws, 0)
 }

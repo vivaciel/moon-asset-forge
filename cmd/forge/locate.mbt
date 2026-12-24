@@ -8,7 +8,7 @@ fn locate_help() -> Unit {
     "place 名称@版本 FILE或- NEW [摆位JSON] [--style FILE] | borrow 名称@版本 FILE NEW [--style FILE] [--edit] (--to PICK... | --ids ID... | --set SET)",
   )
   println(
-    "forge locate FILE [TEXT] [--zone Z] [--labels STORY] [--in NAME]... [--under ID | --children ID] [--id ID] [--offset N] [--limit N] [--save PICK.json | --save-set SET]",
+    "forge locate FILE [TEXT] [--zone Z] [--labels STORY] [--in NAME]... [--under ID | --children ID] [--id ID] [--material KEY --style FILE] [--offset N] [--limit N] [--save PICK.json | --save-set SET]",
   )
   println(
     "--in 逐级按名称限域，--id 精查。--save 只存唯一命中，--save-set 存全部命中。",
@@ -82,11 +82,24 @@ fn locate_request(
     Some(Object(m)) if m.get("roles") is Some(v) && m.length() == 1 => v
     _ => raise @core.Invalid("expected forge.labels.json with roles")
   }
+  guard request is Object(q) else {
+    raise @core.Invalid("expected locate query")
+  }
+  let filter = q.copy()
+  let style = match q.get("style") {
+    Some(String(path)) => {
+      filter.remove("style")
+      Some(read(path))
+    }
+    None => None
+    _ => raise @core.Invalid("expected style file")
+  }
   let result = project.locate(
     scene,
     raw,
     book,
-    request,
+    Json::object(filter),
+    style?,
     zone?=region,
     labels=names,
     roles~,
@@ -111,6 +124,9 @@ fn locate_request(
         },
         "layout": scene.layout(),
       }
+      if snapshot is Object(m) && style is Some(bindings) {
+        m["style"] = bindings
+      }
       return { result, selection: None, pick: Some(snapshot), }
     }
     return { result, selection: None, pick: None, }
@@ -130,6 +146,9 @@ fn locate_request(
       "labels": labels,
       "hit": Json::object(hit),
       "context": selected.context,
+    }
+    if pick is Object(m) && style is Some(bindings) {
+      m["styleDigest"] = Json::string(snapshot_digest(bindings))
     }
     { result, selection: Some(selected), pick: Some(pick), }
   } else {
@@ -173,7 +192,7 @@ fn locate(
     match flag {
       "--zone" | "--labels" | "--save" | "--save-set" => ()
       "--in" => names.push(value)
-      "--under" | "--children" | "--id" =>
+      "--under" | "--children" | "--id" | "--material" | "--style" =>
         q[flag[2:].to_owned()] = Json::string(value)
       "--limit" | "--offset" => q[flag[2:].to_owned()] = @json.parse(value)
       _ => raise @core.Invalid("unknown option " + flag)
@@ -216,6 +235,9 @@ fn locate(
     found.result is Object(r) {
     save_new(path, if members { compact_set(pick) } else { pick })
     r[if members { "savedSet" } else { "saved" }] = Json::string(path)
+  }
+  if found.result is Object(r) && q.get("style") is Some(path) {
+    r["style"] = path
   }
   println(found.result.stringify(escape_slash=false))
 }

@@ -290,5 +290,23 @@ pub fn Kept::place(
     "targets": [{ "id": id, "status": "placed" }],
     "uncheckedAspects": ["visibility", "collisions"],
   }
+  let counts : Map[String, Int32] = Map([])
+  for key, n in dest {
+    if key != "." &&
+      after.rows[n.id] is Object(row) &&
+      row.get("material") is Some(String(name)) {
+      counts[name] = counts.get_or_default(name, 0) + 1
+    }
+  }
+  if report is Object(r) && counts.keys().any(name => name != "default") {
+    let names = counts.keys().collect()
+    r["partMaterials"] = Json::array(
+      names[:names.length().min(6)].map(name => {
+        "key": name,
+        "count": counts[name],
+      }),
+    )
+    r["moreMaterials"] = Json::number((names.length() - 6).max(0).to_double())
+  }
   { report, copy: Some(result), pack: Some(after.pack), style: revised, }
 }

@@ -8,7 +8,8 @@ fn try_edit(
   work : String,
 ) -> Unit raise {
   ensure_new(work)
-  let (original, id, _) = resolve_pick(book, path, read(path))
+  let picked = read(path)
+  let (original, id, _) = resolve_pick(book, path, picked)
   let delta = @json.parse(patch, reject_duplicate_keys=true)
   guard delta is Object(m) && !m.is_empty() else {
     raise @core.Invalid("expected nonempty parameter object")
@@ -20,6 +21,12 @@ fn try_edit(
     book,
     zone?=original.region,
   )
+  if picked is Object(p) &&
+    p.get("query") is Some(Object(q)) &&
+    q.get("style") is Some(style) &&
+    report is Object(r) {
+    r["checkStyle"] = style
+  }
   save_trial(book, { original, report, }, work, None, true)
 }
 

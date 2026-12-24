@@ -81,7 +81,9 @@ def place(d):
         reject(new, "place", name, "-", "invalid", pose)
     reject(new, "place", KEY, "-", "invalid", '{"id":"other","scale":0}')
     assert not (new / "invalid").exists()
-    run("place", KEY, "-", "placed", pose, cwd=new)
+    report = json.loads(run("place", KEY, "-", "placed", pose, cwd=new))
+    assert {"key": "jade", "count": 1} in report["partMaterials"]
+    assert "jade" in search["hits"][0]["materials"] and "--material" in entry["parts"]
     placed = new / "placed"
     initial = contents(placed)
     reject(new, "place", KEY, "-", "placed", pose)
@@ -91,17 +93,62 @@ def place(d):
     assert SOURCE not in (placed / "result.json").read_text()
     run("pack", "placed/result.json", "again", "placed/style.json", cwd=new)
     compare(d / "original", new / "again", "other")
-    key = "other/boss"
-    run("locate", "placed/result.json", "--id", key, "--save", "boss.json", cwd=new)
-    run("try-edit", "boss.json", '{"sides":16}', "detail", cwd=new)
+    root = json.loads(run("locate", "placed/result.json", "玉扣", cwd=new))
+    assert root["hits"][0]["id"] == "other" and "--material" in root["hint"]
+    # Follow the returned command without knowing the child path.
+    args = ["jade" if a == "KEY" else "boss.json" if a == "PICK" else a for a in report["locate"]]
+    found = json.loads(run(*args, cwd=new))
+    key = found["hits"][0]["id"]
+    assert key == "other/boss" and found["hits"][0]["material"] == "jade" and not found["geometry"]
+    trial = json.loads(run("try-edit", "boss.json", '{"sides":16}', "detail", cwd=new))
     run("focus-apply", "detail", cwd=new)
-    run("check-edit", "detail", "placed/pack.json", "placed/style.json", cwd=new)
+    checked = json.loads(run("check-edit", "detail", "placed/pack.json", trial["checkStyle"], cwd=new))
+    assert checked["changes"][0]["material"] == ["jade", "jade"]
     changed = rows(read(new / "detail/verified/pack.json"))
     unchanged(after, changed, {key})
     assert changed[key]["params"] == {**after[key]["params"], "sides": 16}
     assert changed[key]["material"] == "jade" and changed[key]["mesh"] != after[key]["mesh"]
     assert initial == contents(placed)
     print("OK  shelf-only project, two versions, rotated placement, 32 local meshes and editable jade clasp")
+
+
+def material_checks(d):
+    file, style = ROOT / FILE, d / "bindings.json"
+    data = read(ROOT / STYLE)
+    # Compare the same query with actual exported rows, including inherited bindings.
+    data["paths"]["pair/r0c0"] = {"material": "paint"}
+    del data["slots"]["leather"]
+    data["sources"] = {"forge/lathe@1.0.0": {"material": "hide"}}
+    save(style, data)
+    run("pack", file, d / "bound", style)
+    actual = rows(read(d / "bound/pack.json"))
+    for name in ["paint", "gold", "jade", "hide"]:
+        result = json.loads(run("locate", file, "--material", name, "--style", style, "--limit", "100"))
+        assert {r["id"] for r in result["hits"]} == {k for k, v in actual.items() if v.get("material") == name}
+    pick = d / "single.json"
+    query = ["locate", file, "--style", style, "--material", "jade"]
+    run(*query, "--save", pick)
+    run(*query, "--save-set", d / "single-set.json")
+    data["materials"]["jade"]["roughness"] = .95
+    save(style, data)
+    reject(ROOT, "try-edit", pick, '{"sides":16}', d / "stale")
+    reject(ROOT, "locate", file, "--check-set", d / "single-set.json")
+    blocked = d / "blocked.json"
+    data["paths"]["pair/r0c0/boss"] = {"material": "jade"}
+    save(style, data)
+    multiple = json.loads(run(*query, "--limit", "1", "--save", blocked))
+    assert multiple["total"] == 2 and not blocked.exists()
+    assert json.loads(run(*query, "--under", SOURCE))["total"] == 1
+    data["paths"]["pair/r0c0"] = {"external": "host/model", "version": "1"}
+    data["paths"][SOURCE + "/boss"].update(external="host/part", version="1")
+    save(style, data)
+    external = json.loads(run(*query, "--save", blocked))
+    assert external["status"] == "external" and external["total"] == 1 and not blocked.exists()
+    del data["materials"]["jade"]
+    save(style, data)
+    reject(ROOT, *query)
+    reject(ROOT, "locate", file, "--material", "jade")
+    print("OK  actual material precedence, inherited values, stale style, multiple matches and hidden children")
 
 
 def borrow(d, doc):
@@ -239,6 +286,7 @@ def chair(d):
 
 def verify(d):
     chair(d)
+    material_checks(d)
     doc = author(d)
     saved = contents(d / "new/shelf")
     place(d)
