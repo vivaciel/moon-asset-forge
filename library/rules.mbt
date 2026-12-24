@@ -168,6 +168,7 @@ fn scatter(
 ///|
 fn register_rules(book : @forge.Catalog) -> Unit raise {
   register_cluster(book)
+  register_mask(book)
   @forge.register(book, {
     id: "forge/wall@1.0.0",
     purpose: "错缝砌墙，奇数行偏移半个节距",
