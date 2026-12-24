@@ -1,22 +1,62 @@
 ///|
 fn execute(args : Array[String]) -> Unit raise {
+  let draft = match args {
+    [
+      _,
+      "pack"
+      | "world-pack"
+      | "world"
+      | "world-build"
+      | "layout"
+      | "build"
+      | "check"
+      | "overview",
+      _,
+      ..,
+      "--draft",
+    ] => true
+    _ => false
+  }
+  if draft {
+    ignore(args.pop())
+  }
   let book = @project.catalog()
   match args {
+    [_, "overview", file] => {
+      let data = read(file)
+      let report = if data is Object(m) && m.contains("zones") {
+        @recipe.World::new(data).overview()
+      } else {
+        @recipe.build(load_recipe(file), book, draft~).overview()
+      }
+      println(report.stringify(escape_slash=false))
+    }
+    [_, "overview", file, id] => {
+      let zone = @recipe.World::new(read(file)).zone(id)
+      let report = zone.build(zone_data(file, zone), book, draft~).overview()
+      println(report.stringify(escape_slash=false))
+    }
     [_, "pack", file, dir, ..] if args.length() <= 5 => {
       let style = if args.length() == 5 { Some(args[4]) } else { None }
-      export_pack(@recipe.build(load_recipe(file), book), dir, style)
+      export_pack(@recipe.build(load_recipe(file), book, draft~), dir, style)
     }
     [_, "world-pack", file, dir, key, ..] if args.length() <= 6 => {
       let zone = @recipe.World::new(read(file)).zone(key)
       let style = if args.length() == 6 { Some(args[5]) } else { None }
-      export_pack(zone.build(zone_data(file, zone), book), dir, style, zone~)
+      export_pack(
+        zone.build(zone_data(file, zone), book, draft~),
+        dir,
+        style,
+        zone~,
+      )
     }
-    [_, "world", file, dir] => world_export(book, file, dir, None, false)
+    [_, "world", file, dir] => world_export(book, file, dir, None, false, draft)
     [_, "world", file, dir, key] =>
-      world_export(book, file, dir, Some(key), false)
+      world_export(book, file, dir, Some(key), false, draft)
     [_, "world-build", file, dir, key] =>
-      world_export(book, file, dir, Some(key), true)
-    [_, "world-find", file, key, q] => world_find(book, file, key, q)
+      world_export(book, file, dir, Some(key), true, draft)
+    [_, "world-find", file, key, q] | [_, "world-find", file, key, "--id", q] =>
+      world_find(book, file, key, q, args.length() == 6)
     [_, "yard", width] =>
       println(
         @project.yard_recipe(
@@ -58,17 +98,24 @@ fn execute(args : Array[String]) -> Unit raise {
         }
       }
     }
-    [_, "show", id] => {
+    [_, "show", id] | [_, "show", id, "--brief"] => {
       let detail = if id.contains(":") {
         discover().show(id, book)
       } else {
         @core.lookup(book, id, "show").describe(full=true)
       }
-      println(detail.stringify(indent=2, escape_slash=false))
+      if args.length() == 4 && detail is Object(item) {
+        for key in ["assets", "definition", "generator", "rules"] {
+          item.remove(key)
+        }
+        println(detail.stringify(escape_slash=false))
+      } else {
+        println(detail.stringify(indent=2, escape_slash=false))
+      }
     }
-    [_, "find", file, query] => {
+    [_, "find", file, query] | [_, "find", file, "--id", query] => {
       let scene = @recipe.build(load_recipe(file), book)
-      let found = scene.find(query)
+      let found = scene.find(query, exact=args.length() == 5)
       if found.is_empty() {
         raise @core.Invalid("no instance matches " + query)
       }
@@ -87,7 +134,7 @@ fn execute(args : Array[String]) -> Unit raise {
       }
       let dir = if args.length() == 4 { args[3] } else { "out" }
       let data = load_recipe(file)
-      let scene = @recipe.build(data, book)
+      let scene = @recipe.build(data, book, draft~)
       let report : @core.Params = {
         "instances": scene.count(),
         "warnings": scene.warnings,
@@ -118,7 +165,7 @@ fn execute(args : Array[String]) -> Unit raise {
     }
     _ =>
       raise @core.Invalid(
-        "forge pack FILE DIR [STYLE] | world-pack FILE DIR ZONE [STYLE] | world FILE DIR [ZONE] | world-build FILE DIR ZONE | world-find FILE ZONE QUERY | yard WIDTH | list [query] [recipe] | show ID | find FILE QUERY | freeze FILE | check FILE | (layout|build) FILE [DIR]",
+        "forge overview FILE [ZONE] | pack FILE DIR [STYLE] | world-pack FILE DIR ZONE [STYLE] | world FILE DIR [ZONE] | world-build FILE DIR ZONE | world-find FILE ZONE (QUERY | --id ID) | yard WIDTH | list [query] [recipe] | show ID [--brief] | find FILE (QUERY | --id ID) | freeze FILE | check FILE | (layout|build) FILE [DIR]. Append --draft for overview, check, layout, build, pack, world, world-build or world-pack.",
       )
   }
 }

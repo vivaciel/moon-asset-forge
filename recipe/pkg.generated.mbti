@@ -9,7 +9,7 @@ import {
 // Values
 pub fn bounds(@moon_asset_forge.Mesh) -> @json.Json
 
-pub fn build(@json.Json, Map[String, @moon_asset_forge.Entry]) -> Scene raise
+pub fn build(@json.Json, Map[String, @moon_asset_forge.Entry], draft? : Bool) -> Scene raise
 
 pub fn export_obj(@moon_asset_forge.Mesh) -> String raise
 
@@ -36,9 +36,10 @@ pub struct Scene {
 }
 pub fn Scene::asset_table(Self) -> Array[@json.Json]
 pub fn Scene::count(Self) -> Int32
-pub fn Scene::find(Self, String, frame? : @moon_asset_forge.Transform) -> Array[@json.Json]
+pub fn Scene::find(Self, String, frame? : @moon_asset_forge.Transform, exact? : Bool) -> Array[@json.Json]
 pub fn Scene::layout(Self) -> @json.Json
 pub fn Scene::mesh(Self) -> @moon_asset_forge.Mesh raise
+pub fn Scene::overview(Self) -> @json.Json
 pub fn Scene::pack(Self, style? : @json.Json, zone? : Zone) -> Pack raise
 
 pub struct World {
@@ -46,6 +47,7 @@ pub struct World {
   seed : Int32
 }
 pub fn World::new(@json.Json) -> Self raise
+pub fn World::overview(Self) -> @json.Json
 pub fn World::zone(Self, String) -> Zone raise
 
 pub struct Zone {
@@ -56,7 +58,7 @@ pub struct Zone {
   seed : Int32
   // private fields
 }
-pub fn Zone::build(Self, @json.Json, Map[String, @moon_asset_forge.Entry]) -> Scene raise
+pub fn Zone::build(Self, @json.Json, Map[String, @moon_asset_forge.Entry], draft? : Bool) -> Scene raise
 pub fn Zone::record(Self, Scene, mesh? : Bool) -> @json.Json
 
 // Type aliases

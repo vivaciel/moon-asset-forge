@@ -23,6 +23,7 @@ fn world_export(
   dir : String,
   key : String?,
   mesh : Bool,
+  draft : Bool,
 ) -> Unit raise {
   let world = @recipe.World::new(read(file))
   let zones = match key {
@@ -42,7 +43,7 @@ fn world_export(
         data
       }
     }
-    let scene = zone.build(data, book)
+    let scene = zone.build(data, book, draft~)
     let target = dir + "/" + zone.id
     make_dir(target)
     if mesh {
@@ -93,10 +94,11 @@ fn world_find(
   file : String,
   id : String,
   query : String,
+  exact : Bool,
 ) -> Unit raise {
   let zone = @recipe.World::new(read(file)).zone(id)
   let scene = zone.build(zone_data(file, zone), book)
-  let hits = scene.find(query, frame=zone.frame)
+  let hits = scene.find(query, frame=zone.frame, exact~)
   if hits.is_empty() {
     raise @core.Invalid(id + ": no instance matches " + query)
   }

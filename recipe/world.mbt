@@ -13,6 +13,7 @@ pub struct Zone {
   area : @forge.Area
   seed : Int32
   priv edits : Array[Json]
+  priv refine : Array[Json]
 }
 
 ///|
@@ -31,19 +32,19 @@ fn cylinder_inside(
   t : @forge.Transform,
   r : Double,
   h : Double,
-  area : @forge.Area,
+  contains : (@forge.Vec) -> Bool,
 ) -> Bool {
   let radial = { ..t, position: @forge.vec(0, 0, 0), }
   let u = radial.apply(@forge.vec(r, 0, 0))
   let v = radial.apply(@forge.vec(0, 0, r))
   let extent = @forge.vec(
     (u.x * u.x + v.x * v.x).sqrt(),
-    0,
+    (u.y * u.y + v.y * v.y).sqrt(),
     (u.z * u.z + v.z * v.z).sqrt(),
   )
   for center in [t.position, t.apply(@forge.vec(0, h, 0))] {
-    if !inside(center.plus(extent), area) ||
-      !inside(center.plus(extent.times(-1)), area) {
+    if !contains(center.plus(extent)) ||
+      !contains(center.plus(extent.times(-1))) {
       return false
     }
   }
@@ -67,7 +68,7 @@ pub fn World::new(data : Json) -> World raise {
   for i, item in rows {
     let path = "world.zones[" + i.to_string() + "]"
     let spec = obj(
-      item, path, "id recipe width depth position yaw scale seed edits",
+      item, path, "id recipe width depth position yaw scale seed edits refine",
     )
     let id = identifier(spec, path)
     if seen.contains(id) {
@@ -133,6 +134,11 @@ pub fn World::new(data : Json) -> World raise {
       frame,
       seed: @forge.derive_seed(root, id + "#" + salt.to_string()),
       edits,
+      refine: if spec.contains("refine") {
+        arr(spec, "refine", path)
+      } else {
+        []
+      },
     })
   }
   { zones, seed: root, }
@@ -153,6 +159,7 @@ pub fn Zone::build(
   self : Zone,
   data : Json,
   book : @forge.Catalog,
+  draft~ : Bool = false,
 ) -> Scene raise {
   let doc = obj(data, self.id, "").copy()
   let base = seed(doc, self.id)
@@ -168,12 +175,27 @@ pub fn Zone::build(
     edits.push(edit)
   }
   doc["edits"] = Json::array(edits)
-  let scene = build(Json::object(doc), book) catch {
+  if !self.refine.is_empty() {
+    let changes = if doc.contains("refine") {
+      arr(doc, "refine", self.id).copy()
+    } else {
+      []
+    }
+    for row in self.refine {
+      changes.push(row)
+    }
+    doc["refine"] = Json::array(changes)
+  }
+  build_scene(Json::object(doc), book, draft, scene => self.check_bounds(scene)) catch {
     @forge.Invalid(msg) => raise @forge.Invalid(self.id + "/" + msg)
     e => raise e
   }
+}
+
+///|
+fn Zone::check_bounds(self : Zone, scene : Scene) -> Unit raise {
   for n in scene.nodes {
-    let path = self.id + "/" + n.id
+    let path = n.id
     let b = n.bounds
     let t = n.world
     t.validate(path)
@@ -189,7 +211,7 @@ pub fn Zone::build(
       }
     } else if b.radius is Some(r) {
       if b.cylinder_height is Some(h) {
-        if !cylinder_inside(t, r, h, self.area) {
+        if !cylinder_inside(t, r, h, p => inside(p, self.area)) {
           raise @forge.Invalid(path + ": outside zone")
         }
         continue
@@ -210,7 +232,6 @@ pub fn Zone::build(
       raise @forge.Invalid(path + ": missing extent for zone")
     }
   }
-  scene
 }
 
 ///|

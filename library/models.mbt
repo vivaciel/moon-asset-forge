@@ -175,7 +175,12 @@ fn register_models(book : @forge.Catalog) -> Unit raise {
       ),
     },
     algorithm: Generator(
-      p => @forge.footprint(radius=@forge.num(p, "radius")),
+      p => {
+        @forge.footprint(
+          radius=@forge.num(p, "radius"),
+          cylinder_height=@forge.num(p, "height"),
+        )
+      },
       (p, _) => tree(p),
     ),
   })

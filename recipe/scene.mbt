@@ -26,6 +26,7 @@ pub struct Scene {
   priv mut calls : Int32
   priv seen : Map[String, Bool]
   priv edits : Map[String, Edit]
+  priv refinements : Refinements
   warnings : Array[String]
 }
 
@@ -39,7 +40,7 @@ fn merge(base : Obj, patch : Obj) -> Obj {
 }
 
 ///|
-fn Scene::place(
+fn Scene::place_asset(
   self : Scene,
   id : String,
   name : String,
@@ -134,9 +135,18 @@ fn Scene::place(
 }
 
 ///|
-pub fn build(data : Json, book : @forge.Catalog) -> Scene raise {
+pub fn build(
+  data : Json,
+  book : @forge.Catalog,
+  draft~ : Bool = false,
+) -> Scene raise {
+  build_scene(data, book, draft, _ => ())
+}
+
+///|
+fn assemble(data : Json, book : @forge.Catalog) -> Scene raise {
   let root = obj(
-    data, "recipe", "format seed assets scene edits about namespace version spaces",
+    data, "recipe", "format seed assets scene edits about namespace version spaces refine",
   )
   ignore(@forge.number(value(root, "format"), "format", 1, 1))
   let base = seed(root, "recipe")
@@ -184,6 +194,7 @@ pub fn build(data : Json, book : @forge.Catalog) -> Scene raise {
     calls: 0,
     seen: Map([]),
     edits,
+    refinements: refinements(root, assets),
     runtime,
     warnings: [],
   }
@@ -224,6 +235,16 @@ pub fn build(data : Json, book : @forge.Catalog) -> Scene raise {
       reserve?=child.reservation(),
     )
     scene.expand_child(child, None, @forge.vec(0, 0, 0), Map([]), Map([]), base)
+  }
+  for id, r in scene.refinements.singles {
+    raise @forge.Invalid(r.path + ".id: stale placement " + id)
+  }
+  for name, r in scene.refinements.kinds {
+    if !scene.refinements.matched.contains(name) {
+      raise @forge.Invalid(
+        r.path + ".asset: no matching top-level placement for " + name,
+      )
+    }
   }
   for id, edit in scene.edits {
     raise @forge.Invalid(edit.path + ".id: stale target " + id)
@@ -286,6 +307,9 @@ pub fn Scene::layout(self : Scene) -> Json {
       "scale": [t.scale, t.scale, t.scale],
       "seed": n.seed,
       "params": Json::object(n.config),
+    }
+    if self.refinements.original.get(n.id) is Some(name) {
+      row["draftAsset"] = Json::string(name)
     }
     if n.part is Some(part) {
       let b = part.bounds
@@ -417,21 +441,39 @@ pub fn Scene::find(
   self : Scene,
   query : String,
   frame~ : @forge.Transform = @forge.at(0, 0, 0),
+  exact~ : Bool = false,
 ) -> Array[Json] {
   let matches : Array[Json] = []
   for node in self.nodes {
-    if node.id.contains(query) || node.asset.contains(query) {
-      matches.push({
+    let original = self.refinements.original.get_or_default(node.id, node.asset)
+    if exact {
+      if node.id != query {
+        continue
+      }
+    } else if !node.id.contains(query) &&
+      !node.asset.contains(query) &&
+      !original.contains(query) {
+      continue
+    }
+    let hit : Obj = {
+      "id": node.id,
+      "asset": node.asset,
+      "worldPosition": frame.apply(node.world.position).to_json(),
+      "edit": {
         "id": node.id,
         "asset": node.asset,
-        "worldPosition": frame.apply(node.world.position).to_json(),
-        "edit": {
-          "id": node.id,
-          "asset": node.asset,
-          "params": Json::empty_object(),
-        },
-      })
+        "params": Json::empty_object(),
+      },
     }
+    if exact && node.parent is None {
+      hit["refine"] = {
+        "id": node.id,
+        "asset": original,
+        "use": node.asset,
+        "at": node.pose.position.to_json(),
+      }
+    }
+    matches.push(Json::object(hit))
   }
   matches
 }
