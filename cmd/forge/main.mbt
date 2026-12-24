@@ -2,6 +2,15 @@
 fn execute(args : Array[String]) -> Unit raise {
   let book = @project.catalog()
   match args {
+    [_, "pack", file, dir, ..] if args.length() <= 5 => {
+      let style = if args.length() == 5 { Some(args[4]) } else { None }
+      export_pack(@recipe.build(load_recipe(file), book), dir, style)
+    }
+    [_, "world-pack", file, dir, key, ..] if args.length() <= 6 => {
+      let zone = @recipe.World::new(read(file)).zone(key)
+      let style = if args.length() == 6 { Some(args[5]) } else { None }
+      export_pack(zone.build(zone_data(file, zone), book), dir, style, zone~)
+    }
     [_, "world", file, dir] => world_export(book, file, dir, None, false)
     [_, "world", file, dir, key] =>
       world_export(book, file, dir, Some(key), false)
@@ -109,7 +118,7 @@ fn execute(args : Array[String]) -> Unit raise {
     }
     _ =>
       raise @core.Invalid(
-        "forge world FILE DIR [ZONE] | world-build FILE DIR ZONE | world-find FILE ZONE QUERY | yard WIDTH | list [query] [recipe] | show ID | find FILE QUERY | freeze FILE | check FILE | (layout|build) FILE [DIR]",
+        "forge pack FILE DIR [STYLE] | world-pack FILE DIR ZONE [STYLE] | world FILE DIR [ZONE] | world-build FILE DIR ZONE | world-find FILE ZONE QUERY | yard WIDTH | list [query] [recipe] | show ID | find FILE QUERY | freeze FILE | check FILE | (layout|build) FILE [DIR]",
       )
   }
 }

@@ -326,26 +326,7 @@ pub fn Scene::count(self : Scene) -> Int32 {
 pub fn Scene::mesh(self : Scene) -> @forge.Mesh raise {
   let result = @forge.Mesh::new()
   for node in self.nodes {
-    let (m, anchor) = if node.part is Some(part) {
-      if part.external is Some((key, _)) {
-        raise @forge.Invalid(node.id + ": missing mesh for " + key)
-      }
-      guard part.draw is Some(draw) else { continue }
-      (draw(), part.bounds.anchor)
-    } else {
-      let a = asset_at(self.assets, node.asset, node.id)
-      match a.kind {
-        Group(_, _) => continue
-        External(key, _) =>
-          raise @forge.Invalid(node.id + ": missing mesh for " + key)
-        Built(e, _) => {
-          guard e.algorithm is Generator(_, generate) else {
-            raise @forge.Invalid(node.id + ": expected generator")
-          }
-          (generate(node.config, node.seed), a.bounds.anchor)
-        }
-      }
-    }
+    guard self.geometry(node) is Some((m, anchor)) else { continue }
     let start = result.vertices.length()
     if start + m.vertices.length() > 500000 ||
       result.faces.length() + m.faces.length() > 1000000 {
@@ -482,5 +463,32 @@ fn Scene::insert_part(
     }
     self.seen[child.path] = true
     self.insert_part(child, child.source, Some(node))
+  }
+}
+
+///|
+fn Scene::geometry(
+  self : Scene,
+  node : Node,
+) -> (@forge.Mesh, @forge.Vec)? raise {
+  if node.part is Some(part) {
+    if part.external is Some((key, _)) {
+      raise @forge.Invalid(node.id + ": missing mesh for " + key)
+    }
+    guard part.draw is Some(draw) else { return None }
+    Some((draw(), part.bounds.anchor))
+  } else {
+    let a = asset_at(self.assets, node.asset, node.id)
+    match a.kind {
+      Group(_, _) => None
+      External(key, _) =>
+        raise @forge.Invalid(node.id + ": missing mesh for " + key)
+      Built(e, _) => {
+        guard e.algorithm is Generator(_, generate) else {
+          raise @forge.Invalid(node.id + ": expected generator")
+        }
+        Some((generate(node.config.copy(), node.seed), a.bounds.anchor))
+      }
+    }
   }
 }

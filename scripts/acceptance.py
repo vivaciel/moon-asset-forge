@@ -544,6 +544,66 @@ def embedded_yards():
     print("OK  independent widths of two embedded legacy yards")
 
 
+def packs():
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        def package(file,*style):
+            run("pack",ROOT/"examples"/file,root,*style)
+            return json.loads((root/"pack.json").read_text())
+        doc = package("lamp-row.json")
+        assert len(doc["meshes"]) == 5 and doc["zone"] is None
+        # Reconstruct all triangle corners, including nested transforms and colours.
+        obj = export(read("lamp-row"),"build")[2]
+        points = vertices(obj)
+        expected = [points[int(i)-1] for line in obj.splitlines() if line.startswith(b"f ") for i in line.split()[1:]]
+        actual = []
+        parts = {n["id"]:n for n in doc["instances"]}
+        for item in parts.values():
+            if "mesh" not in item:
+                continue
+            mesh = json.loads((root/doc["meshes"][item["mesh"]]).read_text())
+            for i in mesh["indices"]:
+                k = slice(i*3,i*3+3)
+                pos = mesh["positions"][k]
+                assert math.isclose(math.hypot(*mesh["normals"][k]),1)
+                node = item
+                while node:
+                    pos = transform(node,pos)
+                    node = parts.get(node["parent"])
+                actual.append(pos+mesh["colors"][k])
+        assert len(expected) == len(actual)
+        assert max(math.dist(a,b) for a,b in zip(actual,expected)) < 1e-8
+        # Identical seed-independent geometry aliases. Random grass must not.
+        doc = package("vegetation.json")
+        assert len({n["mesh"] for n in doc["instances"] if n["asset"]=="pine"}) == 1
+        assert len({n["mesh"] for n in doc["instances"] if n["asset"]=="grass"}) > 100
+        world = ROOT/"worlds/avenue.json"
+        style = ROOT/"worlds/style.json"
+        for key in ("b00","b01","b03"):
+            run("world-pack",world,root,key,style)
+        b = json.loads((root/"pack-b00.json").read_text())
+        assert b["zone"]["id"] == "b00"
+        items = {n["id"]:n for n in b["instances"]}
+        assert items["lights/mark1/glass"]["material"] == "porcelain"
+        assert items["lights/mark2/glass"]["material"] == "brass"
+        assert any(n.get("external")=="forest/pine" for n in items.values())
+        assert any(n.get("external")=="parks/oak" for n in json.loads((root/"pack-b03.json").read_text())["instances"])
+        assert set(b["meshes"]) & set(json.loads((root/"pack-b01.json").read_text())["meshes"])
+        assert json.loads(run("world-pack",world,root,"b00",style))["created"] == 0
+        custom = root/"style.json"
+        custom.write_text(json.dumps({"paths":{"row/r0c0":{"external":"kit/light","version":"1","anchor":[0,1,0]}}}))
+        themed = package("lamp-row.json",custom)
+        assert themed["instances"][0]["resourceAnchor"] == [0,1,0]
+        assert all("mesh" not in n for n in themed["instances"][:5])
+        custom.write_text('{"materials":{"x":{"roughness":1.1}}}')
+        run("pack",ROOT/"examples/paving.json",root,custom,error="roughness")
+        custom.write_text('{"paths":{"sample":{"material":"missing"}}}')
+        run("pack",ROOT/"examples/paving.json",root,custom,error="unknown material")
+        (root/next(iter(b["meshes"].values()))).write_text("corrupted")
+        run("world-pack",world,root,"b00",style,error="prototype content mismatch")
+    print("OK  pack mesh sharing, normals, OBJ reconstruction, replacements and prototype integrity")
+
+
 if __name__ == "__main__":
     subprocess.run(["moon", "build", "--target", "native", "--debug"], cwd=ROOT, check=True)
     assert "forge/pave" in run("list", "编织")
@@ -561,3 +621,4 @@ if __name__ == "__main__":
     trail()
     world()
     embedded_yards()
+    packs()

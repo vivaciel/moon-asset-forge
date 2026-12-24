@@ -18,6 +18,11 @@ pub fn legacy_parts(@moon_asset_forge.Call, @json.Json, frame? : @moon_asset_for
 // Errors
 
 // Types and methods
+pub struct Pack {
+  manifest : @json.Json
+  meshes : Map[String, String]
+}
+
 type Project
 pub fn Project::add(Self, @json.Json, String, String) -> Unit raise
 pub fn Project::expand(Self, @json.Json) -> @json.Json raise
@@ -34,6 +39,7 @@ pub fn Scene::count(Self) -> Int32
 pub fn Scene::find(Self, String, frame? : @moon_asset_forge.Transform) -> Array[@json.Json]
 pub fn Scene::layout(Self) -> @json.Json
 pub fn Scene::mesh(Self) -> @moon_asset_forge.Mesh raise
+pub fn Scene::pack(Self, style? : @json.Json, zone? : Zone) -> Pack raise
 
 pub struct World {
   zones : Array[Zone]
