@@ -258,3 +258,34 @@ test "pack falls back to byte comparison when reuse slots fill up" {
   assert_eq(pack.encoded + pack.reused, draws)
   assert_true(pack.reused > 0 && pack.reused <= 2048)
 }
+
+///|
+test "styled pack comparison rejects changes beyond selection and mismatched prototypes" {
+  let scene = @recipe.build(
+    repeated_probe("forge/rounded-box@1", ["a", "b"]),
+    @library.catalog(),
+  )
+  let original = scene.pack()
+  let styled = scene.pack(style={
+    "materials": { "gold": { "metallic": 0.9 } },
+    "paths": { "a": { "material": "gold" } },
+  })
+  let report = scene.pack_impact(scene, "a", original, styled)
+  guard report is Object(summary) else { fail("missing comparison") }
+  assert_true(
+    summary["changed"] == 1 &&
+    summary["unchanged"] == 1 &&
+    summary["meshChanges"] == 0,
+  )
+  fails_with(
+    () => ignore(scene.pack_impact(scene, "b", original, styled)),
+    "outside selection",
+  )
+  for key, _ in original.meshes {
+    styled.meshes[key] = "{}"
+  }
+  fails_with(
+    () => ignore(scene.pack_impact(scene, "a", original, styled)),
+    "content mismatch",
+  )
+}

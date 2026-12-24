@@ -22,6 +22,7 @@ jobs:
           python3 scripts/acceptance.py
           python3 scripts/discovery.py
           python3 scripts/locate_test.py
+          python3 scripts/edit_test.py
           python3 studies/transfer/scene.py
           python3 scripts/refinement.py
           python3 scripts/focus.py

@@ -62,6 +62,7 @@ pub fn Scene::layout(Self) -> @json.Json
 pub fn Scene::mesh(Self) -> @moon_asset_forge.Mesh raise
 pub fn Scene::overview(Self) -> @json.Json
 pub fn Scene::pack(Self, style? : @json.Json, zone? : Zone) -> Pack raise
+pub fn Scene::pack_impact(Self, Self, String, Pack, Pack) -> @json.Json raise
 pub fn Scene::reapply(Self, Self, @json.Json) -> @json.Json raise
 pub fn Scene::swap(Self, @json.Json, String, @json.Json, zone? : @json.Json) -> (@json.Json, @json.Json?) raise
 

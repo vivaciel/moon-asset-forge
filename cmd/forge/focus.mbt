@@ -374,14 +374,22 @@ fn apply_focus(
 }
 
 ///|
-fn execute_round(
+priv struct Evaluated {
+  scene : @recipe.Scene
+  isolated : @recipe.Scene
+  result : Json
+  template : Json
+  fork : String?
+  changes : Array[Json]
+}
+
+///|
+/// One replay path for preview, review, applying a copy and verifying it.
+fn evaluate_edit(
   book : @core.Catalog,
-  work : String,
   job : Workspace,
-  preview_key : String??,
-  review : String?,
-  geometry : Bool,
-) -> Json? raise {
+  allow_empty : Bool,
+) -> Evaluated raise {
   let { original, zone, id, copy, swap, delta, .. } = job
   let (selection, snapshot) = match swap {
     None => (original, job.snapshot)
@@ -400,7 +408,7 @@ fn execute_round(
     delta
   }
   let (preview, changes) = @recipe.preview_focus(snapshot, patch, book)
-  if changes.is_empty() && swap is None && review is None {
+  if changes.is_empty() && swap is None && !allow_empty {
     raise @core.Invalid("edit.json: no changes to apply")
   }
   let (result, template, fork) = match zone {
@@ -428,6 +436,24 @@ fn execute_round(
     a.meshes != b.meshes {
     raise @core.Invalid(id + ": applied model differs from isolated preview")
   }
+  { scene, isolated, result, template, fork, changes, }
+}
+
+///|
+fn execute_round(
+  book : @core.Catalog,
+  work : String,
+  job : Workspace,
+  preview_key : String??,
+  review : String?,
+  geometry : Bool,
+) -> Json? raise {
+  let { original, zone, id, copy, swap, delta, .. } = job
+  let { scene, isolated, result, template, fork, changes, } = evaluate_edit(
+    book,
+    job,
+    review is Some(_),
+  )
   if preview_key is Some(key) {
     focus_output(isolated, work + "/preview", work, key)
     return None

@@ -3,13 +3,12 @@ fn locate_help() -> Unit {
   println(
     "forge locate FILE [TEXT] [--zone Z] [--labels STORY] [--in NAME]... [--under ID | --children ID] [--id ID] [--offset N] [--limit N] [--save PICK.json]",
   )
+  println("--in 逐级按名称限域，--id 精查。只保存唯一命中。")
+  println("try-edit PICK.json '{\"color\":[10,60,90]}' WORK 先预览")
   println(
-    "按可见名、项目标签或实例路径找现场对象。--in 逐级限定唯一名称。--id 精查，只有唯一命中才保存。",
+    "focus-apply WORK 生成副本 | check-edit WORK 原包清单 [STYLE] [--copy COPY]",
   )
-  println("借用库定义用 list TEXT | show ID --brief | show ID --example")
-  println(
-    "精修用 focus FILE ID WORK | world-focus FILE Z ID WORK | focus-scope WORK | focus-review WORK ROUND | focus-apply WORK",
-  )
+  println("list TEXT | show ID --brief | show ID --example")
 }
 
 ///|

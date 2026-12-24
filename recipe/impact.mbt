@@ -75,3 +75,95 @@ pub fn Scene::impact(self : Scene, next : Scene, id : String) -> Json raise {
     "outsideNodes": self.count() - before.length(),
   }
 }
+
+///|
+/// Verify styled pack instances against the selected branches. Require
+/// byte equality for shared mesh keys even across independent pack calls.
+pub fn Scene::pack_impact(
+  self : Scene,
+  next : Scene,
+  id : String,
+  before : Pack,
+  after : Pack,
+) -> Json raise {
+  let a = self.branch(id)
+  let b = next.branch(id)
+  let old = layout_rows(obj(before.manifest, "before", ""))
+  let fresh = layout_rows(obj(after.manifest, "after", ""))
+  for key, raw in before.meshes {
+    if after.meshes.get(key) is Some(other) && raw != other {
+      raise @forge.Invalid(key + ": prototype content mismatch")
+    }
+  }
+  let changes : Array[Json] = []
+  let mut unchanged = 0
+  let mut count = 0
+  let mut meshes = 0
+  fn mesh_key_of(row : Json?) -> Json? {
+    if row is Some(Object(m)) {
+      m.get("mesh")
+    } else {
+      None
+    }
+  }
+  fn record(key : String, left : Json?, right : Json?) -> Unit raise {
+    if (left is Some(_) && !a.contains(key)) ||
+      (right is Some(_) && !b.contains(key)) {
+      raise @forge.Invalid(key + ": pack changed outside selection")
+    }
+    if mesh_key_of(left) != mesh_key_of(right) {
+      meshes += 1
+    }
+    count += 1
+    if changes.length() < 6 {
+      let fields = []
+      let params : Obj = Map([])
+      match (left, right) {
+        (Some(Object(l)), Some(Object(r))) => {
+          let keys = merge(l, r)
+          for k, _ in keys {
+            if l.get(k) != r.get(k) {
+              fields.push(k)
+            }
+          }
+          if l.get("params") is Some(Object(x)) &&
+            r.get("params") is Some(Object(y)) {
+            for k, _ in merge(x, y) {
+              if x.get(k) != y.get(k) {
+                params[k] = [value(x, k), value(y, k)]
+              }
+            }
+          }
+        }
+        (None, _) => fields.push("added")
+        _ => fields.push("removed")
+      }
+      changes.push({
+        "id": key,
+        "fields": fields,
+        "params": Json::object(params),
+      })
+    }
+  }
+  for key, row in old {
+    if fresh.get(key) == Some(row) {
+      unchanged += 1
+    } else {
+      record(key, Some(row), fresh.get(key))
+    }
+  }
+  for key, row in fresh {
+    if !old.contains(key) {
+      record(key, None, Some(row))
+    }
+  }
+  {
+    "scope": id,
+    "instances": fresh.length(),
+    "unchanged": unchanged,
+    "changed": count,
+    "meshChanges": meshes,
+    "changes": changes,
+    "omitted": count - changes.length(),
+  }
+}

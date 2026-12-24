@@ -9,6 +9,7 @@ description: 在 MoonAssetForge 中查找、编写和复用 MoonBit 部件与布
 
 - 只有中文名时用 `forge locate FILE 关键词 [--zone 区键] [--labels story.json] [--in 地名] [--in 子件名]`。例如 `forge locate examples/cafe.json 坐垫 --in 靠窗双人桌 --in 左椅`。
 - `edited` 表示有独立编辑。用 `--id ID` 精查，`--children ID` 看直接子件，`--under ID` 查后代。`--save PICK.json` 只保存唯一命中。查库用 `list` 和 `show ID --brief`，提取可用配方用 `show ID --example`。见[查找与别名](docs/discovery.md#先查现场)。
+- 对已保存的唯一选择运行 `forge try-edit PICK.json '{"color":[10,60,90]}' WORK`。核对变化和预览后用 `forge focus-apply WORK` 生成副本，最后 `forge check-edit WORK 原包清单 [STYLE]`。每稿用新目录。详见[四步改色](docs/discovery.md#四步改色)。
 
 ## 按任务选入口
 

@@ -23,6 +23,14 @@ fn execute(args : Array[String]) -> Unit raise {
   let book = @project.catalog()
   match args {
     [_, "help"] | [_, "--help"] | [_, "locate", "--help"] => locate_help()
+    [_, "try-edit", pick, patch, work] => try_edit(book, pick, patch, work)
+    [_, "check-edit", work, pack] => check_edit(book, work, pack, None, None)
+    [_, "check-edit", work, pack, style] =>
+      check_edit(book, work, pack, Some(style), None)
+    [_, "check-edit", work, pack, "--copy", copy] =>
+      check_edit(book, work, pack, None, Some(copy))
+    [_, "check-edit", work, pack, style, "--copy", copy] =>
+      check_edit(book, work, pack, Some(style), Some(copy))
     [_, "locate", file, .. flags] => locate(book, file, flags)
     [_, "show", id, "--example"] => {
       guard discover().show(id, book) is Object(m) &&

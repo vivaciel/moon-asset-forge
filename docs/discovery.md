@@ -117,3 +117,52 @@ forge=_build/native/debug/build/cmd/forge/forge.exe
 可选的 `--labels STORY` 读取 `{"labels":{"实例路径":"地点名称"}}`，用于世界时键写为 `区键/区内路径`。只使用存在的实例。`staleCount` 和最多五项 `staleLabels` 提示无对应实例的名称，包括排布规则名。与搜索词或范围名重合的过期标签会拦下唯一命中的保存。可核实实际路径后改用 `--id`。其他区或无区前缀的标签记入 `ignoredLabels`。工具无法验证仍存在的路径是否保持原来的业务含义。
 
 项目可以在 [forge.labels.json](../forge.labels.json) 的 roles 下按组合完整登记 ID 给直接子件命名，例如 `{"roles":{"cafe:window@1":{"left":"左椅","right":"右椅"}}}`。这是项目提供的称呼，旋转相机不会改变它。实例标签优先，部件用途和别名可写入项目的 about 和 tags。不做自动翻译或方位推断。SDK 用 `project.locate(scene, raw, book, request)`，传原始配方及其展开后构建的布局。可选传入 `zone~`、`labels~` 和 `roles~` 两张映射表，示例见[SDK 测试](../tests/project_test.mbt)。运行 `python3 scripts/locate_test.py` 可复测。
+
+## 四步改色
+
+已知莓铃湾第四稿的配方、回顾标签、原包与样式，只想把看海的双人桌左椅坐垫改成蓝色。先在项目根执行上文的构建命令。需要重建示例输入时运行 `python3 studies/tide/make.py`，会更新 out/tide。以下在新目录操作。
+
+```sh
+forge=_build/native/debug/build/cmd/forge/forge.exe
+d=$(mktemp -d out/blue.XXXXXX)
+"$forge" locate out/tide/s4/recipe.json 坐垫 --labels out/tide/story.json --in 看海的双人桌 --in 左椅 --save "$d/pick.json"
+"$forge" try-edit "$d/pick.json" '{"color":[24,105,166]}' "$d/work"
+```
+
+第一步由 AI 把名称拆成地点、子件和要找的物体。看 `trail` 核实地点和左右，命中餐椅坐垫。原色 [223,74,48] 来自摆位，`edit` 为空。查靠背把关键词换成“靠背”。第二步会重查原选区、匹配依据、有效值、已有例外和父链。选择过期时重新定位。参数非法时只需用原选择改小增量再试，失败不会采用候选。
+
+`try-edit` 接收一个目标的参数对象。读取 `changes` 的 direct、fields 和 `omitted`，以及 `preview` 的 OBJ 和包路径。工作集包含 base 和 preview。若会带动其他物体，自动检查较小的可行父范围，只有原目标进入 edit.json。检查按[单件联动](focus.md#修改前检查联动)执行。周围布局已核对，实际网格只比较所属调用。查看 `unchecked`，需要遮挡证据时用[相机观察](observation.md)。要审查整场，可另运行 `focus-review WORK ROUND`，后续用 ROUND 代替 WORK；要换实现或继续编辑也可沿用原工作集。
+
+只有决定采用时才继续。
+
+```sh
+"$forge" focus-apply "$d/work"
+"$forge" check-edit "$d/work" out/tide/s4/pack.json out/tide/s4/style.json
+```
+
+- 第三步重放当前工作集生成副本，仍保留原件。选择记录只在试改时读取。后续编辑 edit.json 会改变待采用的稿，锁定已审查的版本请使用独立 ROUND。选择记录与工作集用于本地受信任项目，保留原项目目录、标签文件、版本和登记环境。
+- 第四步以原包清单和同一份可选样式为依据，核对采用的副本与当下按原流程计算的结果一致。会在内存重建原包，对照原清单与每个实际原型文件，再打包候选，按稳定 ID 比较整份包的实例行、核对共用原型内容，拒绝超出检查范围的变化。选区外只读，不改原包。首次生成 WORK/verified，重复调用时核对已有文件，不覆盖。输出最多列六条变化，剩余数量见 `omitted`，全量清单见 `pack`。若改变了外部模型或材质绑定，需要宿主检查实际外观。
+- 分区时 locate 传 `--zone KEY`，后续用该区的原包。若采用时手选副本名，核对时追加 `--copy COPY.json`。只检查指定区及预期的世界与派生模板变更，其他区未逐区重建。可运行 `python3 scripts/edit_test.py` 验证东区招牌改段数后保留原独立配色、另外 23 区布局字节相同，同时测试旧选择、错资产、越界、混区、旧稿和损坏网格。
+
+### 同题操作成本
+
+本地 macOS arm64、MoonBit 0.1.20261218、Python 3.9.6、jq 1.7.1。用 5097a4f 的旧 CLI 和当前 CLI 复演同一个左椅坐面任务，开始时都有已生成的第四稿、回顾标签、原包和样式。旧流程先取桌子标签，展开真实列表后识别 left/seat。熟练路径假设知道命令和 jq 写法，用三处过滤缩短输出。新入口使用项目给出的左右称呼和坐垫用途。操作分组表示每次需要读结果做下一步决定的安排，未计入一次性的帮助查询。
+
+| 路径 | 操作命令 / 判断分组 | 重试 | 说明字节 | 操作返回字节 | 命令文本字节 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 旧宽查 | 10 / 6 | 0 | 2020 | 12669 | 781 |
+| 旧熟练 | 10 / 6 | 0 | 0 | 2276 | 959 |
+| 新入口 | 4 / 4 | 0 | 407 | 1796 | 338 |
+
+计 UTF-8 字节，受路径长度影响。旧宽查读取单件指南片段，熟练路径免读，新入口读取 `forge help`。旧路径先采用、再打包核对，两组也可合并。每个带过滤的管道按一条操作计。脚本固定回放决策，不衡量陌生作者的用时、模型 token 或成功率。
+
+三路最终配方、清单和 343 个网格逐字节相同，3,532 条实例行未变。坐面原型只改了顶点色。都写出两份 300 面局部 OBJ 和一个完整带样式的场景包。新入口另写选择记录，实测总写入多 6,249 字节。定位不绘制，试改和采用会重新验证并绘制局部。旧路径通过 jq 比较清单，新入口额外重建原包并核实两版实际网格，未在磁盘多生成整景模型。
+
+可选[成本复演脚本](../scripts/edit_cost.py)需要 jq。准备上面的第四稿和当前原生 CLI 后，在有本地 Git 历史的项目根用新输出目录执行。省略 `--old` 可在同一 CLI 上对照兼容入口。各步命令、返回文本、文件和字节数分别在 steps.json 和 scores.json。
+
+```sh
+base=$(mktemp -d out/old.XXXXXX)
+git archive 5097a4f | tar -x -C "$base"
+(cd "$base" && moon build --target native --debug)
+python3 scripts/edit_cost.py out/cost --old "$base/_build/native/debug/build/cmd/forge/forge.exe"
+```

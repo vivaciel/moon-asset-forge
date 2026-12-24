@@ -127,7 +127,19 @@ fn separate_work(work : String, dest : String) -> Unit raise {
 ///|
 fn retry_focus(book : @core.Catalog, work : String, dir : String) -> Unit raise {
   separate_work(work, dir)
-  let { original, report, } = propose_focus(book, work, true, false)
+  let proposal = propose_focus(book, work, true, false)
+  save_trial(book, proposal, dir, optional_doc(work + "/intent.json"), false)
+}
+
+///|
+fn save_trial(
+  book : @core.Catalog,
+  proposal : Proposal,
+  dir : String,
+  intent : Json?,
+  summary : Bool,
+) -> Unit raise {
+  let { original, report, } = proposal
   guard report is Object(r) &&
     r.get("scope") is Some(String(root)) &&
     r.get("edit") is Some(delta) &&
@@ -144,7 +156,6 @@ fn retry_focus(book : @core.Catalog, work : String, dir : String) -> Unit raise 
   let (preview, _) = @recipe.preview_focus(snapshot, delta, book)
   let context = c.copy()
   context["focus"] = snapshot
-  let intent = optional_doc(work + "/intent.json")
   @fs.create_dir(dir)
   focus_output(
     original.scene.isolate(root),
@@ -157,5 +168,21 @@ fn retry_focus(book : @core.Catalog, work : String, dir : String) -> Unit raise 
   if intent is Some(v) {
     save_new(dir + "/intent.json", v)
   }
-  focus_output(preview, dir + "/preview", dir, None)
+  focus_output(preview, dir + "/preview", dir, None, silent=summary)
+  if summary {
+    if r.get("owner") == r.get("target") {
+      r.remove("owner")
+    }
+    if r.get("reason") is Some(Null) {
+      r.remove("reason")
+    }
+    r["zone"] = c["zone"]
+    r["preview"] = {
+      "obj": dir + "/preview/scene.obj",
+      "pack": dir + "/preview/pack.json",
+    }
+    r["next"] = ["focus-apply", dir]
+    r["unchecked"] = ["full-pack", "visibility"]
+    println(report.stringify(escape_slash=false))
+  }
 }
