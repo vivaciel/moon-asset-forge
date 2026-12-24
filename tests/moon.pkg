@@ -1,6 +1,7 @@
 import {
   "vivaciel/moon_asset_forge" @forge,
   "vivaciel/moon_asset_forge/library",
+  "vivaciel/moon_asset_forge/project",
   "vivaciel/moon_asset_forge/recipe",
   "vivaciel/moon_asset_forge/courtyard",
 } for "test"

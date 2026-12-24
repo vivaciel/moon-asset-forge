@@ -313,6 +313,35 @@ def refinement():
     print("OK  single-tree and single-planet edits, shared space, independent mesh checks")
 
 
+def vertices(obj):
+    return [tuple(map(float, line.split()[1:])) for line in obj.splitlines() if line.startswith(b"v ")]
+
+
+def lamp_row():
+    data = read("lamp-row")
+    plain = deepcopy(data)
+    del plain["edits"]
+    a, b = nodes(plain), nodes(data)
+    assert len(a) == len(b) == 15
+    for k in a:
+        if not k.startswith("row/r0c1"):
+            assert a[k] == b[k]
+    for name, y in [("shaft",.14),("socket",.42),("glass",.48)]:
+        assert math.isclose(b["row/r0c1/"+name]["position"][1], y)
+    va, vb = [vertices(export(d,"build")[2]) for d in (plain,data)]
+    assert [v for v in va if abs(v[0]-2) > .6] == [v for v in vb if abs(v[0]-2) > .6]
+    assert math.isclose(max(v[1] for v in vb if abs(v[0]-2) < .6),1.43)
+    data["assets"][0]["params"] = {"stemHeight":.52}
+    c = nodes(data)
+    assert [c[f"row/r0c{i}/shaft"]["params"]["height"] for i in range(3)] == [.52,.32,.52]
+    assert all(c[k]["params"] == b[k]["params"] for k in c if k.endswith(("/socket","/glass","/base")))
+    data["edits"][0]["asset"] = "post"
+    export(data,error="target changed")
+    data["edits"][0]["id"] = "row/missing"
+    export(data,error="stale target")
+    print("OK  edited child drives sockets and OBJ, unrelated lamps unchanged")
+
+
 if __name__ == "__main__":
     subprocess.run(["moon", "build", "--target", "native", "--debug"], cwd=ROOT, check=True)
     assert "forge/pave" in run("list", "编织")
@@ -324,3 +353,4 @@ if __name__ == "__main__":
     project_flow()
     nested_layout()
     refinement()
+    lamp_row()

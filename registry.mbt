@@ -117,6 +117,8 @@ pub(all) struct Plan {
 
 ///|
 pub(all) enum Algorithm {
+  Component(String, (Call, Params) -> Part raise)
+  Spatial(String, (Space, Footprint, Params, Int32) -> Plan raise)
   Generator((Params) -> Footprint raise, (Params, Int32) -> Mesh raise)
   Rule((Area, Footprint, Params, Int32) -> Plan raise)
 }
@@ -197,6 +199,8 @@ pub fn Entry::resolve(
 ///|
 pub fn Entry::describe(self : Entry, full~ : Bool = false) -> Json {
   let kind = match self.algorithm {
+    Component(_, _) => "component"
+    Spatial(_, _) => "rule"
     Generator(_, _) => "generator"
     Rule(_) => "rule"
   }
@@ -208,6 +212,11 @@ pub fn Entry::describe(self : Entry, full~ : Bool = false) -> Json {
     "contract": self.contract,
   }
   if full {
+    match self.algorithm {
+      Component(origin, _) | Spatial(origin, _) =>
+        info["implementation"] = Json::string(origin)
+      _ => ()
+    }
     let specs : Params = Map([])
     for name, spec in self.fields {
       let t = match spec.kind {
@@ -229,14 +238,22 @@ pub fn Entry::describe(self : Entry, full~ : Bool = false) -> Json {
             } else {
               "requires unchanged footprint and anchor"
             }
-          Rule(_) => "rule parameter"
+          Component(_, _) => "rebuild component and check slot"
+          Rule(_) | Spatial(_, _) => "rule parameter"
         },
       }
     }
     info["params"] = Json::object(specs)
     info["example"] = match self.algorithm {
+      Component(_, _) =>
+        {
+          "format": 1,
+          "seed": 42,
+          "assets": [{ "id": "unit", "source": self.id }],
+          "scene": [{ "id": "sample", "asset": "unit" }],
+        }
       Generator(_, _) => { "id": "unit", "source": self.id }
-      Rule(_) =>
+      Rule(_) | Spatial(_, _) =>
         {
           "id": "group",
           "asset": "unit",

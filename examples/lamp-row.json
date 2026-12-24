@@ -1,0 +1,11 @@
+{
+  "format": 1, "seed": 987,
+  "assets": [{"id":"post","source":"studio/lamp@1"}],
+  "scene": [
+    {"id":"row","asset":"post","rule":"forge/pave@1.0.0",
+     "width":4,"depth":1.12,"reserve":[1.12,2.55,1.12],"params":{"gap":0.32}}
+  ],
+  "edits": [
+    {"id":"row/r0c1/shaft","asset":"forge/lathe@1.0.0","params":{"height":0.32}}
+  ]
+}

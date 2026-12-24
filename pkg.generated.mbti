@@ -41,6 +41,8 @@ pub(all) suberror Invalid {
 
 // Types and methods
 pub(all) enum Algorithm {
+  Component(String, (Call, Map[String, @json.Json]) -> Part raise)
+  Spatial(String, (Space, Footprint, Map[String, @json.Json], Int32) -> Plan raise)
   Generator((Map[String, @json.Json]) -> Footprint raise, (Map[String, @json.Json], Int32) -> Mesh raise)
   Rule((Area, Footprint, Map[String, @json.Json], Int32) -> Plan raise)
 }
@@ -49,6 +51,27 @@ pub(all) struct Area {
   width : Double
   depth : Double
 }
+
+pub struct Batch {
+  items : Array[Part]
+  last : Transform?
+  warnings : Array[String]
+}
+pub fn Batch::top(Self) -> Double? raise
+
+type Binding
+pub fn Binding::arrange(Self, String, String, Space, params? : Map[String, @json.Json], reserve? : Footprint, frame? : Transform) -> Batch raise
+pub fn Binding::make(Self, String) -> Part raise
+pub fn Binding::measure(Self) -> Footprint raise
+
+pub struct Call {
+  path : String
+  seed : Int32
+  // private fields
+}
+pub fn Call::bind(Self, String, args? : Map[String, @json.Json]) -> Binding raise
+pub fn Call::make(Self, String, String, args? : Map[String, @json.Json]) -> Part raise
+pub fn Call::part(Self, Footprint, children? : Array[Part], sockets? : Map[String, Transform], spaces? : Map[String, Space], draw? : () -> Mesh raise, external? : (String, String)) -> Part raise
 
 pub(all) struct Entry {
   id : String
@@ -59,6 +82,7 @@ pub(all) struct Entry {
   algorithm : Algorithm
 }
 pub fn Entry::describe(Self, full? : Bool) -> @json.Json
+pub fn Entry::plan(Self, Space, Footprint, Map[String, @json.Json], Int32, String) -> Plan raise
 pub fn Entry::refine(Self, Map[String, @json.Json], Map[String, @json.Json], String, Footprint) -> Map[String, @json.Json] raise
 pub fn Entry::resolve(Self, Map[String, @json.Json], String, override_only? : Bool) -> Map[String, @json.Json] raise
 
@@ -74,6 +98,9 @@ pub(all) struct Footprint {
   radius : Double?
   anchor : Vec
 }
+pub fn Footprint::box_size(Self) -> Vec raise
+pub fn Footprint::check(Self, String) -> Unit raise
+pub fn Footprint::check_slot(Self, Self, String, reserve? : Self) -> Unit raise
 
 pub(all) enum Kind {
   Numeric(Double, Double)
@@ -95,6 +122,24 @@ pub fn Mesh::quad(Self, Int32, Int32, Int32, Int32) -> Unit
 pub fn Mesh::transformed(Self, Transform) -> Self raise
 pub fn Mesh::vertex(Self, Vec, Vec) -> Unit
 
+pub struct Part {
+  path : String
+  source : String
+  seed : Int32
+  config : Map[String, @json.Json]
+  bounds : Footprint
+  pose : Transform
+  children : Array[Part]
+  sockets : Map[String, Transform]
+  spaces : Map[String, Space]
+  draw : (() -> Mesh raise)?
+  external : (String, String)?
+}
+pub fn Part::attach(Self, String, Transform, offset? : Transform) -> Self raise
+pub fn Part::place(Self, Transform) -> Self raise
+pub fn Part::socket(Self, String) -> Transform raise
+pub fn Part::with_socket(Self, String, Transform) -> Self raise
+
 pub(all) struct PathSample {
   position : Vec
   tangent : Vec
@@ -115,6 +160,17 @@ type Polyline
 pub fn Polyline::length(Self) -> Double
 pub fn Polyline::new(Array[Vec]) -> Self raise
 pub fn Polyline::sample(Self, Double) -> PathSample raise
+
+type Runtime
+pub fn Runtime::new(Map[String, Entry], patch? : (String, String) -> Map[String, @json.Json] raise) -> Self
+pub fn Runtime::run(Self, String, String, Map[String, @json.Json], Int32, preview? : Bool) -> Part raise
+pub fn Runtime::warnings(Self) -> Array[String]
+
+pub(all) enum Space {
+  Point(Transform)
+  Rect(Area)
+  Path(Polyline)
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) struct Transform {

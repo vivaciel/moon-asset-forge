@@ -111,11 +111,21 @@ priv struct Asset {
 }
 
 ///|
-fn read_asset(j : Json, path : String, book : @forge.Catalog) -> Asset raise {
+fn read_asset(
+  j : Json,
+  path : String,
+  book : @forge.Catalog,
+  runtime : @forge.Runtime,
+) -> Asset raise {
   let raw = obj(j, path, "")
   if raw.contains("source") {
     let m = obj(j, path, "id source params")
     let entry = @forge.lookup(book, str(m, "source", path), path + ".source")
+    if entry.algorithm is Component(_, _) {
+      let p = entry.resolve(params(m, "params", path), path + ".params")
+      let bounds = runtime.run(path, entry.id, p, 0, preview=true).bounds
+      return { kind: Built(entry, p), bounds, path, }
+    }
     guard entry.algorithm is Generator(describe, _) else {
       raise @forge.Invalid(path + ".source: expected generator")
     }
@@ -236,7 +246,12 @@ fn validate_patch(
   checked[name] = true
   let a = asset_at(assets, name, path)
   match a.kind {
-    Built(e, base) => ignore(e.refine(base, patch, path, a.bounds))
+    Built(e, base) =>
+      if e.algorithm is Component(_, _) {
+        ignore(e.resolve(merge(base, patch), path))
+      } else {
+        ignore(e.refine(base, patch, path, a.bounds))
+      }
     External(_, _) =>
       raise @forge.Invalid(path + ": external asset has no parameters")
     Group(children, _) => {
@@ -244,25 +259,6 @@ fn validate_patch(
       for child in children {
         validate_patch(assets, child.asset, common, path, checked)
       }
-    }
-  }
-}
-
-///|
-fn check_footprint(b : @forge.Footprint, path : String) -> Unit raise {
-  if b.size is Some(s) {
-    for n in [s.x, s.y, s.z] {
-      if !n.is_finite() || n < 0.001 || n > 10000 {
-        raise @forge.Invalid(path + ": invalid layout dimensions")
-      }
-    }
-  }
-  if b.radius is Some(r) && (!r.is_finite() || r < 0.001 || r > 10000) {
-    raise @forge.Invalid(path + ": invalid radius")
-  }
-  for n in [b.anchor.x, b.anchor.y, b.anchor.z] {
-    if !n.is_finite() {
-      raise @forge.Invalid(path + ": invalid anchor")
     }
   }
 }

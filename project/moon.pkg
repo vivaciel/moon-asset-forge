@@ -1,0 +1,4 @@
+import {
+  "vivaciel/moon_asset_forge" @f,
+  "vivaciel/moon_asset_forge/library",
+}

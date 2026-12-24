@@ -7,6 +7,7 @@ priv struct Node {
   world : @forge.Transform
   seed : Int32
   config : Obj
+  part : @forge.Part?
 }
 
 ///|
@@ -18,6 +19,7 @@ priv struct Edit {
 
 ///|
 pub struct Scene {
+  priv runtime : @forge.Runtime
   priv assets : Map[String, Asset]
   priv nodes : Array[Node]
   priv mut calls : Int32
@@ -45,6 +47,8 @@ fn Scene::place(
   branch : Int32,
   patch : Obj,
   path : String,
+  strict~ : Bool = false,
+  reserve? : @forge.Footprint,
 ) -> Unit raise {
   if self.nodes.length() >= 20000 {
     raise @forge.Invalid(path + ": instance budget exceeded")
@@ -71,6 +75,19 @@ fn Scene::place(
     }
     None => (patch, path + ".override")
   }
+  if a.kind is Built(e, base) && e.algorithm is Component(_, _) {
+    let part = self.runtime.run(
+      id,
+      e.id,
+      merge(base, input),
+      @forge.derive_seed(branch, id),
+    )
+    if strict || parent is Some(_) {
+      part.bounds.check_slot(a.bounds, id, reserve?)
+    }
+    self.insert_part(part.place(t), name, parent)
+    return
+  }
   let config = match a.kind {
     Built(entry, defaults) => entry.refine(defaults, input, at, a.bounds)
     External(_, _) => {
@@ -93,6 +110,7 @@ fn Scene::place(
     world,
     seed: @forge.derive_seed(branch, id),
     config,
+    part: None,
   }
   self.nodes.push(node)
   if a.kind is Group(children, _) {
@@ -117,6 +135,15 @@ pub fn build(data : Json, book : @forge.Catalog) -> Scene raise {
   )
   ignore(@forge.number(value(root, "format"), "format", 1, 1))
   let base = seed(root, "recipe")
+  let edits : Map[String, Edit] = Map([])
+  let runtime = @forge.Runtime::new(book, patch=(id, source) => {
+    guard edits.get(id) is Some(edit) else { return Map([]) }
+    if edit.asset != source {
+      raise @forge.Invalid(edit.path + ".asset: target changed " + id)
+    }
+    edits.remove(id)
+    edit.params
+  })
   let assets : Map[String, Asset] = Map([])
   for i, j in arr(root, "assets", "recipe") {
     let path = "assets[\{i}]"
@@ -124,12 +151,12 @@ pub fn build(data : Json, book : @forge.Catalog) -> Scene raise {
     if assets.contains(name) {
       raise @forge.Invalid(path + ".id: duplicate " + name)
     }
-    assets[name] = read_asset(j, path, book)
+    assets[name] = read_asset(j, path, book, runtime)
   }
   let state : Map[String, Int32] = Map([])
   for name, a in assets {
     ignore(visit(assets, name, a.path, state, 0))
-    check_footprint(a.bounds, a.path)
+    a.bounds.check(a.path)
     if a.kind is Group(children, defaults) {
       validate_patch(assets, name, defaults, a.path + ".params", Map([]))
       for i, c in children {
@@ -148,7 +175,8 @@ pub fn build(data : Json, book : @forge.Catalog) -> Scene raise {
     nodes: [],
     calls: 0,
     seen: Map([]),
-    edits: Map([]),
+    edits,
+    runtime,
     warnings: [],
   }
   for _, a in assets {
@@ -191,6 +219,9 @@ pub fn build(data : Json, book : @forge.Catalog) -> Scene raise {
   for id, edit in scene.edits {
     raise @forge.Invalid(edit.path + ".id: stale target " + id)
   }
+  for w in runtime.warnings() {
+    scene.warnings.push(w)
+  }
   scene
 }
 
@@ -218,6 +249,15 @@ pub fn Scene::asset_table(self : Scene) -> Array[Json] {
     }
     assets.push(Json::object(m))
   }
+  let listed : Map[String, Bool] = Map([])
+  for n in self.nodes {
+    if n.part is Some(part) &&
+      !self.assets.contains(n.asset) &&
+      !listed.contains(n.asset) {
+      listed[n.asset] = true
+      assets.push({ "id": n.asset, "source": part.source, "perInstance": true })
+    }
+  }
   assets
 }
 
@@ -228,7 +268,7 @@ pub fn Scene::layout(self : Scene) -> Json {
   for n in self.nodes {
     let t = n.pose
     let q = t.axis
-    instances.push({
+    let row : Obj = {
       "id": n.id,
       "parent": n.parent.map(v => Json::string(v)).unwrap_or(Json::null()),
       "asset": n.asset,
@@ -237,7 +277,27 @@ pub fn Scene::layout(self : Scene) -> Json {
       "scale": [t.scale, t.scale, t.scale],
       "seed": n.seed,
       "params": Json::object(n.config),
-    })
+    }
+    if n.part is Some(part) {
+      let b = part.bounds
+      row["size"] = b.size.map(v => v.to_json()).unwrap_or(Json::null())
+      row["radius"] = b.radius.map(v => Json::number(v)).unwrap_or(Json::null())
+      row["anchor"] = b.anchor.to_json()
+      let sockets : Obj = Map([])
+      for name, t in part.sockets {
+        sockets[name] = {
+          "position": t.position.to_json(),
+          "rotation": [t.axis.x, t.axis.y, t.axis.z, t.w],
+          "scale": t.scale,
+        }
+      }
+      row["sockets"] = Json::object(sockets)
+      if part.external is Some((key, version)) {
+        row["external"] = Json::string(key)
+        row["version"] = Json::string(version)
+      }
+    }
+    instances.push(Json::object(row))
   }
   {
     "format": 1,
@@ -262,47 +322,55 @@ pub fn Scene::count(self : Scene) -> Int32 {
 pub fn Scene::mesh(self : Scene) -> @forge.Mesh raise {
   let result = @forge.Mesh::new()
   for node in self.nodes {
-    let a = asset_at(self.assets, node.asset, node.id)
-    match a.kind {
-      Group(_, _) => continue
-      External(key, _) =>
+    let (m, anchor) = if node.part is Some(part) {
+      if part.external is Some((key, _)) {
         raise @forge.Invalid(node.id + ": missing mesh for " + key)
-      Built(e, _) => {
-        guard e.algorithm is Generator(_, generate) else {
-          raise @forge.Invalid(node.id + ": expected generator")
-        }
-        let m = generate(node.config, node.seed)
-        let start = result.vertices.length()
-        if start + m.vertices.length() > 500000 ||
-          result.faces.length() + m.faces.length() > 1000000 {
-          raise @forge.Invalid(node.id + ": mesh budget exceeded")
-        }
-        if m.vertices.length() != m.colors.length() || m.faces.is_empty() {
-          raise @forge.Invalid(node.id + ": invalid mesh")
-        }
-        for i, v in m.vertices {
-          let p = node.world.apply(v.plus(a.bounds.anchor.times(-1)))
-          let c = m.colors[i]
-          for n in [p.x, p.y, p.z, c.x, c.y, c.z] {
-            if !n.is_finite() {
-              raise @forge.Invalid(node.id + ": nonfinite mesh")
-            }
+      }
+      guard part.draw is Some(draw) else { continue }
+      (draw(), part.bounds.anchor)
+    } else {
+      let a = asset_at(self.assets, node.asset, node.id)
+      match a.kind {
+        Group(_, _) => continue
+        External(key, _) =>
+          raise @forge.Invalid(node.id + ": missing mesh for " + key)
+        Built(e, _) => {
+          guard e.algorithm is Generator(_, generate) else {
+            raise @forge.Invalid(node.id + ": expected generator")
           }
-          result.vertex(p, c)
-        }
-        for f in m.faces {
-          let (i, j, k) = f
-          if i < 0 ||
-            j < 0 ||
-            k < 0 ||
-            i >= m.vertices.length() ||
-            j >= m.vertices.length() ||
-            k >= m.vertices.length() {
-            raise @forge.Invalid(node.id + ": invalid face")
-          }
-          result.faces.push((i + start, j + start, k + start))
+          (generate(node.config, node.seed), a.bounds.anchor)
         }
       }
+    }
+    let start = result.vertices.length()
+    if start + m.vertices.length() > 500000 ||
+      result.faces.length() + m.faces.length() > 1000000 {
+      raise @forge.Invalid(node.id + ": mesh budget exceeded")
+    }
+    if m.vertices.length() != m.colors.length() || m.faces.is_empty() {
+      raise @forge.Invalid(node.id + ": invalid mesh")
+    }
+    for i, v in m.vertices {
+      let p = node.world.apply(v.plus(anchor.times(-1)))
+      let c = m.colors[i]
+      for n in [p.x, p.y, p.z, c.x, c.y, c.z] {
+        if !n.is_finite() {
+          raise @forge.Invalid(node.id + ": nonfinite mesh")
+        }
+      }
+      result.vertex(p, c)
+    }
+    for f in m.faces {
+      let (i, j, k) = f
+      if i < 0 ||
+        j < 0 ||
+        k < 0 ||
+        i >= m.vertices.length() ||
+        j >= m.vertices.length() ||
+        k >= m.vertices.length() {
+        raise @forge.Invalid(node.id + ": invalid face")
+      }
+      result.faces.push((i + start, j + start, k + start))
     }
   }
   result
@@ -372,4 +440,39 @@ pub fn Scene::find(self : Scene, query : String) -> Array[Json] {
     }
   }
   matches
+}
+
+///|
+fn Scene::insert_part(
+  self : Scene,
+  part : @forge.Part,
+  name : String,
+  parent : Node?,
+) -> Unit raise {
+  if self.nodes.length() >= 20000 {
+    raise @forge.Invalid(part.path + ": instance budget exceeded")
+  }
+  let world = match parent {
+    Some(n) => n.world.compose(part.pose)
+    None => part.pose
+  }
+  world.validate(part.path)
+  let node : Node = {
+    id: part.path,
+    parent: parent.map(p => p.id),
+    asset: name,
+    pose: part.pose,
+    world,
+    seed: part.seed,
+    config: part.config,
+    part: Some(part),
+  }
+  self.nodes.push(node)
+  for child in part.children {
+    if self.seen.contains(child.path) {
+      raise @forge.Invalid(child.path + ": duplicate ID")
+    }
+    self.seen[child.path] = true
+    self.insert_part(child, child.source, Some(node))
+  }
 }

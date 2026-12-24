@@ -1,6 +1,6 @@
 ///|
 fn execute(args : Array[String]) -> Unit raise {
-  let book = @library.catalog()
+  let book = @project.catalog()
   match args {
     [_, "yard", width] =>
       println(

@@ -1,13 +1,14 @@
 ///|
 priv struct Layout {
   rule : @forge.Entry
-  area : @forge.Area
+  area : @forge.Space
+  reserve : @forge.Footprint?
   options : Obj
 }
 
 ///|
 priv struct Space {
-  area : @forge.Area
+  area : @forge.Space
   frame : @forge.Transform
 }
 
@@ -27,12 +28,31 @@ fn read_spaces(doc : Obj, path : String) -> Map[String, Space] raise {
   }
   for i, j in arr(doc, "spaces", path) {
     let at = "\{path}.spaces[\{i}]"
-    let m = obj(j, at, "id width depth position yaw pitch scale")
+    let m = obj(j, at, "id width depth points position yaw pitch scale")
     let id = identifier(m, at)
     if spaces.contains(id) {
       raise @forge.Invalid(at + ".id: duplicate space " + id)
     }
-    spaces[id] = { area: area(m, at), frame: pose(m, at), }
+    let region : @forge.Space = if m.contains("points") {
+      if m.contains("width") || m.contains("depth") {
+        raise @forge.Invalid(at + ": path cannot declare area")
+      }
+      let points = []
+      for k, v in arr(m, "points", at) {
+        points.push(
+          @forge.vector(
+            v,
+            at + ".points[" + k.to_string() + "]",
+            -100000,
+            100000,
+          ),
+        )
+      }
+      Path(@forge.Polyline::new(points))
+    } else {
+      Rect(area(m, at))
+    }
+    spaces[id] = { area: region, frame: pose(m, at), }
   }
   spaces
 }
@@ -51,7 +71,7 @@ fn read_child(
     item,
     path,
     if has_rule {
-      common + " rule params width depth space"
+      common + " rule params width depth space reserve"
     } else {
       common
     },
@@ -59,7 +79,7 @@ fn read_child(
   let mut frame = pose(m, path)
   let layout = if has_rule {
     let rule = @forge.lookup(book, str(m, "rule", path), path + ".rule")
-    guard rule.algorithm is Rule(_) else {
+    guard rule.algorithm is Rule(_) || rule.algorithm is Spatial(_, _) else {
       raise @forge.Invalid(path + ".rule: expected rule")
     }
     let region = if m.contains("space") {
@@ -73,10 +93,24 @@ fn read_child(
       frame = space.frame.compose(frame)
       space.area
     } else {
-      area(m, path)
+      Rect(area(m, path))
     }
     let options = rule.resolve(params(m, "params", path), path + ".params")
-    Some(Layout::{ rule, area: region, options, })
+    let reserve = if m.contains("reserve") {
+      Some(
+        @forge.footprint(
+          size=@forge.vector(
+            value(m, "reserve"),
+            path + ".reserve",
+            0.001,
+            10000,
+          ),
+        ),
+      )
+    } else {
+      None
+    }
+    Some(Layout::{ rule, area: region, options, reserve, })
   } else {
     None
   }
@@ -170,11 +204,11 @@ fn Scene::expand_child(
     return
   }
   let asset = asset_at(self.assets, child.asset, path)
-  guard layout.rule.algorithm is Rule(run) else {
-    raise @forge.Invalid(path + ".rule: expected rule")
-  }
+  let reserve = layout.reserve
+  asset.bounds.check_slot(asset.bounds, path, reserve?)
+  let slot = reserve.unwrap_or(asset.bounds)
   let p = merge(layout.options, options)
-  let plan = run(layout.area, asset.bounds, p, branch) catch {
+  let plan = layout.rule.plan(layout.area, slot, p, branch, id) catch {
     @forge.Invalid(msg) => raise @forge.Invalid(path + " (" + id + "): " + msg)
     e => raise e
   }
@@ -193,11 +227,7 @@ fn Scene::expand_child(
     }
     let pose = t.compose(item.pose)
     if parent is Some(n) &&
-      !fits_parent(
-        pose,
-        asset.bounds,
-        asset_at(self.assets, n.asset, path).bounds,
-      ) {
+      !fits_parent(pose, slot, asset_at(self.assets, n.asset, path).bounds) {
       raise @forge.Invalid(
         path + ": " + id + "/" + item.key + " exceeds group size",
       )
@@ -210,6 +240,8 @@ fn Scene::expand_child(
       branch,
       patch,
       path,
+      strict=true,
+      reserve?,
     )
   }
 }
