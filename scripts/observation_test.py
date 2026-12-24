@@ -163,7 +163,19 @@ def zones(d):
     run(*picked["focus"], d/"lamp")
     assert read(d/"lamp/context.json")["focus"]["selected"]["id"] == picked["id"]
     cli(files[0], files[0], *args, "--no-image", error="distinct world zones")
-    print("OK  rotated world, reversed packs, subtree, self occlusion, world-find and world-focus")
+
+    # A lamp across the zone boundary obscures a different lamp. Dropping
+    # the foreground zone would give an overly optimistic answer.
+    save(d/"across.json", dict(camera, eye=[58,1.25,4.17], fov=45))
+    across = ["--camera", d/"across.json", "--watch", "b02/lights/mark1", "--source", world]
+    blocked = cli(*files, *across, "-o", d/"across")["targets"][0]
+    alone = cli(files[1], *across, "--no-image")["targets"][0]
+    assert blocked["status"] == "occluded" and alone["visiblePixels"] > 0
+    assert alone["projectedPixels"] == blocked["projectedPixels"]
+    blocker = blocked["occluders"][0]
+    assert blocker["zone"] == "b01" and blocker["id"] == "lights/mark7/glass"
+    assert json.loads(run(*blocker["find"]))["zone"] == "b01"
+    print("OK  rotated world, reversed packs, subtree, cross-zone occlusion, world-find and world-focus")
 
 
 def obj_view(folder, camera, pack):

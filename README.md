@@ -14,6 +14,10 @@ MoonAssetForge 是给 Coding Agent 用的 MoonBit 三维建造工具。先从项
 
 ![市集的两个颜色参考、一张规划图和原稿与三种候选](docs/market-options.png)
 
+## 从玩家视角查遮挡
+
+用[观察器](docs/observation.md)读取一个或多个分区的实时包，按像素找出实例，或从看不清的地标反查遮挡物。市集样例从入口找到挡住招牌的摊位，自动试调棚高并在相同透视机位复查。招牌可见像素从 65 增至 896，黄柜台和其他实例保持原样。只取数字可省去出图。
+
 ## 第一次运行
 
 在 macOS 或 Linux 上准备 Git、C 编译器和 [MoonBit 官方工具链](https://www.moonbitlang.com/download)。已有 MoonBit 时跳过第一行。在仓库根目录执行。
