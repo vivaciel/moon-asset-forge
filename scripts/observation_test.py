@@ -10,12 +10,13 @@ import numpy as np
 from PIL import Image
 
 from focus import ROOT, obj, read, rows, run, save, unchanged
-from observe import load, observe, linear
+from observe import Scene, load, observe, linear
 from perspective import Frame, unit
+from sightline import compare
 
 
-def cli(*args, error=None):
-    proc = subprocess.run([sys.executable, "-W", "error", ROOT/"scripts/observe.py", *args],
+def cli(*args, error=None, script="observe.py"):
+    proc = subprocess.run([sys.executable, "-W", "error", ROOT/"scripts"/script, *args],
                           cwd=ROOT, capture_output=True, text=True, timeout=60)
     if error:
         assert proc.returncode and error in proc.stderr and "Traceback" not in proc.stderr, proc
@@ -276,11 +277,75 @@ def entrance(d):
     print("OK  entrance", json.dumps(summary))
 
 
+def route(d):
+    key = "middle/front/shopSign"
+    common = dict(target=[0,2.05,-1.4], width=320, height=180, fov=52)
+    views = [dict(common, name="入口", eye=[-4,1.6,5.8]),
+             dict(common, name="台阶", eye=[-3.8,3,5.35]),
+             dict(common, name="通道", eye=[0,1.6,4])]
+    save(d/"views.json", dict(views=views))
+    args = ["--before", d/"base/pack.json", "--after", d/"final/pack.json",
+            "--watch", key, "--views", d/"views.json"]
+    report = cli(*args, "-o", d/"route", script="sightline.py")
+    assert report == read(d/"route/report.json")
+    assert report["improved"] == ["入口"] and report["regressed"] == ["台阶"]
+    assert report["unchanged"] == ["通道"] and not report["uncertain"]
+    steps = report["views"][1]["after"]
+    assert steps["visiblePixels"] == 0 and steps["occluders"][0]["id"] == "market/row/r0c1"
+    for row in report["views"]:
+        for side in ("before", "after"):
+            with Image.open(d/"route"/row[side].pop("image")) as im:
+                assert im.size == (320,180)
+    assert cli(*args, script="sightline.py") == report
+    save(d/"duplicates.json", dict(views=[views[0]]*2))
+    cli(*args[:-1], d/"duplicates.json", script="sightline.py", error="unique")
+    cli(*args, "-o", d/"route", script="sightline.py", error="exists")
+
+    cam = dict(read(d/"optics.json"), name="bench")
+    base = Scene([d/"optics/pack.json"])
+    missing = Scene([d/"bound/pack.json"])
+    failures = {}
+
+    def check(first, second, target, reason, spec=cam):
+        result = compare(first, second, target, [spec])
+        assert result["uncertain"] == [spec["name"]], result
+        row = result["views"][0]
+        assert reason in row["reasons"], row
+        failures[reason] = row
+        return row
+
+    # Hiding a missing foreground mesh must not look like a successful edit.
+    row = check(base, missing, "sensor", "after:missingModels")
+    assert row["after"]["visiblePixels"] > row["before"]["visiblePixels"]
+    check(base, missing, "shutter", "after:unknown")
+    check(base, base, "pin", "before:unsampled")
+    check(base, base, "side", "before:outside")
+    check(base, base, "rear", "before:clipped")
+    check(base, base, "shutter", "before:nearClipped", dict(cam, near=5.5))
+    check(base, base, "sensor", "before:screenClipped", dict(cam, width=30))
+    check(base, [d/"relay/pack.json"], "sensor", "after:missingTarget")
+    check([d/"relay/pack.json"], [d/"tie/pack.json"], "relay", "after:tiedPixels",
+          dict(cam, eye=[0,1,2], target=[0,1,-4]))
+    check([d/"zones/pack-b01.json", d/"zones/pack-b02.json"], [d/"zones/pack-b02.json"],
+          "b02/lights/mark1", "zonesChanged", dict(read(d/"across.json"), name="across"))
+    # Shift exactly one pixel at the front face. Equal counts are not equal masks.
+    moved = read(d/"bench.json")
+    moved["scene"][0]["position"][0] += .2
+    save(d/"moved.json", moved)
+    run("pack", d/"moved.json", d/"moved")
+    row = check(base, [d/"moved/pack.json"], "sensor", "projectionChanged")
+    assert row["before"]["projectedPixels"] == row["after"]["projectedPixels"] == 1600
+    assert "targetGeometryChanged" in row["reasons"]
+    save(d/"uncertain.json", failures)
+    print("OK  route improves entrance, loses steps, preserves aisle, rejects misleading changes")
+
+
 def verify(d):
     optical_bench(d)
     parent_chain(d)
     zones(d)
     entrance(d)
+    route(d)
 
 
 if __name__ == "__main__":

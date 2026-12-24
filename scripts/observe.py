@@ -57,7 +57,18 @@ def prototype(path):
     return pos, linear(rgb), normal, faces
 
 
+class Scene:
+    """Reusable snapshot. Reload explicitly when packs change."""
+    def __init__(self, packs):
+        self.packs = [Path(p) for p in packs]
+        self.table, self.zones = _load(self.packs)
+
+
 def load(packs):
+    return Scene(packs).table
+
+
+def _load(packs):
     if not packs:
         raise ValueError("expected at least one pack")
     nodes, zones, cache = {}, set(), {}
@@ -109,7 +120,7 @@ def load(packs):
 
         for key in rows:
             visit(key)
-    return dict(sorted(nodes.items()))
+    return dict(sorted(nodes.items())), zones
 
 
 def render(frame, nodes):
@@ -142,9 +153,10 @@ def render(frame, nodes):
     return count
 
 
-def observe(packs, spec, watch=(), picks=(), regions=(), source=None, image=True):
-    """Return the same JSON data as the CLI and an optional H x W x 3 RGB array."""
-    table = load([Path(p) for p in packs])
+def observe(packs, spec, watch=(), picks=(), regions=(), source=None, image=True, *, projections=None):
+    """Accept paths or Scene. Optionally collect exact projected masks by watch key."""
+    scene = packs if isinstance(packs, Scene) else Scene(packs)
+    table = scene.table
     nodes = list(table.values())
     for key in watch:
         if key not in table:
@@ -164,7 +176,7 @@ def observe(packs, spec, watch=(), picks=(), regions=(), source=None, image=True
                 for i in np.argsort(-freq, kind="stable")[:5] if freq[i]]
 
     missing = [dict(n.identity(), resource=n.missing) for n in nodes if n.missing]
-    report = dict(camera={"near": .05, "up": [0, 1, 0], **spec}, packs=[str(p) for p in packs],
+    report = dict(camera={"near": .05, "up": [0, 1, 0], **spec}, packs=[str(p) for p in scene.packs],
                   instances=len(nodes), triangles=count, visibleInstances=len(np.unique(owner[owner >= 0])),
                   tiedPixels=int(frame.ties.sum()), scope="loaded meshes, pixel centres",
                   complete=not missing, missingCount=len(missing), missing=missing[:5],
@@ -172,6 +184,8 @@ def observe(packs, spec, watch=(), picks=(), regions=(), source=None, image=True
     if not watch and not picks and not regions:
         report["largest"] = top(owner)
     for key, (members, mask) in zip(watch, frame.masks):
+        if projections is not None:
+            projections[key] = mask.reshape(h, w)
         # A replacement of an ancestor suppresses meshes even on referenced children.
         unknown = [n for n, selected in zip(nodes, members) if n.missing and selected]
         unknown.extend(table[k] for k in table[key].chain[:-1] if table[k].missing)
@@ -192,6 +206,8 @@ def observe(packs, spec, watch=(), picks=(), regions=(), source=None, image=True
             status = "empty"
         item = dict(table[key].identity(source), status=status, visiblePixels=visible,
                     projectedPixels=total, visibleRatio=visible/total if total and not unknown else None,
+                    nearClipped=bool(frame.near_clipped[members].any()),
+                    screenClipped=bool(frame.screen_clipped[members].any()),
                     tiedPixels=int(frame.ties[mask].sum()), occluders=top(blocked))
         if unknown:
             item["unresolved"] = [dict(n.identity(), resource=n.missing) for n in unknown[:5]]

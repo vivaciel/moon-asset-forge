@@ -129,13 +129,18 @@ class Frame:
         self.rgb = np.full((size, 3), [189, 217, 231], dtype=np.uint8) if image else None
         self.past_near = np.zeros(count, bool)
         self.in_frame = np.zeros(count, bool)
+        self.near_clipped = np.zeros(count, bool)
+        self.screen_clipped = np.zeros(count, bool)
         self.masks = [(members, np.zeros(size, bool)) for members in groups]
 
     def draw(self, tris, ids):
+        self.near_clipped[ids[(tris[:, :, 2] < self.near).any(axis=1)]] = True
         tris, ids = clip(tris, ids, self.near)
         self.past_near[ids] = True
         xy = tris[:, :, :2] * (self.focal / tris[:, :, 2:3])
         xy += [self.width/2, self.height/2]
+        outside = (xy < 0) | (xy > [self.width, self.height])
+        self.screen_clipped[ids[outside.any(axis=(1, 2))]] = True
         keep = on_screen(xy, self.width, self.height)
         if not keep.any():
             return

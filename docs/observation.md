@@ -77,3 +77,37 @@ cat "$d/run/selection.json"
 - visible、partial、occluded 分别表示采样范围内全可见、部分被挡、全部被挡。outside 表示近裁剪后还有几何但在屏幕外，clipped 表示全部在近面之前或相机背后。unsampled 表示投影触及画面却没覆盖有效采样点，可提高分辨率复查。empty 表示没有可绘制几何。
 - **先看 complete**。有外部替代或原型文件缺失时为 false，missingCount 给总数，missing 只列前五。该子树或上级替代未解析时 status 为 unknown，比例为空。其他目标、拾取和图像也仅针对已加载的几何，即使显示 visible 仍可能有未知遮挡。未传入的区无法自动发现。损坏的原型、非法相机、重复区、找不到的目标或越界查询会失败。
 - 自写 Python 策略可用 `from scripts.observe import observe`，调用 `report, rgb = observe([pack], camera, watch=[key], image=False)`。此时 rgb 为 None，无需写文件。每次调用读取选中的包，每个查询目标额外保留一张布尔掩码，建议先小图少量目标定位，再在关键机位复查。
+
+## 沿短路线复查，保留退步的机位
+
+只看入口会选中高棚。把上台阶后的视线也列为要保护的关系，就会发现该稿挡住了原来能看见的招牌。以下接着上文的 `$d/run`，也可把两边替换成自己的整场包。机位由作者给出，按数组顺序逐一观察，不在两点之间插帧。
+
+```sh
+cat > "$d/views.json" <<'JSON'
+{"views":[
+  {"name":"入口","eye":[-4,1.6,5.8],"target":[0,2.05,-1.4],"fov":52,"width":320,"height":180},
+  {"name":"台阶","eye":[-3.8,3,5.35],"target":[0,2.05,-1.4],"fov":52,"width":320,"height":180},
+  {"name":"通道","eye":[0,1.6,4],"target":[0,2.05,-1.4],"fov":52,"width":320,"height":180}
+]}
+JSON
+"$py" scripts/sightline.py --before "$d/run/base/pack.json" --after "$d/run/final/pack.json" \
+  --watch middle/front/shopSign --views "$d/views.json" > "$d/route.json"
+"$py" scripts/sightline.py --before "$d/run/base/pack.json" --after "$d/run/final/pack.json" \
+  --watch middle/front/shopSign --views "$d/views.json" -o "$d/frames"
+```
+
+| 机位 | 原稿可见 / 投影 | 高棚可见 / 投影 | change |
+| --- | --- | --- | --- |
+| 入口 | 13 / 300 | 227 / 300 | improved |
+| 台阶 | 271 / 330 | 0 / 330 | regressed |
+| 通道 | 678 / 728 | 678 / 728 | unchanged |
+
+[路线脚本](../scripts/sightline.py)默认只输出 JSON，数值模式无需 Pillow。机位名应非空且唯一。加 `-o` 后在新目录保存 report.json 和各机位的 PNG，image 字段相对该目录。台阶的 `002-before.png` 和 `002-after.png` 对应同一相机。两边都可以传多个 pack，分区目标仍写成 `区键/实例路径`。
+
+1. 先读 improved、regressed、unchanged、uncertain 四个机位名数组。若要求沿途不退步，本例应保留原稿，继续试其他方案。脚本不合并机位评分，也不写回配方。
+2. 细看 `views[i].before` 和 `after` 里的 visiblePixels、projectedPixels、visibleRatio 及 occluders。台阶处挡住全部 330 个样本的是 `market/row/r0c1`。本轮入口用 320 × 180，不能与上方 640 × 360 的记录直接比较像素数。
+3. 每个机位先检查 reasons。带 before 或 after 的原因只涉及该侧。包括出画、未采样、模型缺失、单侧缺目标、同深歧义、近面裁切 nearClipped 和画幅裁切 screenClipped。目标子树中任一网格顶点被裁到近面前，或近裁剪后的顶点落在画外，都会保守地标记。两侧都找不到目标则命令失败。
+4. 两边区键集合不同会标记 zonesChanged。目标子树的网格实例键、世界变换、顶点坐标或三角索引变化会标记 targetGeometryChanged。逐像素比较目标单独投影的掩码，不一致时标记 projectionChanged，即使总面积相同。任一原因都归入 uncertain，原始读数仍保留供检查。即使两侧漏传了同一分区，工具也无法发现。
+5. 证据足够时只按可见像素数量增减分类。unchanged 只表示数量相等，不能保证可见部位相同。微小变化可能受采样影响，重要机位应提高分辨率复查。颜色、可读性、视角之间的连续移动及审美由调用者判断。
+
+Python 可从 `scripts.observe` 导入 Scene 和 observe，从 `scripts.sightline` 导入 compare。使用 `base = Scene([pack])` 缓存已读取的包与父链变换，再调用 `observe(base, views[0], watch=[key], image=False)` 或 `compare(base, candidate, key, views)`。views 传数组，candidate 可为另一个 Scene 或路径列表。替换文件后需重新加载。每个机位都调用同一个观察器。上述两份市集包、三个机位的无图命令在本机一次用时 0.58 秒，最大常驻 60,129,280 字节。
