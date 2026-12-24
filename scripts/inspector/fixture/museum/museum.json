@@ -1,0 +1,7 @@
+{
+  "format":1,"seed":310,
+  "zones":[
+    {"id":"east","width":8,"depth":6,"position":[0,0,0],"recipe":"gallery.json"},
+    {"id":"west","width":8,"depth":6,"position":[16,0,6],"yaw":180,"recipe":"gallery.json","edits":[{"id":"row/r0c1/base","asset":"pedestal","params":{"color":[151,105,52]}}]}
+  ]
+}

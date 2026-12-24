@@ -1,0 +1,16 @@
+{
+  "format": 1,
+  "seed": 8426,
+  "assets": [
+    {"id":"space","source":"forge/block@1","params":{"size":[1.2,1.3,1.2]}},
+    {"id":"pedestal","source":"forge/brick@1.1.0","params":{"width":0.85,"height":0.14,"depth":0.76,"color":[60,75,94],"highlight":22,"variation":37}},
+    {"id":"mineral","source":"forge/lathe@1.0.0","params":{"radius":0.29,"height":0.92,"sides":8,"accent":[255,230,153],"profile":[[0,0.71,1],[0.12,1,0],[0.66,0.95,0],[0.78,0.78,0],[1,0.06,0.66]],"color":[37,147,158]}},
+    {"id":"display","size":[1.2,1.3,1.2],"children":[
+      {"id":"base","asset":"pedestal"},
+      {"id":"gem","asset":"mineral","position":[0,0.14,0],"yaw":15}
+    ]}
+  ],
+  "scene":[{"id":"row","asset":"space","rule":"forge/pave@1.0.0","position":[1,0,1],"width":4.2,"depth":2.8,"params":{"gap":0.2}}],
+  "refine":[{"asset":"space","use":"display"},{"id":"row/r1c2","asset":"space","use":"space"}],
+  "edits":[{"id":"row/r0c1/gem","asset":"mineral","params":{"color":[122,57,204],"twist":21}}]
+}

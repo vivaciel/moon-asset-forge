@@ -37,3 +37,5 @@ out/viewer/bin/python scripts/preview.py out/street-base/east0/scene.obj --compa
 ```
 
 本次只验收到本地克隆。公开仓库、远端 CI 和正式提交状态见[交付清单](release-plan.md)。
+
+下一轮用[两馆共用一个展厅的验收题](model-review.md)检查单模型隔离、反复预览和安全放回。该任务单列出旧版基线与待验证项。
