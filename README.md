@@ -43,6 +43,22 @@ mkdir -p out
 
 `--draft` 保留原摆位，省去 `refine` 指定的替换。去掉这个开关即可应用精修。精确查找返回生效的 `params` 和只含显式覆盖的 `edit.params`。想看两版实时场景，按[检查页步骤](docs/refinement.md#打开本地检查页)生成四个离线 HTML。
 
+## 只取一件模型
+
+接上一步运行。第二只箱子有独立的红漆和锁扣颜色。把箱身改蓝，增加倒角和锁扣的细分，检查后生成保留两只箱子的配方副本。
+
+```sh
+"$forge" focus examples/luggage.json pair/r0c1 out/one-case &&
+printf '%s\n' '{"body":{"color":[28,100,140],"segments":3},"boss":{"sides":24}}' > out/one-case/edit.json &&
+"$forge" focus-preview out/one-case boss &&
+"$forge" focus-apply out/one-case &&
+"$forge" build out/one-case/result.json out/one-case/full
+```
+
+![同一只箱子，左为原件，右为局部调整颜色和细分后的模型](docs/focus-pair.png)
+
+`base/` 和 `preview/` 都只含选中模型。可以反复改 `edit.json` 并预览。工作集用新目录，应用时拒绝覆盖已有文件。世界中改一件用 `world-focus WORLD ZONE ID WORK`。见[四视角检查、单杯示例和保存规则](docs/focus.md)。
+
 ## 按区建造与精修
 
 ```sh
@@ -96,10 +112,11 @@ moon test --target native
 python3 scripts/acceptance.py
 python3 scripts/discovery.py
 python3 scripts/refinement.py
+python3 scripts/focus.py
 python3 scripts/scenes.py
 ```
 
-四个脚本使用 Python 3.9+ 标准库，编译 CLI 后在临时目录独立读取 OBJ、布局与失败样例。完整演示、可选渲染、实测版本及限制见[验收记录](docs/verification.md)。
+五个脚本使用 Python 3.9+ 标准库，编译 CLI 后在临时目录独立读取 OBJ、布局与失败样例。完整演示、可选渲染、实测版本及限制见[验收记录](docs/verification.md)。
 
 ## 从 MoonBit 调用
 

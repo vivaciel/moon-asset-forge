@@ -1,6 +1,6 @@
 ---
 name: moon-asset-forge
-description: 在 MoonAssetForge 中查找、编写和复用 MoonBit 部件与布局规则，精修实例，按分区导出布局、OBJ 和实时网格包。
+description: 在 MoonAssetForge 中查找、编写和复用 MoonBit 部件与布局规则，隔离预览并精修单个实例，按分区导出布局、OBJ 和实时网格包。
 ---
 
 ## 从白盒到精修
@@ -43,7 +43,7 @@ forge=_build/native/debug/build/cmd/forge/forge.exe
 ```
 
 - 单独放置可直接在 `scene` 写 `{"id":"door","asset":"plot","position":[2,0,2]}`。批量铺排从左后角开始，列沿 +X、行沿 +Z，编号从 0 开始。无间距时区域宽、深分别是单件宽、深乘列、行数。留缝用规则的 `params.gap`。白盒单件的 `position` 是底面中心。
-- `refine` 只换顶层摆位。按原资产名换一类，按 `id` 给例外。用 `find FILE --id ID` 复制 `refine` 模板，只改 `use` 为本配方内的资产名。保留原名可排除这一件。保留 `at` 能拦截位置漂移。槽位默认按原占地检查上限，锚点必须一致。只改部件用命中的 `edit` 模板。
+- `refine` 只换顶层摆位。按原资产名换一类，按 `id` 给例外。用 `find FILE --id ID` 复制 `refine` 模板，只改 `use` 为本配方内的资产名。保留原名可排除这一件。保留 `at` 能拦截位置漂移。槽位默认按原占地检查上限，锚点必须一致。只改一件可用下方的 `focus`。
 - `build` 同时写 `layout.json` 与 `scene.obj`。只取布局用 `layout`。尾参 `--draft` 从同一配方导出白盒对照，先校验精修，再跳过替换及其分支上的编辑。用不同输出目录保留两版。
 - 世界清单先用 `overview WORLD` 看分区概况，再用 `overview WORLD ZONE` 看一个区。用 `world-find WORLD ZONE --id ID` 取区内模板，`at` 是区内坐标。只精修一个区时把 `refine` 或 `edits` 放到对应分区。
 
@@ -56,7 +56,27 @@ forge=_build/native/debug/build/cmd/forge/forge.exe
 "$forge" world-find worlds/district/world.json east0 --id shops/r0c1/front/shopSign
 ```
 
-精确查找中的 `params` 是这件物体当前生效的参数。`edit.params` 只含已有的实例覆盖，未单独编辑时为空。继续调色时改 `edit.params.color`，把整条 `edit` 放回原来的 `edits` 数组，同一 ID 只保留一条。模糊查找适合先定位，再用 `--id` 取原值。见[咖啡馆、街区及可打开的检查页](docs/refinement.md)。
+精确查找会给出生成器或组合类型 `source`、占地和锚点 `footprint`。`params` 是这件物体当前生效的参数。`edit.params` 只含已有的实例覆盖，未单独编辑时为空。继续调色时改 `edit.params.color`，把整条 `edit` 放回原来的 `edits` 数组，同一 ID 只保留一条。模糊查找适合先定位，再用 `--id` 取原值。见[咖啡馆、街区及可打开的检查页](docs/refinement.md)。
+
+## 单件精修
+
+先用 `find FILE 关键词` 或 `world-find WORLD ZONE 关键词` 选 ID。想同时改几个子件就选它们的共同父件。以下从两只旅行箱中只取第二只，独立预览后生成场景副本。
+
+```sh
+mkdir -p out
+"$forge" find examples/luggage.json /boss
+"$forge" focus examples/luggage.json pair/r0c1 out/one-case &&
+cat out/one-case/edit.json &&
+"$forge" focus-preview out/one-case boss &&
+printf '%s\n' '{"body":{"color":[28,100,140],"segments":3},"boss":{"sides":24}}' > out/one-case/edit.json &&
+"$forge" focus-preview out/one-case body &&
+"$forge" focus-apply out/one-case &&
+"$forge" build out/one-case/result.json out/one-case/full
+```
+
+- `WORK` 用新目录或空目录。只改 `edit.json`，键是 `.` 或子件相对路径。只填需要改动的参数。示例首次填写用 `printf`，继续精修时保留已有改动。
+- `focus-preview WORK [KEY]` 只重放局部。带键时返回该件当前参数，可用 `show` 查看生成器支持的字段。`base/`、`preview/` 各有 OBJ、布局和 pack。[离线检查页](docs/focus.md#只看模型)支持四个角度和点选相对键。
+- 世界用 `world-focus WORLD ZONE ID WORK`。应用前回到准备时的项目根目录。`focus-apply WORK [COPY.json]` 检查目标并合入当前改动，拒绝覆盖。世界副本与原清单同目录，默认名加 `.focus.json`。模板已有同一 ID 的编辑时自动为该区派生模板。见[单杯实例与失败处理](docs/focus.md)。
 
 ## 先试精修，再决定要不要写代码
 
