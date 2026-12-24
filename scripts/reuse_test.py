@@ -230,12 +230,85 @@ def different_seed(d):
     print("OK  grass: same params, different seed and actual prototype; no claim of a match")
 
 
+def grass_set(d):
+    original = ROOT / "examples/vegetation.json"
+    raw = original.read_bytes()
+    work, intent, group = d / "leaf", d / "leaf.json", d / "set.json"
+    source = "lawn/p0"
+    color = [98, 151, 71]
+    run("try-edit", pick(original, source, d / "first.json"), json.dumps({"color": color}), work)
+    run("focus-apply", work)
+    file = d / "meadow.json"
+    file.write_bytes((work / "result.json").read_bytes())
+    run("take", pick(file, source, d / "sample.json"), intent)
+    pristine = snapshot(work)
+    run("pack", file, d / "meadow")
+    before = rows(read(d / "meadow/pack.json"))
+    # Compare the two routes from the same adopted source and saved intent.
+    pages = [run("locate", file, "草", "--limit", "100", "--offset", str(i)) for i in (0, 100)]
+    ids = [r["id"] for page in pages for r in json.loads(page)["hits"]]
+    assert len(ids) == 155 and len(set(ids)) == 155
+    targets = [key for key in ids if key != source]
+    wide = run("reuse", intent, d / "listed", "--ids", *targets)
+    compact = run("locate", file, "草", "--limit", "2", "--save-set", group)
+    hit = json.loads(compact)
+    assert hit["total"] == 155 and hit["remaining"] == 153 and hit["editedNodes"] == 1
+    assert hit["selectedNodes"] == 155 and hit["editExamples"] == [{"id": source, "fields": ["color"]}]
+    assert read(group)["ids"] == ids and "members" not in hit
+    output = d / "field"
+    text = run("reuse", intent, output, "--set", group)
+    result = json.loads(text)
+    counts(result, 154, 0, 0, 0)
+    assert result["sourceSkipped"] and result["requested"] == 154
+    assert len(result["targets"]) + result["omitted"] == 154
+    assert len(result["impact"]["changes"]) + result["impact"]["omitted"] == 154
+    assert [r["id"] for r in read(output / "report.json")["targets"]] == targets
+    after = check_pack(output)
+    unchanged(before, after, set(targets))
+    for k in targets:
+        assert after[k]["params"] == {**before[k]["params"], "color": color}
+    meshes = read(output / "pack.json")["meshes"]
+    for path in ["result.json", "pack.json", *meshes.values()]:
+        assert (output / path).read_bytes() == (d / "listed" / path).read_bytes()
+    metrics = dict(pages=len("".join(pages).encode()), ids=len(" ".join(targets).encode()),
+                   explicit=len(wide.encode()), locate=len(compact.encode()), reuse=len(text.encode()),
+                   setBytes=group.stat().st_size, meshes=len(meshes))
+    save(d / "grass-cost.json", dict(metrics=metrics, query=hit, result=result))
+    print("OK  grass: 154 edits, source and 3 trees stable, byte-identical routes", metrics)
+    blocked = d / "blocked"
+    run("locate", file, "草", "--limit", "1", "--save", blocked)
+    assert not blocked.exists()
+    reject("locate", file, "草", "--offset", "1", "--save-set", blocked)
+    reject("locate", file, "草", "--save", blocked, "--save-set", blocked)
+    tampered = read(group)
+    tampered["ids"].pop()
+    save(d / "partial.json", tampered)
+    reject("reuse", intent, blocked, "--set", d / "partial.json")
+    # An unrelated change does not invalidate the single source pick. It
+    # must invalidate the set even when every member ID still exists.
+    old = file.read_bytes()
+    doc = read(file)
+    doc["edits"].append({"id": targets[-1], "asset": "grass", "params": {"color": [1, 2, 3]}})
+    save(file, doc)
+    run("reuse", intent, blocked, "--set", group, error="stale")
+    assert not blocked.exists()
+    fresh = d / "fresh.json"
+    run("locate", file, "草", "--limit", "1", "--save-set", fresh)
+    mixed = json.loads(run("reuse", intent, d / "mixed", "--set", fresh))
+    counts(mixed, 153, 0, 1, 0)
+    assert mixed["targets"][0]["id"] == targets[-1]
+    assert rows(read(d / "mixed/pack.json"))[targets[-1]]["params"]["color"] == [1, 2, 3]
+    file.write_bytes(old)
+    assert snapshot(work) == pristine and original.read_bytes() == raw
+
+
 def verify(d):
     cafe(d)
     lamp(d)
     repeated(d)
     appearance(d)
     different_seed(d)
+    grass_set(d)
 
 
 if __name__ == "__main__":

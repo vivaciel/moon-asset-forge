@@ -91,9 +91,14 @@ fn reuse_edit(
     }
     i += 2
   }
-  guard i + 1 < flags.length() && (flags[i] == "--to" || flags[i] == "--ids") else {
+  guard i + 1 < flags.length() &&
+    (
+      flags[i] == "--to" ||
+      flags[i] == "--ids" ||
+      (flags[i] == "--set" && i + 2 == flags.length())
+    ) else {
     raise @core.Invalid(
-      "reuse INTENT NEW [--style FILE] [--file FILE] (--to PICK... | --ids ID...)",
+      "reuse INTENT NEW [--style FILE] [--file FILE] (--to PICK... | --ids ID... | --set SET)",
     )
   }
   guard read(path) is Object(m) &&
@@ -141,8 +146,20 @@ fn reuse_edit(
     candidate
   }
   let targets = []
+  let mut skipped = false
   for arg in flags[i + 1:] {
-    if flags[i] == "--to" {
+    if flags[i] == "--set" {
+      for key in resolve_set(book, arg, input, selection.source) {
+        if key == id {
+          skipped = true
+        } else {
+          targets.push(key)
+        }
+      }
+      if targets.is_empty() {
+        raise @core.Invalid("only the source matched")
+      }
+    } else if flags[i] == "--to" {
       let (dest, key, f) = resolve_pick(book, arg, read(arg))
       if f != input || dest.region is Some(_) || dest.source != selection.source {
         raise @core.Invalid(arg + ": target belongs to another recipe")
@@ -165,6 +182,11 @@ fn reuse_edit(
   guard batch.report is Object(report) &&
     report.get("targets") is Some(Array(rows)) else {
     raise @core.Invalid("invalid reuse report")
+  }
+  if flags[i] == "--set" {
+    report["set"] = Json::string(flags[i + 1])
+    report["sourceSkipped"] = Json::boolean(skipped)
+    report["requested"] = Json::number(targets.length().to_double())
   }
   if look {
     report["mode"] = "look"
@@ -198,12 +220,37 @@ fn reuse_edit(
   report["intent"] = Json::string(path)
   save_new(dir + "/report.json", batch.report)
   let summary = report.copy()
-  let count = rows.length().min(6)
-  summary["targets"] = Json::array(rows[:count].to_owned())
-  summary["omitted"] = Json::number((rows.length() - count).to_double())
+  let sample = if flags[i] == "--set" {
+    // Surface exceptions before repeated successes, even on the last page.
+    let examples = []
+    for status in ["conflict", "unchecked", "applied", "same"] {
+      if rows
+        .iter()
+        .find_first(r => {
+          r is Object(m) && m.get("status") == Some(Json::string(status))
+        })
+        is Some(row) {
+        examples.push(row)
+      }
+    }
+    examples
+  } else {
+    rows[:rows.length().min(6)].to_owned()
+  }
+  summary["targets"] = Json::array(sample)
+  summary["omitted"] = Json::number(
+    (rows.length() - sample.length()).to_double(),
+  )
   if summary.get("impact") is Some(Object(impact)) {
     let copy = impact.copy()
     copy.remove("scope")
+    if flags[i] == "--set" &&
+      copy.get("changes") is Some(Array(diff)) &&
+      diff.length() > 2 &&
+      copy.get("omitted") is Some(Number(omitted, ..)) {
+      copy["changes"] = Json::array(diff[:2].to_owned())
+      copy["omitted"] = Json::number(omitted + (diff.length() - 2).to_double())
+    }
     summary["impact"] = Json::object(copy)
   }
   println(Json::object(summary).stringify(escape_slash=false))

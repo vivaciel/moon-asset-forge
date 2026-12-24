@@ -57,3 +57,27 @@ python3 scripts/reuse_town.py out/reuse-town
 - `before` 统计参数、相对子件姿态、实际网格、材质、资产或槽位、种子有差别的节点数。外观模式从父到子重算参数，能跟随的不额外写入。参数不同但姿态和实际几何均已相同时只处理材质。支持纯样式变更和无显式 edits 的来源。
 - `exact: true` 限于该配方与这次提供的样式。检查真实父链、每个子件的局部位置、旋转、缩放、完整原型字节（含色和法线）及同一材质表中的生效材质键。根的摆放留给接收方。相同参数在不同种子下仍可能生成不同网格，遇到这种差异会报告具体部件，按需改用参数复用或修改生成器。
 - 祖先或子树绑定到宿主资源时标记 unchecked，请在宿主核对。未知材质键由打包校验拒绝。不能按参数对齐的内部摆位、结构或槽位变更可能需要原精修流程调整。全局校验失败不出候选。不推断摄影、灯光、遮挡、引擎着色或碰撞效果。
+
+## 一次选中全部命中
+
+同一配方需要处理许多件时，用 `locate ... --save-set SET` 显式选择整个查询的结果。先在原有草地试改一丛，下面从它的已采用副本提取颜色。已知来源是 `lawn/p0`，无需填写另外 154 个 ID。
+
+```sh
+forge=_build/native/debug/build/cmd/forge/forge.exe
+mkdir -p out
+d=$(mktemp -d out/grass.XXXXXX)
+"$forge" locate examples/vegetation.json --id lawn/p0 --save "$d/grass.json"
+"$forge" try-edit "$d/grass.json" '{"color":[98,151,71]}' "$d/leaf"
+"$forge" focus-apply "$d/leaf"
+g="$d/leaf/result.json"
+"$forge" locate "$g" --id lawn/p0 --save "$d/g-src.json"
+"$forge" take "$d/g-src.json" "$d/leaf.json" --work "$d/leaf"
+
+"$forge" locate "$g" 草 --limit 2 --save-set "$d/set.json"
+"$forge" reuse "$d/leaf.json" "$d/field" --set "$d/set.json"
+```
+
+- `--limit` 控制看的样例数。确认 `savedSet` 已生成，`total` 表示整批根数，`selectedNodes` 包括其后代，`editedNodes` 和最多三项 `editExamples` 提醒已有例外。集合需要明确筛选条件，不和 `--offset`、`--zone`、`--save` 混用。范围名不唯一、相关标签过期、结果为空或父子交叠时不生成集合。`--save` 保持唯一命中规则。
+- 记录含完整 ID 表、配方、展开结果、标签、角色及布局快照，存盘体积随场景增大。重用时从相同路径复查查询和快照，即使成员数相同也拒绝变动的配方。新稿重新执行一次查询。沿用本次 `reuse` 的样式，集合不保存网格和材质。
+- `sourceSkipped` 明示是否排除了来源，`requested` 是实际目标数。各状态各列一个样例，优先展示冲突和未核实项。整包差异列前两条，省略数分别见两处 `omitted`。完整逐件结果在 report.json，实际全量数据在 pack.json。
+- 在已有来源记录下，`python3 scripts/reuse_test.py --keep out/reuse-cases` 对照两条路线。一次实测两页查询返回 23,754 字节，给命令传 154 个 ID 需要 1,460 字节，应用返回 1,415 字节。集合查询与应用分别返回 610 和 776 字节，集合文件 96,033 字节。以上均为 UTF-8，具体取决于输出路径。每条路线各打一次原包和候选包。两路候选配方、清单和 156 个网格文件逐字节相同，来源和三棵树未变。另在最后一个目标加独立配色，旧集合被拒，新集合改 153 件并列出最后一件冲突。记录见 grass-cost.json。

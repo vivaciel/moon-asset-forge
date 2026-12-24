@@ -1,15 +1,17 @@
 ///|
 fn locate_help() -> Unit {
   println(
-    "forge locate FILE [TEXT] [--zone Z] [--labels STORY] [--in NAME]... [--under ID | --children ID] [--id ID] [--offset N] [--limit N] [--save PICK.json]",
+    "forge locate FILE [TEXT] [--zone Z] [--labels STORY] [--in NAME]... [--under ID | --children ID] [--id ID] [--offset N] [--limit N] [--save PICK.json | --save-set SET]",
   )
-  println("--in 逐级按名称限域，--id 精查。只保存唯一命中。")
+  println(
+    "--in 逐级按名称限域，--id 精查。--save 只存唯一命中，--save-set 存全部命中。",
+  )
   println("try-edit PICK.json '{\"color\":[10,60,90]}' WORK 先预览")
   println(
     "focus-apply WORK 生成副本 | check-edit WORK 原包清单 [STYLE] [--copy COPY]",
   )
   println(
-    "take PICK INTENT [--work WORK | --look] | reuse INTENT NEW [--style FILE] [--file FILE] (--to PICK... | --ids ID...)",
+    "take PICK INTENT [--work WORK | --look] | reuse INTENT NEW [--style FILE] [--file FILE] (--to PICK... | --ids ID... | --set SET)",
   )
   println("list TEXT | show ID --brief | show ID --example")
 }
@@ -29,6 +31,7 @@ fn locate_request(
   labels : String?,
   request : Json,
   save : Bool,
+  members~ : Bool = false,
 ) -> Located raise {
   let source = read(file)
   let region = match zone {
@@ -79,7 +82,31 @@ fn locate_request(
     zone?=region,
     labels=names,
     roles~,
+    members~,
   )
+  if members {
+    if result is Object(r) && r.get("members") is Some(ids) {
+      r.remove("members")
+      let snapshot : Json = {
+        "format": 1,
+        "file": file,
+        "query": request,
+        "labels": labels,
+        "names": names,
+        "roles": roles,
+        "ids": ids,
+        "source": source,
+        "expanded": if expanded == source {
+          Json::null()
+        } else {
+          expanded
+        },
+        "layout": scene.layout(),
+      }
+      return { result, selection: None, pick: Some(snapshot), }
+    }
+    return { result, selection: None, pick: None, }
+  }
   if save &&
     result is Object(r) &&
     r["status"] == "unique" &&
@@ -126,7 +153,7 @@ fn locate(
       options[flag] = value
     }
     match flag {
-      "--zone" | "--labels" | "--save" => ()
+      "--zone" | "--labels" | "--save" | "--save-set" => ()
       "--in" => names.push(value)
       "--under" | "--children" | "--id" =>
         q[flag[2:].to_owned()] = Json::string(value)
@@ -138,7 +165,20 @@ fn locate(
   if !names.is_empty() {
     q["in"] = Json::array(names.map(Json::string))
   }
-  let dest = options.get("--save")
+  let members = options.contains("--save-set")
+  if members &&
+    (
+      options.contains("--save") ||
+      options.contains("--zone") ||
+      q.contains("offset") ||
+      q.is_empty() ||
+      (q.length() == 1 && q.contains("limit"))
+    ) {
+    raise @core.Invalid(
+      "--save-set needs a recipe filter without --zone, --save or --offset",
+    )
+  }
+  let dest = options.get(if members { "--save-set" } else { "--save" })
   if dest is Some(path) {
     ensure_new(path)
     check_destination(path)
@@ -150,13 +190,58 @@ fn locate(
     options.get("--labels"),
     Json::object(q),
     dest is Some(_),
+    members~,
   )
   if dest is Some(path) &&
-    found.selection is Some(_) &&
+    (members || found.selection is Some(_)) &&
     found.pick is Some(pick) &&
     found.result is Object(r) {
     save_new(path, pick)
-    r["saved"] = Json::string(path)
+    r[if members { "savedSet" } else { "saved" }] = Json::string(path)
   }
   println(found.result.stringify(escape_slash=false))
+}
+
+///|
+/// Re-run the same query. Compare complete recipe inputs, layout and all
+/// matches, including those omitted from the page shown by locate.
+fn resolve_set(
+  book : @core.Catalog,
+  path : String,
+  file : String,
+  source : Json,
+) -> Array[String] raise {
+  let saved = read(path)
+  guard saved is Object(m) &&
+    m.get("file") == Some(Json::string(file)) &&
+    m.get("source") == Some(source) &&
+    m.get("query") is Some(query) &&
+    m.get("ids") is Some(Array(ids)) else {
+    raise @core.Invalid(
+      path + ": stale or different recipe, run locate --save-set again",
+    )
+  }
+  let labels = if m.get("labels") is Some(Array([String(s)])) {
+    Some(s)
+  } else {
+    None
+  }
+  let current = locate_request(
+    book,
+    file,
+    None,
+    labels,
+    query,
+    false,
+    members=true,
+  )
+  if current.pick != Some(saved) {
+    raise @core.Invalid(path + ": stale set, run locate --save-set again")
+  }
+  let targets = []
+  for value in ids {
+    guard value is String(id) else { raise @core.Invalid("invalid set member") }
+    targets.push(id)
+  }
+  targets
 }

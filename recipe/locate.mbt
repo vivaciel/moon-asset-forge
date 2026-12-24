@@ -133,6 +133,7 @@ pub fn Project::locate(
   zone? : Zone,
   labels~ : Json = {},
   roles~ : Json = {},
+  members~ : Bool = false,
 ) -> Json raise {
   let q = obj(request, "locate", "text id under children in offset limit")
   let limit = page_number(q, "limit", 5, 1, 100)
@@ -266,6 +267,8 @@ pub fn Project::locate(
       "past-end"
     } else if narrowing {
       "ambiguous"
+    } else if members && uncertain {
+      "stale"
     } else if total > 1 {
       "multiple"
     } else if uncertain {
@@ -331,6 +334,29 @@ pub fn Project::locate(
           }
         }
         m["descendantEdits"] = Json::number(edits.to_double())
+      }
+      if members && (status == "multiple" || status == "unique") {
+        let ids = hits.map(item => item.0.node.id)
+        let selected = scene.branches(ids)
+        let mut edits = 0
+        let examples : Array[Json] = []
+        for key, _ in selected {
+          if scene.overrides.get(key) is Some(patch) && !patch.is_empty() {
+            edits += 1
+            if examples.length() < 3 {
+              examples.push({ "id": key, "fields": patch.keys().collect() })
+            }
+          }
+        }
+        for id in ids {
+          if selected[id].parent is Some(p) && selected.contains(p) {
+            raise @forge.Invalid(id + ": overlapping matches, narrow selection")
+          }
+        }
+        m["members"] = Json::array(ids.map(Json::string))
+        m["selectedNodes"] = Json::number(selected.length().to_double())
+        m["editedNodes"] = Json::number(edits.to_double())
+        m["editExamples"] = Json::array(examples)
       }
       if !trail.is_empty() {
         m["trail"] = Json::array(trail)
