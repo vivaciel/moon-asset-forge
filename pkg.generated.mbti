@@ -42,7 +42,7 @@ pub(all) suberror Invalid {
 // Types and methods
 pub(all) enum Algorithm {
   Component(String, (Call, Map[String, @json.Json]) -> Part raise)
-  Spatial(String, (Space, Footprint, Map[String, @json.Json], Int32) -> Plan raise)
+  Spatial(String, @json.Json, (Space, Footprint, Map[String, @json.Json], Int32) -> Plan raise)
   Generator((Map[String, @json.Json]) -> Footprint raise, (Map[String, @json.Json], Int32) -> Mesh raise)
   Rule((Area, Footprint, Map[String, @json.Json], Int32) -> Plan raise)
 }

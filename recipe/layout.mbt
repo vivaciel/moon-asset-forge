@@ -79,7 +79,7 @@ fn read_child(
   let mut frame = pose(m, path)
   let layout = if has_rule {
     let rule = @forge.lookup(book, str(m, "rule", path), path + ".rule")
-    guard rule.algorithm is Rule(_) || rule.algorithm is Spatial(_, _) else {
+    guard rule.algorithm is Rule(_) || rule.algorithm is Spatial(_, _, _) else {
       raise @forge.Invalid(path + ".rule: expected rule")
     }
     let region = if m.contains("space") {

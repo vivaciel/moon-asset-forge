@@ -1,0 +1,13 @@
+{
+  "format":1,"seed":421,
+  "assets":[
+    {"id":"blue","ref":"marina:beacon@1"},
+    {"id":"tree","ref":"vegetation:pine@1"}
+  ],
+  "spaces":[{"id":"bank","points":[[0,0,0],[3,0,0],[6,0,-2]]}],
+  "scene":[
+    {"id":"posts","asset":"blue","rule":"studio/along@1","space":"bank","params":{"side":0.6}},
+    {"id":"trees","asset":"tree","rule":"studio/along@1","space":"bank","params":{"side":-0.8}}
+  ],
+  "edits":[{"id":"posts/mark1","asset":"blue","params":{"color":[212,73,46],"height":0.68}}]
+}

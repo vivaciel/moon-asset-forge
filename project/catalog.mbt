@@ -4,5 +4,6 @@ pub fn catalog() -> @f.Catalog raise {
   let book = @library.catalog()
   register_lamp(book)
   register_housing(book)
+  register_trail(book)
   book
 }

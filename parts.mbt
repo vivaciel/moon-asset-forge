@@ -408,7 +408,7 @@ pub fn Entry::plan(
       }
       run(area, unit, p, seed)
     }
-    Spatial(_, run) => run(space, unit, p, seed)
+    Spatial(_, _, run) => run(space, unit, p, seed)
     _ => raise Invalid(path + ": expected rule")
   }
   if result.placements.length() > 20000 {

@@ -1,0 +1,5 @@
+{
+  "namespace":"marina","version":"1",
+  "about":{"beacon":{"purpose":"码头蓝色航标","tags":["航标","蓝标"]}},
+  "assets":[{"id":"beacon","source":"studio/marker@1","params":{"height":1.1,"color":[32,116,139]}}]
+}

@@ -416,6 +416,51 @@ def legacy_reservation():
     print("OK  explicit reservation for legacy leaf, strict fallback")
 
 
+def trail():
+    candidates = [json.loads(line) for line in run("list","航标").splitlines()]
+    beacon = next(item for item in candidates if item["purpose"] == "码头蓝色航标")
+    detail = json.loads(run("show",beacon["id"]))
+    assert detail["generator"]["implementation"].startswith("project/trail.mbt")
+    assert len(nodes(detail["example"])) == 1
+    rule = json.loads(run("show","studio/along@1"))
+    sample = rule["example"]
+    assert len(nodes(sample)) == 3
+    sample["scene"][0]["params"] = {"includeEnd":False}
+    assert len(nodes(sample)) == 2
+    sample["scene"][0]["params"]["spacing"] = .1
+    export(sample,error="spacing below")
+    guide = nodes(json.loads(run("show","studio/guide@1"))["example"])
+    assert guide["sample"]["sockets"]["last"]["position"] == [0,0,-3]
+    data = read("quay")
+    hit = json.loads(run("find",ROOT/"examples/quay.json","posts/mark1"))["edit"]
+    assert data["edits"][0] == dict(hit,params={"color":[212,73,46],"height":.68})
+    a = nodes(data)
+    assert a[hit["id"]]["sockets"]["tip"]["position"] == [0,.68,0]
+    data["assets"][0]["params"] = {"color":[130,80,20],"height":.36}
+    b = nodes(data)
+    assert all(a[k] == b[k] for k in a if k.startswith("trees/") or k == hit["id"])
+    for point in data["spaces"][0]["points"]:
+        point[0] += 1
+    c = nodes(data)
+    assert len(c) == 10 and all(math.isclose(v["position"][0]+1,c[k]["position"][0]) for k,v in b.items())
+    sample = json.loads(run("show","studio/marker@1"))["example"]
+    sample["assets"][0]["params"] = {"color":[50,40,32],"height":.1,"radius":.025}
+    sample["scene"][0].update(rule="forge/scatter@1.0.0",width=1,depth=1)
+    assert len(nodes(sample)) == 8
+    frozen = run("freeze",ROOT/"examples/quay.json")
+    assert '"ref"' not in frozen
+    for op in ("layout","build"):
+        _,layout,obj = export(read("quay"),op)
+        with tempfile.TemporaryDirectory() as temp:
+            f = Path(temp)/"snapshot.json"
+            f.write_text(frozen)
+            run(op,f,temp,cwd=temp)
+            assert layout == f.with_name("layout.json").read_bytes()
+            if obj:
+                assert obj == f.with_name("scene.obj").read_bytes()
+    print("OK  project component and path rule, shared path, last slot and offline freeze")
+
+
 if __name__ == "__main__":
     subprocess.run(["moon", "build", "--target", "native", "--debug"], cwd=ROOT, check=True)
     assert "forge/pave" in run("list", "编织")
@@ -430,3 +475,4 @@ if __name__ == "__main__":
     lamp_row()
     housing()
     legacy_reservation()
+    trail()
