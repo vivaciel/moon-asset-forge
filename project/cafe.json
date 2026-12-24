@@ -2,6 +2,8 @@
   "namespace": "cafe",
   "version": "1",
   "about": {
+    "cushion": {"purpose":"餐椅坐垫","tags":["坐面","坐垫","椅垫"]},
+    "pad": {"purpose":"餐椅靠背软垫","tags":["靠背","椅背","背垫"]},
     "chairFrame": {"purpose":"带黄铜脚套的木椅架","tags":["家具","木椅"]},
     "chair": {"purpose":"双面软垫餐椅，椅背在局部负 X 侧","tags":["椅子","餐椅","咖啡馆"]},
     "coralChair": {"purpose":"双面软垫餐椅，椅背在局部负 X 侧","tags":["椅子","餐椅","咖啡馆"]},

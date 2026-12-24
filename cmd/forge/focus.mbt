@@ -34,6 +34,20 @@ fn select_instance(
     Some(z) => z.build(expanded, book)
     None => @recipe.build(expanded, book)
   }
+  make_selection(file, source, template, expanded, scene, z, id)
+}
+
+///|
+fn make_selection(
+  file : String,
+  source : Json,
+  template : Json,
+  expanded : Json,
+  scene : @recipe.Scene,
+  z : @recipe.Zone?,
+  id : String,
+) -> Selection raise {
+  let zone = z.map(v => v.id)
   let frame = z.map(v => v.frame).unwrap_or(@core.at(0, 0, 0))
   let snapshot = scene.focus(expanded, id, frame~, raw=template)
   let origin : Json = match template {

@@ -1,0 +1,339 @@
+///|
+/// Keep references separate from frozen assets and SDK children. The local
+/// name of an alias need not look anything like its public project key.
+priv struct Terms {
+  key : String
+  title : String
+  tags : Array[String]
+}
+
+///|
+fn Project::scene_terms(
+  self : Project,
+  raw : Json,
+  scene : Scene,
+  book : @forge.Catalog,
+) -> Map[String, Terms] raise {
+  let doc = obj(raw, "recipe", "")
+  let about = params(doc, "about", "recipe")
+  let declared : Map[String, Obj] = Map([])
+  for item in arr(doc, "assets", "recipe") {
+    let m = obj(item, "asset", "")
+    declared[identifier(m, "asset")] = m
+  }
+  let terms : Map[String, Terms] = Map([])
+  for id, asset in scene.assets {
+    let key = match declared.get(id) {
+      Some(m) => if m.get("ref") is Some(String(link)) { link } else { "" }
+      None => id
+    }
+    let metadata = [params(about, id, "about")]
+    if self.entries.get(key) is Some(def) {
+      metadata.push(self.summary(key, def, book))
+    }
+    let mut title = ""
+    let tags = []
+    for m in metadata {
+      if m.get("purpose") is Some(String(name)) {
+        if title == "" {
+          title = name
+        } else {
+          tags.push(name)
+        }
+      }
+      if m.get("tags") is Some(Array(items)) {
+        for item in items {
+          if item is String(tag) {
+            tags.push(tag)
+          }
+        }
+      }
+    }
+    if key == "" && asset.kind is Built(entry, _) {
+      if title == "" {
+        title = entry.purpose
+      } else {
+        tags.push(entry.purpose)
+      }
+      for tag in entry.tags {
+        tags.push(tag)
+      }
+    }
+    terms[id] = { key, title, tags, }
+  }
+  terms
+}
+
+///|
+priv struct Place {
+  node : Node
+  name : String
+  terms : Terms
+  source : String
+}
+
+///|
+fn Place::matches(self : Place, needle : String, names_only : Bool) -> String? {
+  if needle == "" {
+    return Some("scope")
+  }
+  if self.name.to_lower().contains(needle) {
+    return Some("name " + self.name)
+  }
+  if self.terms.title.to_lower().contains(needle) {
+    return Some("purpose " + self.terms.title)
+  }
+  for tag in self.terms.tags {
+    if tag.to_lower().contains(needle) {
+      return Some("tag " + tag)
+    }
+  }
+  if !names_only {
+    if self.node.id.to_lower().contains(needle) {
+      return Some("path")
+    }
+    if self.node.asset.to_lower().contains(needle) {
+      return Some("asset")
+    }
+    if self.terms.key.to_lower().contains(needle) {
+      return Some("ref " + self.terms.key)
+    }
+    if self.source.to_lower().contains(needle) {
+      return Some("source " + self.source)
+    }
+  }
+  None
+}
+
+///|
+fn page_number(
+  query : Obj,
+  key : String,
+  fallback : Int32,
+  min : Int32,
+  max : Int32,
+) -> Int32 raise {
+  guard query.get(key) is Some(v) else { return fallback }
+  let n = @forge.number(v, key, min.to_double(), max.to_double())
+  if n.floor() != n {
+    raise @forge.Invalid(key + ": expected integer")
+  }
+  n.to_int()
+}
+
+///|
+/// Pure layout query. Enumerate real parent edges and count all hits before
+/// paging. A one-item page never establishes uniqueness.
+pub fn Project::locate(
+  self : Project,
+  scene : Scene,
+  raw : Json,
+  book : @forge.Catalog,
+  request : Json,
+  zone? : Zone,
+  labels~ : Json = {},
+  roles~ : Json = {},
+) -> Json raise {
+  let q = obj(request, "locate", "text id under children in offset limit")
+  let limit = page_number(q, "limit", 5, 1, 100)
+  let offset = page_number(q, "offset", 0, 0, 20000)
+  let text = if q.contains("text") { str(q, "text", "locate") } else { "" }
+  let exact = if q.contains("id") { str(q, "id", "locate") } else { "" }
+  if (q.contains("under") && q.contains("children")) ||
+    (exact != "" && text != "") {
+    raise @forge.Invalid("use either under or children, and either id or text")
+  }
+  if q.contains("children") && q.contains("in") {
+    raise @forge.Invalid(
+      "children takes an exact parent, combine in with under instead",
+    )
+  }
+  let mut root = if q.contains("under") {
+    str(q, "under", "locate")
+  } else if q.contains("children") {
+    str(q, "children", "locate")
+  } else {
+    ""
+  }
+  if root != "" {
+    ignore(scene.node(root))
+  }
+  let names : Array[String] = []
+  if q.contains("in") {
+    for v in arr(q, "in", "locate") {
+      guard v is String(s) && s != "" && names.length() < 32 else {
+        raise @forge.Invalid("expected 1..32 nonempty scope names")
+      }
+      names.push(s)
+    }
+  }
+  let terms = self.scene_terms(raw, scene, book)
+  let role_table = obj(roles, "roles", "")
+  let prefix = zone.map(z => z.id + "/").unwrap_or("")
+  let human : Map[String, String] = Map([])
+  let mut ignored = 0
+  for full, v in obj(labels, "labels", "") {
+    guard v is String(label) && label != "" else {
+      raise @forge.Invalid(full + ": expected label string")
+    }
+    if full.strip_prefix(prefix) is Some(id) {
+      human[id.to_owned()] = label
+    } else {
+      ignored += 1
+    }
+  }
+  let places : Map[String, Place] = Map([])
+  let children : Map[String, Int32] = Map([])
+  for n in scene.nodes {
+    let source = scene.node_source(n)
+    let meta : Terms = if n.invocation is Some(_) {
+      terms[n.asset]
+    } else if book.get(source) is Some(entry) {
+      { key: source, title: entry.purpose, tags: entry.tags, }
+    } else {
+      { key: source, title: "", tags: [], }
+    }
+    let mut name = ""
+    if n.parent is Some(p) {
+      children[p] = children.get_or_default(p, 0) + 1
+      let parent = places[p]
+      let owner = if parent.terms.key != "" {
+        parent.terms.key
+      } else {
+        parent.source
+      }
+      if role_table.get(owner) is Some(group) {
+        let map = obj(group, owner, "")
+        if map.get(relative_key(p, n.id)) is Some(v) {
+          guard v is String(label) && label != "" else {
+            raise @forge.Invalid(owner + ": invalid role name")
+          }
+          name = label
+        }
+      }
+    }
+    name = human.get_or_default(n.id, name)
+    places[n.id] = { node: n, name, terms: meta, source, }
+  }
+  let stale = []
+  let mut stale_count = 0
+  let mut uncertain = false
+  for id, label in human {
+    if !places.contains(id) {
+      stale_count += 1
+      if stale.length() < 5 {
+        stale.push(prefix + id)
+      }
+      if names.any(s => label.to_lower().contains(s.to_lower())) ||
+        (text != "" && label.to_lower().contains(text.to_lower())) {
+        uncertain = true
+      }
+    }
+  }
+  let frame = zone.map(z => z.frame).unwrap_or(@forge.at(0, 0, 0))
+  let trail : Array[Json] = []
+  let mut step = 0
+  while step <= names.length() {
+    let narrowing = step < names.length()
+    let needle = (if narrowing { names[step] } else { text }).to_lower()
+    let branch = if root == "" { None } else { Some(scene.branch(root)) }
+    let hits : Array[(Place, String)] = []
+    for id, place in places {
+      if branch is Some(m) && (!m.contains(id) || id == root) {
+        continue
+      }
+      if !narrowing && q.contains("children") && place.node.parent != Some(root) {
+        continue
+      }
+      if !narrowing && exact != "" {
+        if id == exact {
+          hits.push((place, "id"))
+        }
+      } else if place.matches(needle, narrowing) is Some(reason) {
+        hits.push((place, reason))
+      }
+    }
+    if narrowing && hits.length() == 1 {
+      root = hits[0].0.node.id
+      trail.push({ "id": root, "match": hits[0].1 })
+      step += 1
+      continue
+    }
+    let total = hits.length()
+    let status = if total == 0 {
+      "none"
+    } else if offset >= total {
+      "past-end"
+    } else if narrowing {
+      "ambiguous"
+    } else if total > 1 {
+      "multiple"
+    } else if uncertain {
+      "stale"
+    } else {
+      "unique"
+    }
+    let page : Array[Json] = []
+    for i in offset..<total.min(offset + limit) {
+      let (place, reason) = hits[i]
+      let n = place.node
+      let row : Json = {
+        "id": n.id,
+        "asset": n.asset,
+        "position": frame.apply(n.world.position).to_json(),
+        "edited": scene.overrides.contains(n.id),
+        "children": children.get_or_default(n.id, 0),
+        "match": reason,
+      }
+      if row is Object(m) {
+        if place.name != "" {
+          m["name"] = Json::string(place.name)
+        }
+        if total == 1 && !narrowing {
+          m["params"] = Json::object(n.config.copy())
+          m["edit"] = Json::object(
+            scene.overrides.get_or_default(n.id, Map([])).copy(),
+          )
+          m["source"] = Json::string(place.source)
+          m["parent"] = n.parent.map(Json::string).unwrap_or(Json::null())
+          if n.invocation is Some(call) && !call.patch.is_empty() {
+            m["placement"] = Json::object(call.patch.copy())
+          }
+        }
+      }
+      page.push(row)
+    }
+    let remaining = (total - offset - page.length()).max(0)
+    let result : Json = {
+      "zone": zone.map(z => Json::string(z.id)).unwrap_or(Json::null()),
+      "scope": if root == "" {
+        Json::null()
+      } else {
+        Json::string(root)
+      },
+      "status": status,
+      "total": total,
+      "offset": offset,
+      "remaining": remaining,
+      "staleLabels": stale,
+      "staleCount": stale_count,
+      "ignoredLabels": ignored,
+      "geometry": false,
+      "hits": page,
+    }
+    if result is Object(m) {
+      if !trail.is_empty() {
+        m["trail"] = Json::array(trail)
+      }
+      if narrowing {
+        m["unresolved"] = Json::string(names[step])
+      }
+      if remaining > 0 {
+        m["nextOffset"] = Json::number((offset + page.length()).to_double())
+      }
+    }
+    return result
+  } nobreak {
+    raise @forge.Invalid("invalid locate scope")
+  }
+}

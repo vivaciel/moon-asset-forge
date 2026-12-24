@@ -104,6 +104,8 @@ forge=_build/native/debug/build/cmd/forge/forge.exe
 
 ## 找到并复用已有能力
 
+用 `"$forge" locate worlds/district/world.json 招牌 --zone east0` 看现场的四块招牌及其编辑状态。按人类名称逐级查找、翻页或精查，见[定位实例](docs/discovery.md#先查现场)。
+
 以下命令接着上一步运行。先看组合和预设，再查看生成器或规则。查询结果与实际校验共用参数定义。
 
 ```sh
@@ -139,6 +141,7 @@ moon check --target native --deny-warn
 moon test --target native
 python3 scripts/acceptance.py
 python3 scripts/discovery.py
+python3 scripts/locate_test.py
 python3 scripts/refinement.py
 python3 scripts/focus.py
 python3 scripts/scope_test.py
@@ -153,7 +156,7 @@ python3 studies/transfer/check.py --with-town
 python3 scripts/journey/test_notes.py out/tide/story.json
 ```
 
-以上脚本使用 Python 3.9+ 标准库。前九个脚本在临时目录独立读取 OBJ、布局与失败样例。后续步骤会在 `out/transfer` 和 `out/tide` 更新示例。完整演示、可选渲染、实测版本及限制见[验收记录](docs/verification.md)与[复用实测](docs/creation-review.md)。
+以上脚本使用 Python 3.9+ 标准库。前十个脚本在临时目录独立读取 OBJ、布局与失败样例。后续步骤会在 `out/transfer` 和 `out/tide` 更新示例。完整演示、可选渲染、实测版本及限制见[验收记录](docs/verification.md)与[复用实测](docs/creation-review.md)。
 
 ## 从 MoonBit 调用
 

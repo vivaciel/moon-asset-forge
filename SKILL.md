@@ -3,6 +3,13 @@ name: moon-asset-forge
 description: 在 MoonAssetForge 中查找、编写和复用 MoonBit 部件与布局规则，隔离预览并精修单个实例，按分区导出布局、OBJ 和实时网格包。
 ---
 
+## 先找现场的一件
+
+在项目根目录运行 `moon build --target native --debug`。以下 forge 指 `_build/native/debug/build/cmd/forge/forge.exe`。用 `forge help` 看短用法。
+
+- 只有中文名时用 `forge locate FILE 关键词 [--zone 区键] [--labels story.json] [--in 地名] [--in 子件名]`。例如 `forge locate examples/cafe.json 坐垫 --in 靠窗双人桌 --in 左椅`。
+- `edited` 表示有独立编辑。用 `--id ID` 精查，`--children ID` 看直接子件，`--under ID` 查后代。`--save PICK.json` 只保存唯一命中。查库用 `list` 和 `show ID --brief`，提取可用配方用 `show ID --example`。见[查找与别名](docs/discovery.md#先查现场)。
+
 ## 按任务选入口
 
 - **只细化附近一片**　给原来的批量 `refine` 加 `"within":{"center":[34.4,0,44.52],"radius":8}`。按原摆位锚点选取，区内米制，单独 ID 条目优先。先查 `overview`，再构建。见[范围和例外](docs/refinement.md#按范围精修)。

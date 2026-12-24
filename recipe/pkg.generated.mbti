@@ -35,6 +35,7 @@ type Project
 pub fn Project::add(Self, @json.Json, String, String) -> Unit raise
 pub fn Project::collect(Self, @json.Json, String, Array[String], Map[String, @moon_asset_forge.Entry]) -> @json.Json raise
 pub fn Project::expand(Self, @json.Json) -> @json.Json raise
+pub fn Project::locate(Self, Scene, @json.Json, Map[String, @moon_asset_forge.Entry], @json.Json, zone? : Zone, labels? : @json.Json, roles? : @json.Json) -> @json.Json raise
 pub fn Project::new() -> Self
 pub fn Project::search(Self, String, Map[String, @moon_asset_forge.Entry]) -> Array[@json.Json]
 pub fn Project::show(Self, String, Map[String, @moon_asset_forge.Entry]) -> @json.Json raise

@@ -22,6 +22,15 @@ fn execute(args : Array[String]) -> Unit raise {
   }
   let book = @project.catalog()
   match args {
+    [_, "help"] | [_, "--help"] | [_, "locate", "--help"] => locate_help()
+    [_, "locate", file, .. flags] => locate(book, file, flags)
+    [_, "show", id, "--example"] => {
+      guard discover().show(id, book) is Object(m) &&
+        m.get("example") is Some(doc) else {
+        raise @core.Invalid("expected project preset or group")
+      }
+      println(doc.stringify(escape_slash=false))
+    }
     [_, "reapply", old, fresh, copy] => reapply(book, old, fresh, copy)
     [_, "focus", file, id, work] => prepare_focus(book, file, None, id, work)
     [_, "world-focus", file, key, id, work] =>
@@ -200,7 +209,7 @@ fn execute(args : Array[String]) -> Unit raise {
     }
     _ =>
       raise @core.Invalid(
-        "forge focus FILE ID WORK | world-focus WORLD ZONE ID WORK | focus-scope WORK [--layout] [--all] | focus-retry WORK NEW | focus-preview WORK [KEY] | focus-options WORK PLAN DIR [--layout] | focus-review WORK DIR [--layout] | focus-apply WORK [COPY.json] | reapply OLD NEW COPY.json | overview FILE [ZONE] | pack FILE DIR [STYLE] | world-impact WORLD ID FIELD JSON [--layout] [--all] | world-pack FILE DIR ZONE [STYLE] | world FILE DIR [ZONE] | world-build FILE DIR ZONE | world-find FILE ZONE (QUERY | --id ID) | yard WIDTH | list [query] [recipe] | show ID [--brief] | find FILE (QUERY | --id ID) | collect FILE NAMESPACE ASSET [ASSET ...] | freeze FILE | check FILE | (layout|build) FILE [DIR]. Append --draft for overview, check, layout, build, pack, world, world-build or world-pack.",
+        "forge help | locate FILE [TEXT] [--zone KEY] [--in NAME] | focus FILE ID WORK | world-focus WORLD ZONE ID WORK | focus-scope WORK [--layout] [--all] | focus-retry WORK NEW | focus-preview WORK [KEY] | focus-options WORK PLAN DIR [--layout] | focus-review WORK DIR [--layout] | focus-apply WORK [COPY.json] | reapply OLD NEW COPY.json | overview FILE [ZONE] | pack FILE DIR [STYLE] | world-impact WORLD ID FIELD JSON [--layout] [--all] | world-pack FILE DIR ZONE [STYLE] | world FILE DIR [ZONE] | world-build FILE DIR ZONE | world-find FILE ZONE (QUERY | --id ID) | yard WIDTH | list [query] [recipe] | show ID [--brief] | find FILE (QUERY | --id ID) | collect FILE NAMESPACE ASSET [ASSET ...] | freeze FILE | check FILE | (layout|build) FILE [DIR]. Append --draft for overview, check, layout, build, pack, world, world-build or world-pack.",
       )
   }
 }

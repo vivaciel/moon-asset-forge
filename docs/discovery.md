@@ -8,11 +8,8 @@ moon build --target native --debug
 forge=_build/native/debug/build/cmd/forge/forge.exe
 "$forge" list 商铺
 mkdir -p out/discovery
-"$forge" show harbor:mint@1 --brief | python3 -c '
-import json, sys
-s = json.load(sys.stdin)
-print(s["id"], s["footprint"], file=sys.stderr)
-json.dump(s["example"], sys.stdout)' > out/discovery/store.json
+"$forge" show harbor:mint@1 --brief
+"$forge" show harbor:mint@1 --example > out/discovery/store.json
 "$forge" build out/discovery/store.json out/discovery/base
 "$forge" list 招牌
 "$forge" find out/discovery/store.json harbor:shopSign@1
@@ -96,3 +93,27 @@ cp "$d/parts.json" "$d/demo/parts.json"
 - 目的命名空间由调用者指定，版本沿用原库的字符串 version，缺省为 `"1"`。若原组合没有中文说明，可在导出的 about 中补上用途和标签，如 `"wheel":{"purpose":"四叶风轮","tags":["风车"]}`。随后将审过的文件放入目标项目的 project 目录或通过索引登记。**先输出到未登记目录并确认退出成功**，直接重定向到已扫描目录会让 shell 提前创建或截断文件。
 - collect 按现有登记规则读取目录，在临时索引里对每个选中的根执行 show 校验，不修改原库。缺少依赖、引用循环、非法参数或与已登记的完整 ID 重名会失败。使用新命名空间可避免重名。只验证所选定义的默认调用，原场景中其他摆放和实例修改需另行验证。
 - SDK 入口为 `index.collect(raw, "saved", ["pair"], book)`，需要时再调用 Project.add。完整调用和失败样例见[项目测试](../tests/project_test.mbt)与[跨库试验](../scripts/discovery.py)。
+
+## 先查现场
+
+`list` 查登记项，`locate` 仅从给定配方或指定分区实际生成的节点中检索。只解析布局，不生成网格。原有 find、world-find 及 show --brief 输出不变。
+
+```sh
+moon build --target native --debug
+forge=_build/native/debug/build/cmd/forge/forge.exe
+"$forge" help
+"$forge" locate examples/cafe.json 坐垫 --in 靠窗双人桌 --in 左椅
+"$forge" locate examples/cafe.json --children tables/r1c0
+"$forge" locate examples/cafe.json 杯 --under tables/r1c0 --limit 2
+"$forge" locate worlds/district/world.json 招牌 --zone east0
+"$forge" locate worlds/district/world.json --zone east0 --id shops/r0c1/front/shopSign
+```
+
+- 在 FILE 后写可选关键词。按名称、用途、标签、实例路径、资产名或算法 ID 做不分大小写的子串查询。每个 `--in` 用名称、用途或标签选择当前范围中的唯一实例，再查其后代。给 `--under ID` 时从该实例的后代开始。单独用 `--children ID` 限定直接子件。两种 ID 都取真实父链，规则生成的 ID 中间可能有多个斜线。精确查询用 `--id ID` 替代关键词。
+- `zone` 和 `id` 一起确定分区实例，`position` 是世界坐标。`trail`、`scope` 和 `match` 给出搜索范围和命中原因。默认返回 5 项，按 `nextOffset` 传 `--offset N` 续查，同一输入可取齐全部 `total` 项。可用 `--limit 1..100` 改每页条数。分页之间请保持项目不变。
+- `edited` 表示存在独立 edits 条目。唯一命中附 `params` 生效值、`edit` 实例覆盖、可选 `placement` 摆位覆盖和 `source`。例如东区 4 块招牌中只有一块有独立配色 [31,88,80]。还需查看源码、路径或替换范围时，用原有 `find FILE --id ID` 或 `world-find WORLD ZONE --id ID`。
+- 仅 `status=unique` 可用 `--save PICK.json` 新建选择记录。无命中 none、多项 multiple、范围歧义 ambiguous、过期同名 stale、翻页越界 past-end 均不写。检查 `unresolved` 确认停在哪一级。失效的精确父件会报错。使用新路径，避免误读上次的选择。
+
+可选的 `--labels STORY` 读取 `{"labels":{"实例路径":"地点名称"}}`，用于世界时键写为 `区键/区内路径`。只使用存在的实例。`staleCount` 和最多五项 `staleLabels` 提示无对应实例的名称，包括排布规则名。与搜索词或范围名重合的过期标签会拦下唯一命中的保存。可核实实际路径后改用 `--id`。其他区或无区前缀的标签记入 `ignoredLabels`。工具无法验证仍存在的路径是否保持原来的业务含义。
+
+项目可以在 [forge.labels.json](../forge.labels.json) 的 roles 下按组合完整登记 ID 给直接子件命名，例如 `{"roles":{"cafe:window@1":{"left":"左椅","right":"右椅"}}}`。这是项目提供的称呼，旋转相机不会改变它。实例标签优先，部件用途和别名可写入项目的 about 和 tags。不做自动翻译或方位推断。SDK 用 `project.locate(scene, raw, book, request)`，传原始配方及其展开后构建的布局。可选传入 `zone~`、`labels~` 和 `roles~` 两张映射表，示例见[SDK 测试](../tests/project_test.mbt)。运行 `python3 scripts/locate_test.py` 可复测。

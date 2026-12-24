@@ -1,0 +1,6 @@
+{
+  "roles": {
+    "cafe:table@1": {"left": "左椅", "right": "右椅"},
+    "cafe:window@1": {"left": "左椅", "right": "右椅"}
+  }
+}

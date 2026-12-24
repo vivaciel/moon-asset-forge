@@ -345,3 +345,55 @@ test "world impact follows alias chains, distinguishes equal overrides and leave
   assert_eq(reads, 2)
   assert_eq(index.expand(input).stringify(), snapshot)
 }
+
+///|
+test "locate joins labels and project tags without drawing and keeps ambiguity across pages" {
+  let book = @library.catalog()
+  let mut draws = 0
+  let id = "forge/brick@1.0.0"
+  let orig = book[id]
+  guard orig.algorithm is Generator(measure, draw) else {
+    fail("missing generator")
+  }
+  book[id] = {
+    ..orig,
+    algorithm: Generator(measure, (p, s) => {
+      draws += 1
+      draw(p, s)
+    }),
+  }
+  let project = @recipe.Project::new()
+  project.add(
+    {
+      "assets": [{ "id": "unit", "source": id }],
+      "about": { "unit": { "tags": ["走道"] } },
+    },
+    "kit",
+    "kit.json",
+  )
+  let raw : Json = {
+    "format": 1,
+    "seed": 74,
+    "assets": [{ "id": "one", "ref": "kit:unit@1" }],
+    "scene": [
+      { "id": "a", "asset": "one" },
+      { "id": "b", "asset": "one", "position": [1, 0, 0] },
+    ],
+  }
+  let scene = @recipe.build(project.expand(raw), book)
+  let page = project.locate(scene, raw, book, { "text": "走道", "limit": 1 })
+  guard page is Object(p) else { fail("missing page") }
+  assert_true(
+    p["status"] == "multiple" && p["total"] == 2 && p["nextOffset"] == 1,
+  )
+  let one = project.locate(scene, raw, book, { "text": "门前" }, labels={
+    "a": "门前",
+  })
+  assert_true(one is Object(m) && m["status"] == "unique")
+  let stale = project.locate(scene, raw, book, { "text": "门前" }, labels={
+    "a": "门前",
+    "removed": "旧门前",
+  })
+  assert_true(stale is Object(m) && m["status"] == "stale")
+  assert_eq(draws, 0)
+}
