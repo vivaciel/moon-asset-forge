@@ -162,14 +162,16 @@ pub fn build(data : Json, book : @forge.Catalog) -> Scene raise {
     if a.kind is Group(children, defaults) {
       validate_patch(assets, name, defaults, a.path + ".params", Map([]))
       for i, c in children {
-        validate_patch(
-          assets,
-          c.asset,
-          c.patch,
-          "\{a.path}.children[\{i}].override",
-          Map([]),
-          reserve?=c.reservation(),
-        )
+        for name in c.candidates() {
+          validate_patch(
+            assets,
+            name,
+            c.patch,
+            "\{a.path}.children[\{i}].override",
+            Map([]),
+            reserve?=c.reservation(),
+          )
+        }
       }
     }
   }
@@ -204,7 +206,7 @@ pub fn build(data : Json, book : @forge.Catalog) -> Scene raise {
   let names : Map[String, Bool] = Map([])
   for i, j in arr(root, "scene", "recipe") {
     let path = "scene[\{i}]"
-    let child = read_child(j, path, book, spaces, allow_mix=true)
+    let child = read_child(j, path, book, spaces)
     if names.contains(child.name) {
       raise @forge.Invalid(path + ".id: duplicate " + child.name)
     }

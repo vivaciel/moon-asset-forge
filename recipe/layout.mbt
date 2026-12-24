@@ -65,7 +65,6 @@ fn read_child(
   path : String,
   book : @forge.Catalog,
   spaces : Map[String, Space],
-  allow_mix~ : Bool = false,
 ) -> Child raise {
   let common = "id asset position yaw pitch scale override seed"
   let has_rule = obj(item, path, "").contains("rule")
@@ -73,9 +72,7 @@ fn read_child(
     item,
     path,
     if has_rule {
-      common +
-      " rule params width depth space reserve" +
-      (if allow_mix { " mix" } else { "" })
+      common + " rule params width depth space reserve mix"
     } else {
       common
     },

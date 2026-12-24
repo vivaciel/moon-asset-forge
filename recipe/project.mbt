@@ -138,11 +138,24 @@ fn Project::materialize(
       for i, item in arr(m, "children", key) {
         let path = "\{key}.children[\{i}]"
         let c = obj(item, path, "").copy()
-        let dep = d.scope + ":" + str(c, "asset", path) + "@" + d.version
-        ignore(
-          self.materialize(dep, path + ".asset", active, loaded, depth + 1),
-        )
-        c["asset"] = Json::string(dep)
+        fn qualify(record : Obj) -> Unit raise {
+          let dep = d.scope + ":" + str(record, "asset", path) + "@" + d.version
+          ignore(
+            self.materialize(dep, path + ".asset", active, loaded, depth + 1),
+          )
+          record["asset"] = Json::string(dep)
+        }
+        if c.contains("mix") {
+          let mix = []
+          for choice in arr(c, "mix", path) {
+            let row = obj(choice, path + ".mix", "asset weight").copy()
+            qualify(row)
+            mix.push(Json::object(row))
+          }
+          c["mix"] = Json::array(mix)
+        } else {
+          qualify(c)
+        }
         items.push(Json::object(c))
       }
       m["children"] = Json::array(items)
@@ -192,12 +205,20 @@ pub fn Project::expand(self : Project, data : Json) -> Json raise {
     let m = obj(output[index], "assets", "")
     if m.get("children") is Some(Array(items)) {
       for item in items {
-        if item is Object(c) &&
-          c.get("asset") is Some(String(dep)) &&
-          loaded.get(dep) is Some(raw) &&
-          !needed.contains(dep) {
-          needed[dep] = true
-          output.push(Json::object(raw))
+        let records = if item is Object(row) &&
+          row.get("mix") is Some(Array(choices)) {
+          choices
+        } else {
+          [item]
+        }
+        for record in records {
+          if record is Object(c) &&
+            c.get("asset") is Some(String(dep)) &&
+            loaded.get(dep) is Some(raw) &&
+            !needed.contains(dep) {
+            needed[dep] = true
+            output.push(Json::object(raw))
+          }
         }
       }
     }

@@ -220,7 +220,9 @@ fn visit(
   if a.kind is Group(children, _) {
     for i, c in children {
       let at = "\{a.path}.children[\{i}]"
-      height = height.max(1 + visit(assets, c.asset, at, state, depth + 1))
+      for candidate in c.candidates() {
+        height = height.max(1 + visit(assets, candidate, at, state, depth + 1))
+      }
       if height > 32 {
         raise @forge.Invalid(at + ": nesting exceeds 32")
       }
@@ -241,13 +243,16 @@ fn validate_patch(
   checked : Map[String, Bool],
   reserve? : @forge.Footprint,
 ) -> Unit raise {
-  if patch.is_empty() || (reserve is None && checked.contains(name)) {
+  if patch.is_empty() {
     return
   }
-  if reserve is None {
+  let a = asset_at(assets, name, path)
+  if reserve is None || a.kind is Group(_, _) {
+    if checked.contains(name) {
+      return
+    }
     checked[name] = true
   }
-  let a = asset_at(assets, name, path)
   match a.kind {
     Built(e, base) =>
       if reserve is Some(_) && e.algorithm is Generator(describe, _) {
@@ -266,14 +271,16 @@ fn validate_patch(
     Group(children, _) => {
       let (common, _) = split_group(children, patch, path)
       for child in children {
-        validate_patch(
-          assets,
-          child.asset,
-          common,
-          path,
-          checked,
-          reserve?=child.reservation(),
-        )
+        for candidate in child.candidates() {
+          validate_patch(
+            assets,
+            candidate,
+            common,
+            path,
+            checked,
+            reserve?=child.reservation(),
+          )
+        }
       }
     }
   }
@@ -284,5 +291,14 @@ fn Child::reservation(self : Child) -> @forge.Footprint? {
   match self.layout {
     Some(l) => l.reserve
     None => None
+  }
+}
+
+///|
+fn Child::candidates(self : Child) -> Array[String] {
+  if self.layout is Some(l) && !l.mix.is_empty() {
+    l.mix.map(item => item.0)
+  } else {
+    [self.asset]
   }
 }

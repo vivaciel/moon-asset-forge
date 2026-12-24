@@ -62,3 +62,36 @@ test "import cycle is rejected before scene expansion" {
   }
   assert_true(cycle)
 }
+
+///|
+test "mix references inside an imported group keep the whole candidate set" {
+  let index = @recipe.Project::new()
+  let data : Json = {
+    "assets": [
+      { "id": "first", "source": "forge/brick@1.0.0" },
+      { "id": "second", "source": "forge/rounded-box@1" },
+      {
+        "id": "row",
+        "size": [10, 1, 1],
+        "anchor": [5, 0, 0.5],
+        "children": [
+          {
+            "id": "tiles",
+            "rule": "forge/pave@1.0.0",
+            "mix": [{ "asset": "first" }, { "asset": "second" }],
+            "width": 10,
+            "depth": 1,
+            "reserve": [1, 1, 1],
+          },
+        ],
+      },
+    ],
+  }
+  index.add(data, "tile", "test")
+  let frozen = index.expand(reference("tile:row@1"))
+  let scene = @recipe.build(frozen, @library.catalog())
+  assert_eq(scene.count(), 11)
+  assert_eq(scene.asset_table().length(), 3)
+  assert_true(!scene.find("tile:first@1").is_empty())
+  assert_true(!scene.find("tile:second@1").is_empty())
+}
