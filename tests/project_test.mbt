@@ -235,3 +235,113 @@ test "collect rejects missing, cyclic, ambiguous and invalid definitions without
     "width",
   )
 }
+
+///|
+test "world impact follows alias chains, distinguishes equal overrides and leaves catalog intact" {
+  let index = @recipe.Project::new()
+  let color : Json = [15, 22, 31]
+  let key = "kit:piece@1"
+  index.add(
+    {
+      "assets": [
+        {
+          "id": "piece",
+          "source": "forge/rounded-box@1",
+          "params": { "color": color },
+        },
+        { "id": "through", "ref": key },
+        { "id": "tinted", "ref": "kit:through@1", "params": { "color": color } },
+      ],
+    },
+    "kit",
+    "kit.json",
+  )
+  let world = @recipe.World::new({
+    "format": 1,
+    "seed": 1,
+    "zones": [
+      {
+        "id": "a",
+        "recipe": "units.json",
+        "width": 8,
+        "depth": 4,
+        "position": [0, 0, 0],
+      },
+      {
+        "id": "b",
+        "recipe": "units.json",
+        "width": 8,
+        "depth": 4,
+        "position": [8, 0, 0],
+      },
+    ],
+  })
+  let input : Json = {
+    "format": 1,
+    "seed": 3,
+    "assets": [
+      { "id": "x", "ref": "kit:through@1" },
+      { "id": "y", "ref": "kit:tinted@1" },
+    ],
+    "scene": [
+      { "id": "first", "asset": "x", "position": [1, 0, 1] },
+      { "id": "second", "asset": "y", "position": [2, 0, 1] },
+      {
+        "id": "third",
+        "asset": "x",
+        "position": [3, 0, 1],
+        "override": { "color": color },
+      },
+    ],
+  }
+  let book = @library.catalog()
+  let snapshot = index.expand(input).stringify()
+  let mut reads = 0
+  let fetch : (String, String) -> (Json, Bool) raise = (file, origin) => {
+    assert_eq(file, "units.json")
+    assert_eq(origin, "kit.json")
+    reads += 1
+    (input, false)
+  }
+  let report = index.world_impact(
+    world,
+    key,
+    "color",
+    [1, 2, 3],
+    book,
+    fetch,
+    all=true,
+  )
+  assert_eq(reads, 1)
+  guard report is Object(r) && r.get("examples") is Some(Array(examples)) else {
+    fail("missing report")
+  }
+  assert_true(
+    r["instances"] == 6 && r["effective"] == 2 && r["overridden"] == 4,
+  )
+  assert_true(r["changed"] == 2 && r["objAffected"] == ["a", "b"])
+  assert_true(examples[1] is Object(y) && y["by"] == "alias kit:tinted@1")
+  assert_true(examples[2] is Object(z) && z["by"] == "placement")
+  let same = index.world_impact(
+    world,
+    key,
+    "color",
+    color,
+    book,
+    fetch,
+    geometry=false,
+  )
+  guard same is Object(s) else { fail("missing trial") }
+  assert_true(
+    s["unchanged"] == 2 && s["overridden"] == 4 && s["assetsChanged"] == 0,
+  )
+  assert_true(s["complete"] == false && s["objAffected"] == Json::null())
+  fails_with(
+    () => {
+      ignore(index.world_impact(world, key, "color", [0, 0, 300], book, fetch))
+    },
+    "color",
+  )
+  assert_eq(reads, 2)
+  assert_eq(index.expand(input).stringify(), snapshot)
+}

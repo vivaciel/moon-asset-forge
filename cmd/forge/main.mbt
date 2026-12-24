@@ -73,6 +73,8 @@ fn execute(args : Array[String]) -> Unit raise {
         zone~,
       )
     }
+    [_, "world-impact", file, key, field, value, .. flags] =>
+      world_impact(book, file, key, field, value, flags)
     [_, "world", file, dir] => world_export(book, file, dir, None, false, draft)
     [_, "world", file, dir, key] =>
       world_export(book, file, dir, Some(key), false, draft)
@@ -198,7 +200,7 @@ fn execute(args : Array[String]) -> Unit raise {
     }
     _ =>
       raise @core.Invalid(
-        "forge focus FILE ID WORK | world-focus WORLD ZONE ID WORK | focus-scope WORK [--layout] [--all] | focus-retry WORK NEW | focus-preview WORK [KEY] | focus-options WORK PLAN DIR [--layout] | focus-review WORK DIR [--layout] | focus-apply WORK [COPY.json] | reapply OLD NEW COPY.json | overview FILE [ZONE] | pack FILE DIR [STYLE] | world-pack FILE DIR ZONE [STYLE] | world FILE DIR [ZONE] | world-build FILE DIR ZONE | world-find FILE ZONE (QUERY | --id ID) | yard WIDTH | list [query] [recipe] | show ID [--brief] | find FILE (QUERY | --id ID) | collect FILE NAMESPACE ASSET [ASSET ...] | freeze FILE | check FILE | (layout|build) FILE [DIR]. Append --draft for overview, check, layout, build, pack, world, world-build or world-pack.",
+        "forge focus FILE ID WORK | world-focus WORLD ZONE ID WORK | focus-scope WORK [--layout] [--all] | focus-retry WORK NEW | focus-preview WORK [KEY] | focus-options WORK PLAN DIR [--layout] | focus-review WORK DIR [--layout] | focus-apply WORK [COPY.json] | reapply OLD NEW COPY.json | overview FILE [ZONE] | pack FILE DIR [STYLE] | world-impact WORLD ID FIELD JSON [--layout] [--all] | world-pack FILE DIR ZONE [STYLE] | world FILE DIR [ZONE] | world-build FILE DIR ZONE | world-find FILE ZONE (QUERY | --id ID) | yard WIDTH | list [query] [recipe] | show ID [--brief] | find FILE (QUERY | --id ID) | collect FILE NAMESPACE ASSET [ASSET ...] | freeze FILE | check FILE | (layout|build) FILE [DIR]. Append --draft for overview, check, layout, build, pack, world, world-build or world-pack.",
       )
   }
 }

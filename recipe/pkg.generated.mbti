@@ -38,6 +38,7 @@ pub fn Project::expand(Self, @json.Json) -> @json.Json raise
 pub fn Project::new() -> Self
 pub fn Project::search(Self, String, Map[String, @moon_asset_forge.Entry]) -> Array[@json.Json]
 pub fn Project::show(Self, String, Map[String, @moon_asset_forge.Entry]) -> @json.Json raise
+pub fn Project::world_impact(Self, World, String, String, @json.Json, Map[String, @moon_asset_forge.Entry], (String, String) -> (@json.Json, Bool) raise, geometry? : Bool, all? : Bool) -> @json.Json raise
 
 pub struct Scene {
   warnings : Array[String]

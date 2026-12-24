@@ -108,3 +108,40 @@ fn world_find(
     println(row.stringify(escape_slash=false))
   }
 }
+
+///|
+fn world_impact(
+  book : @core.Catalog,
+  file : String,
+  key : String,
+  field : String,
+  raw : String,
+  flags : ArrayView[String],
+) -> Unit raise {
+  let mut geometry = true
+  let mut all = false
+  for flag in flags {
+    match flag {
+      "--layout" if geometry => geometry = false
+      "--all" if !all => all = true
+      _ => raise @core.Invalid("unexpected world-impact option " + flag)
+    }
+  }
+  let world = @recipe.World::new(read(file))
+  let project = discover()
+  let value = @json.parse(raw, reject_duplicate_keys=true)
+  let report = project.world_impact(
+    world,
+    key,
+    field,
+    value,
+    book,
+    (name, origin) => {
+      let path = folder(file) + name
+      (read(path), @fs.identity(path) == @fs.identity(origin))
+    },
+    geometry~,
+    all~,
+  )
+  println(report.stringify(escape_slash=false))
+}

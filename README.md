@@ -100,6 +100,8 @@ forge=_build/native/debug/build/cmd/forge/forge.exe
 
 全图布局在 out/avenue/index.json。单区实时包在 out/rt/pack-b00.json。行李样例在 out/rt-case/pack.json。需要宿主读取清单和 meshes 目录。外部模型由宿主按键加载，当前仓库未捆绑游戏引擎。
 
+统一修改前可用 [`world-impact WORLD ID FIELD JSON`](docs/world.md#先试一项共享参数) 试算。区分资产表变化、真正改动的实例和保留下来的字段例外。
+
 ## 找到并复用已有能力
 
 以下命令接着上一步运行。先看组合和预设，再查看生成器或规则。查询结果与实际校验共用参数定义。
@@ -140,6 +142,7 @@ python3 scripts/discovery.py
 python3 scripts/refinement.py
 python3 scripts/focus.py
 python3 scripts/scope_test.py
+python3 scripts/shared_test.py
 python3 scripts/review.py
 python3 scripts/options_test.py
 python3 scripts/scenes.py
@@ -150,7 +153,7 @@ python3 studies/transfer/check.py --with-town
 python3 scripts/journey/test_notes.py out/tide/story.json
 ```
 
-以上脚本使用 Python 3.9+ 标准库。前八个脚本在临时目录独立读取 OBJ、布局与失败样例。后续步骤会在 `out/transfer` 和 `out/tide` 更新示例。完整演示、可选渲染、实测版本及限制见[验收记录](docs/verification.md)与[复用实测](docs/creation-review.md)。
+以上脚本使用 Python 3.9+ 标准库。前九个脚本在临时目录独立读取 OBJ、布局与失败样例。后续步骤会在 `out/transfer` 和 `out/tide` 更新示例。完整演示、可选渲染、实测版本及限制见[验收记录](docs/verification.md)与[复用实测](docs/creation-review.md)。
 
 ## 从 MoonBit 调用
 

@@ -159,6 +159,8 @@ JSON
 
 需要从玩家视角检查造型时，用[本地检查页生成步骤](docs/game-review.md#本地复跑)加载实际 pack。可只重做需要检查的区。选择模型后复制精修模板，把局部路径放回对应区的 edits。共享造型改完要同时复核局部例外。
 
+修改共享预设前，用 [`world-impact WORLD ID FIELD JSON`](docs/world.md#先试一项共享参数)。例如 `"$forge" world-impact worlds/district/world.json harbor:shopSign@1 color '[140,34,92]'`。看 `affected`、`examples` 和 `overridden`，需要完整路径时加 `--all`。加 `--layout` 只看布局。命令不会写回共享文件。
+
 ## 什么时候写代码
 
 先查 [现有能力和示例](docs/workflow.md)。需要新的算法或结构联动时，按[作者指南](docs/authoring.md)在项目包新增普通 MoonBit 函数，用 [project/catalog.mbt](project/catalog.mbt) 登记，重新编译。CLI 和 SDK 都用 `@project.catalog()`。新代码跑 `moon test --target native` 和 `python3 scripts/acceptance.py`，核对原有场景与局部修改后的实际几何。

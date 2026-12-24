@@ -25,6 +25,7 @@ jobs:
           python3 scripts/refinement.py
           python3 scripts/focus.py
           python3 scripts/scope_test.py
+          python3 scripts/shared_test.py
           python3 scripts/review.py
           python3 scripts/options_test.py
           python3 scripts/scenes.py
