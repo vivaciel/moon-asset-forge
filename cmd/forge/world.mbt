@@ -97,8 +97,9 @@ fn world_find(
   exact : Bool,
 ) -> Unit raise {
   let zone = @recipe.World::new(read(file)).zone(id)
-  let scene = zone.build(zone_data(file, zone), book)
-  let hits = scene.find(query, frame=zone.frame, exact~)
+  let raw = read(folder(file) + zone.file)
+  let scene = zone.build(expand_recipe(raw), book)
+  let hits = find_hits(scene, query, exact, raw, book, frame=zone.frame)
   if hits.is_empty() {
     raise @core.Invalid(id + ": no instance matches " + query)
   }

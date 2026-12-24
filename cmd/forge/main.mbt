@@ -121,8 +121,9 @@ fn execute(args : Array[String]) -> Unit raise {
       }
     }
     [_, "find", file, query] | [_, "find", file, "--id", query] => {
-      let scene = @recipe.build(load_recipe(file), book)
-      let found = scene.find(query, exact=args.length() == 5)
+      let raw = read(file)
+      let scene = @recipe.build(expand_recipe(raw), book)
+      let found = find_hits(scene, query, args.length() == 5, raw, book)
       if found.is_empty() {
         raise @core.Invalid("no instance matches " + query)
       }

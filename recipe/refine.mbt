@@ -14,6 +14,7 @@ priv struct Refinements {
   singles : Map[String, Refinement]
   matched : Map[String, Bool]
   original : Map[String, String]
+  slots : Map[String, @forge.Footprint]
 }
 
 ///|
@@ -23,6 +24,7 @@ fn refinements(root : Obj, assets : Map[String, Asset]) -> Refinements raise {
     singles: Map([]),
     matched: Map([]),
     original: Map([]),
+    slots: Map([]),
   }
   if !root.contains("refine") {
     return plan
@@ -160,10 +162,21 @@ fn Scene::place(
     let child = self.nodes[i]
     let relative = inverse.compose(child.world)
     if !fits_replacement(relative, child, slot) {
-      raise @forge.Invalid(at + ": child exceeds reservation " + child.id)
+      raise @forge.Invalid(
+        at +
+        ": child exceeds reservation " +
+        child.id +
+        ", local pose " +
+        transform_json(relative).stringify() +
+        ", footprint " +
+        dimensions(child.bounds).stringify() +
+        ", available " +
+        dimensions(slot).stringify(),
+      )
     }
   }
   self.refinements.original[id] = name
+  self.refinements.slots[id] = slot
 }
 
 ///|

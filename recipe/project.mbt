@@ -206,6 +206,14 @@ pub fn Project::expand(self : Project, data : Json) -> Json raise {
       output.push(item)
     }
   }
+  // A frozen recipe can import another variant of the same group.
+  // Share identical dependencies only. Never silently upgrade a snapshot.
+  let defined : Map[String, Json] = Map([])
+  for item in output {
+    if item is Object(m) && m.get("id") is Some(String(name)) {
+      defined[name] = item
+    }
+  }
   // Only keep definitions reachable through qualified child references.
   let needed : Map[String, Bool] = Map([])
   let mut index = 0
@@ -225,7 +233,16 @@ pub fn Project::expand(self : Project, data : Json) -> Json raise {
             loaded.get(dep) is Some(raw) &&
             !needed.contains(dep) {
             needed[dep] = true
-            output.push(Json::object(raw))
+            if defined.get(dep) is Some(existing) {
+              if existing != Json::object(raw) {
+                raise @forge.Invalid(
+                  dep +
+                  ": conflicting frozen and imported definitions, use a distinct version",
+                )
+              }
+            } else {
+              output.push(Json::object(raw))
+            }
           }
         }
       }

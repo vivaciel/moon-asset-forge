@@ -128,6 +128,14 @@ pub fn Footprint::box_size(self : Footprint) -> Vec raise {
 }
 
 ///|
+fn Footprint::extent(self : Footprint) -> String {
+  if self.size is Some(size) {
+    return "size " + size.to_json().stringify()
+  }
+  self.radius.map(r => "radius " + r.to_string()).unwrap_or("no extent")
+}
+
+///|
 pub fn Footprint::check_slot(
   self : Footprint,
   expected : Footprint,
@@ -137,12 +145,24 @@ pub fn Footprint::check_slot(
   self.check(path)
   expected.check(path)
   if self.anchor != expected.anchor {
-    raise Invalid(path + ": changes anchor")
+    raise Invalid(
+      path +
+      ": changes anchor " +
+      expected.anchor.to_json().stringify() +
+      " -> " +
+      self.anchor.to_json().stringify(),
+    )
   }
   match reserve {
     None =>
       if self.size != expected.size || self.radius != expected.radius {
-        raise Invalid(path + ": changes footprint in strict slot")
+        raise Invalid(
+          path +
+          ": changes footprint in strict slot, required " +
+          self.extent() +
+          ", expected " +
+          expected.extent(),
+        )
       }
     Some(r) => {
       r.check(path)
@@ -166,7 +186,14 @@ pub fn Footprint::check_slot(
           rad <= maximum + 1.0e-8 {
           continue
         }
-        raise Invalid(path + ": exceeds reservation or incompatible footprint")
+        raise Invalid(
+          path +
+          ": exceeds reservation or incompatible footprint, required " +
+          b.extent() +
+          ", available " +
+          r.extent() +
+          ". Adjust the asset or replan with a new reserve.",
+        )
       }
     }
   }

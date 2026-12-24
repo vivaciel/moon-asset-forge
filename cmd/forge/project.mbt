@@ -124,3 +124,19 @@ fn expand_recipe(doc : Json) -> Json raise {
   }
   doc
 }
+
+///|
+fn find_hits(
+  scene : @recipe.Scene,
+  query : String,
+  exact : Bool,
+  raw : Json,
+  book : @core.Catalog,
+  frame~ : @core.Transform = @core.at(0, 0, 0),
+) -> Array[Json] raise {
+  let hits = scene.find(query, frame~, exact~)
+  if exact && hits is [Object(hit)] {
+    hit["trace"] = scene.explain(query, raw, book)
+  }
+  hits
+}
