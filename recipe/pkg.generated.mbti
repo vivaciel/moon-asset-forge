@@ -13,6 +13,8 @@ pub fn build(@json.Json, Map[String, @moon_asset_forge.Entry]) -> Scene raise
 
 pub fn export_obj(@moon_asset_forge.Mesh) -> String raise
 
+pub fn legacy_parts(@moon_asset_forge.Call, @json.Json, frame? : @moon_asset_forge.Transform) -> Array[@moon_asset_forge.Part] raise
+
 // Errors
 
 // Types and methods

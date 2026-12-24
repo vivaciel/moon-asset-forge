@@ -1,0 +1,9 @@
+{
+  "format":1,"seed":912,
+  "assets":[{"id":"court","source":"studio/yard@1"}],
+  "scene":[{"id":"lane","asset":"court","rule":"forge/pave@1.0.0","width":16,"depth":6,"reserve":[8,4,6]}],
+  "edits":[
+    {"id":"lane/r0c0","asset":"court","params":{"width":5.76}},
+    {"id":"lane/r0c1","asset":"court","params":{"width":7.2}}
+  ]
+}

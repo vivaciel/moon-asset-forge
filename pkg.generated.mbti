@@ -67,11 +67,15 @@ pub fn Binding::measure(Self) -> Footprint raise
 pub struct Call {
   path : String
   seed : Int32
+  source : String
   // private fields
 }
+pub fn Call::adopt(Self, String, Entry, Map[String, @json.Json]) -> Part raise
 pub fn Call::bind(Self, String, args? : Map[String, @json.Json]) -> Binding raise
+pub fn Call::legacy_catalog(Self) -> Map[String, Entry]
 pub fn Call::make(Self, String, String, args? : Map[String, @json.Json]) -> Part raise
 pub fn Call::part(Self, Footprint, children? : Array[Part], sockets? : Map[String, Transform], spaces? : Map[String, Space], draw? : () -> Mesh raise, external? : (String, String)) -> Part raise
+pub fn Call::warn(Self, String) -> Unit
 
 pub(all) struct Entry {
   id : String

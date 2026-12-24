@@ -531,6 +531,19 @@ def world():
     print("OK  world",index["instances"],"nodes, root counts",totals)
 
 
+def embedded_yards():
+    data = read("courts")
+    assert "studio/yard@1" in run("list","小院")
+    a = nodes(data)
+    assert [a[f"lane/r0c{i}/base"]["params"]["width"] for i in range(2)] == [5.76,7.2]
+    data["edits"][0]["params"]["width"] = 6.24
+    b = nodes(data)
+    assert all(b[k] == v for k,v in a.items() if k.startswith("lane/r0c1"))
+    data["edits"][0]["params"]["width"] = 9
+    export(data,error="exceeds reservation")
+    print("OK  independent widths of two embedded legacy yards")
+
+
 if __name__ == "__main__":
     subprocess.run(["moon", "build", "--target", "native", "--debug"], cwd=ROOT, check=True)
     assert "forge/pave" in run("list", "编织")
@@ -547,3 +560,4 @@ if __name__ == "__main__":
     legacy_reservation()
     trail()
     world()
+    embedded_yards()

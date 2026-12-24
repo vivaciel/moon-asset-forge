@@ -10,7 +10,8 @@ fn execute(args : Array[String]) -> Unit raise {
     [_, "world-find", file, key, q] => world_find(book, file, key, q)
     [_, "yard", width] =>
       println(
-        @courtyard.recipe(
+        @project.yard_recipe(
+          book,
           @core.number(@json.parse(width), "yard.width", 5.76, 12),
         ).stringify(indent=2, escape_slash=false),
       )

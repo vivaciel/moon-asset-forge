@@ -32,7 +32,7 @@ pub fn Runtime::warnings(self : Runtime) -> Array[String] {
 pub struct Call {
   path : String
   seed : Int32
-  priv source : String
+  source : String
   priv config : Params
   priv runtime : Runtime
   priv stack : Array[String]
