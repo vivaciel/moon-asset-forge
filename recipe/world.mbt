@@ -161,6 +161,19 @@ pub fn Zone::build(
   book : @forge.Catalog,
   draft~ : Bool = false,
 ) -> Scene raise {
+  self.build_trial(data, book, draft, [])
+}
+
+///|
+/// Apply sparse trial edits after combining the original template and zone
+/// overrides. The baseline must already have passed duplicate checks.
+fn Zone::build_trial(
+  self : Zone,
+  data : Json,
+  book : @forge.Catalog,
+  draft : Bool,
+  trial : Array[Json],
+) -> Scene raise {
   let doc = obj(data, self.id, "").copy()
   let base = seed(doc, self.id)
   doc["seed"] = Json::number(
@@ -186,7 +199,12 @@ pub fn Zone::build(
     }
     doc["refine"] = Json::array(changes)
   }
-  build_scene(Json::object(doc), book, draft, scene => self.check_bounds(scene)) catch {
+  let input = if trial.is_empty() {
+    Json::object(doc)
+  } else {
+    merge_edits(Json::object(doc), trial)
+  }
+  build_scene(input, book, draft, scene => self.check_bounds(scene)) catch {
     @forge.Invalid(msg) => raise @forge.Invalid(self.id + "/" + msg)
     e => raise e
   }

@@ -146,6 +146,18 @@ fn Scene::describe_node(self : Scene, n : Node) -> Json {
 }
 
 ///|
+fn Scene::focus_owner(self : Scene, id : String) -> Node raise {
+  let mut owner = self.node(id)
+  while owner.invocation is None {
+    guard owner.parent is Some(parent) else {
+      raise @forge.Invalid(id + ": no recipe owner")
+    }
+    owner = self.node(parent)
+  }
+  owner
+}
+
+///|
 /// Only the owning call's definition closure enters the portable replay.
 /// Include all mixed candidates, even if this particular draw skips them.
 pub fn Scene::focus(
@@ -156,13 +168,7 @@ pub fn Scene::focus(
   frame~ : @forge.Transform = @forge.at(0, 0, 0),
 ) -> Json raise {
   let root = self.node(id)
-  let mut owner = root
-  while owner.invocation is None {
-    guard owner.parent is Some(parent) else {
-      raise @forge.Invalid(id + ": no recipe owner")
-    }
-    owner = self.node(parent)
-  }
+  let owner = self.focus_owner(id)
   let call = owner.invocation.unwrap()
   let needed : Map[String, Bool] = Map([])
   fn visit_asset(key : String) -> Unit raise {

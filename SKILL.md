@@ -92,6 +92,8 @@ printf '%s\n' '{"body":{"color":[28,100,140],"segments":3},"boss":{"sides":24}}'
 - `focus-preview WORK [KEY]` 没有换件时只重放局部。带键时返回该件当前参数，可用 `show` 查看生成器支持的字段。`base/`、`preview/` 各有 OBJ、布局和 pack。[离线检查页](docs/focus.md#只看模型)支持四个角度和点选相对键。
 - 世界用 `world-focus WORLD ZONE ID WORK`。应用前回到准备时的项目根目录。`focus-apply WORK [COPY.json]` 检查目标并合入当前改动，拒绝覆盖。世界副本与原清单同目录，默认名加 `.focus.json`。模板已有同一 ID 的编辑时自动为该区派生模板。见[单杯实例与失败处理](docs/focus.md)。
 
+填好参数后，从原项目运行 [`focus-scope WORK`](docs/focus.md#修改前检查联动)。`keep` 沿用当前工作集，`expand` 看跟随项，决定一起检查时用 `focus-retry WORK NEW` 生成带原增量和预览的新工作集，接着对 NEW 做 review。先检查 `complete`、`omitted`，用 `--all` 看全部。`invalid` 先改参数，`stale` 重新选取，`unknown` 先恢复依赖。
+
 ## 写回前看整场
 
 1. 用上面的 focus 创建 WORK。只调参数时沿用 edit.json。换件时选顶层摆位，把 `{"use":"新名字","assets":[{"id":"新名字","source":"studio/dial@1"}]}` 这样的请求放进 `WORK/swap.json`。如已在配方声明资产，只填 use。旧覆盖不能丢失或错绑。

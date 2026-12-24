@@ -26,6 +26,14 @@ fn execute(args : Array[String]) -> Unit raise {
     [_, "focus", file, id, work] => prepare_focus(book, file, None, id, work)
     [_, "world-focus", file, key, id, work] =>
       prepare_focus(book, file, Some(key), id, work)
+    [_, "focus-scope", work] => scope_report(book, work, true, false)
+    [_, "focus-scope", work, "--layout"] =>
+      scope_report(book, work, false, false)
+    [_, "focus-scope", work, "--all"] => scope_report(book, work, true, true)
+    [_, "focus-scope", work, "--layout", "--all"]
+    | [_, "focus-scope", work, "--all", "--layout"] =>
+      scope_report(book, work, false, true)
+    [_, "focus-retry", work, dir] => retry_focus(book, work, dir)
     [_, "focus-preview", work] => preview_focus(book, work, None)
     [_, "focus-preview", work, key] => preview_focus(book, work, Some(key))
     [_, "focus-options", work, plan, dir] =>
@@ -190,7 +198,7 @@ fn execute(args : Array[String]) -> Unit raise {
     }
     _ =>
       raise @core.Invalid(
-        "forge focus FILE ID WORK | world-focus WORLD ZONE ID WORK | focus-preview WORK [KEY] | focus-options WORK PLAN DIR [--layout] | focus-review WORK DIR [--layout] | focus-apply WORK [COPY.json] | reapply OLD NEW COPY.json | overview FILE [ZONE] | pack FILE DIR [STYLE] | world-pack FILE DIR ZONE [STYLE] | world FILE DIR [ZONE] | world-build FILE DIR ZONE | world-find FILE ZONE (QUERY | --id ID) | yard WIDTH | list [query] [recipe] | show ID [--brief] | find FILE (QUERY | --id ID) | collect FILE NAMESPACE ASSET [ASSET ...] | freeze FILE | check FILE | (layout|build) FILE [DIR]. Append --draft for overview, check, layout, build, pack, world, world-build or world-pack.",
+        "forge focus FILE ID WORK | world-focus WORLD ZONE ID WORK | focus-scope WORK [--layout] [--all] | focus-retry WORK NEW | focus-preview WORK [KEY] | focus-options WORK PLAN DIR [--layout] | focus-review WORK DIR [--layout] | focus-apply WORK [COPY.json] | reapply OLD NEW COPY.json | overview FILE [ZONE] | pack FILE DIR [STYLE] | world-pack FILE DIR ZONE [STYLE] | world FILE DIR [ZONE] | world-build FILE DIR ZONE | world-find FILE ZONE (QUERY | --id ID) | yard WIDTH | list [query] [recipe] | show ID [--brief] | find FILE (QUERY | --id ID) | collect FILE NAMESPACE ASSET [ASSET ...] | freeze FILE | check FILE | (layout|build) FILE [DIR]. Append --draft for overview, check, layout, build, pack, world, world-build or world-pack.",
       )
   }
 }

@@ -75,7 +75,7 @@ printf '%s\n' '{"body":{"color":[28,100,140],"segments":3},"boss":{"sides":24}}'
 
 ![同一只箱子，左为原件，右为局部调整颜色和细分后的模型](docs/focus-pair.png)
 
-`base/` 和 `preview/` 都只含选中模型。可以反复改 `edit.json` 并预览。工作集用新目录，应用时拒绝覆盖已有文件。世界中改一件用 `world-focus WORLD ZONE ID WORK`。见[四视角检查、单杯示例和保存规则](docs/focus.md)。
+`base/` 和 `preview/` 都只含选中模型。可以反复改 `edit.json` 并预览。工作集用新目录，应用时拒绝覆盖已有文件。世界中改一件用 `world-focus WORLD ZONE ID WORK`。见[四视角检查、单杯示例和保存规则](docs/focus.md)。改动会牵动旁边的部件时，用 [`focus-scope WORK`](docs/focus.md#修改前检查联动) 先查哪些部件变了，再决定是否扩大检查范围。
 
 ## 试换一件再决定复用
 
@@ -139,6 +139,7 @@ python3 scripts/acceptance.py
 python3 scripts/discovery.py
 python3 scripts/refinement.py
 python3 scripts/focus.py
+python3 scripts/scope_test.py
 python3 scripts/review.py
 python3 scripts/options_test.py
 python3 scripts/scenes.py
@@ -149,7 +150,7 @@ python3 studies/transfer/check.py --with-town
 python3 scripts/journey/test_notes.py out/tide/story.json
 ```
 
-以上脚本使用 Python 3.9+ 标准库。前七个脚本在临时目录独立读取 OBJ、布局与失败样例。后续步骤会在 `out/transfer` 和 `out/tide` 更新示例。完整演示、可选渲染、实测版本及限制见[验收记录](docs/verification.md)与[复用实测](docs/creation-review.md)。
+以上脚本使用 Python 3.9+ 标准库。前八个脚本在临时目录独立读取 OBJ、布局与失败样例。后续步骤会在 `out/transfer` 和 `out/tide` 更新示例。完整演示、可选渲染、实测版本及限制见[验收记录](docs/verification.md)与[复用实测](docs/creation-review.md)。
 
 ## 从 MoonBit 调用
 

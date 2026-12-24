@@ -3,6 +3,8 @@ priv struct Selection {
   source : Json
   template : Json
   scene : @recipe.Scene
+  expanded : Json
+  region : @recipe.Zone?
   context : Json
 }
 
@@ -52,7 +54,7 @@ fn select_instance(
     .unwrap_or(Json::null()),
     "focus": snapshot,
   }
-  { source, template, scene, context, }
+  { source, template, scene, expanded, region: z, context, }
 }
 
 ///|
@@ -79,6 +81,7 @@ fn focus_output(
   work : String,
   key : String?,
   setup? : (Json, Json),
+  silent~ : Bool = false,
 ) -> Unit raise {
   let layout = scene.focus_layout()
   let selected = match key {
@@ -138,7 +141,9 @@ fn focus_output(
     "instance": selected,
     "warnings": scene.warnings,
   }
-  println(report.stringify(escape_slash=false))
+  if !silent {
+    println(report.stringify(escape_slash=false))
+  }
 }
 
 ///|
@@ -325,8 +330,7 @@ fn load_workspace(
     check_destination(copy)
   }
   let original = select_instance(book, file, zone, id)
-  if original.context != saved ||
-    original.scene.isolate(id).pack().manifest != read(work + "/base/pack.json") {
+  if !original.matches_focus(work, saved, id, true) {
     raise @core.Invalid(id + ": stale focus, prepare again from " + file)
   }
   let swap = optional_doc(work + "/swap.json")

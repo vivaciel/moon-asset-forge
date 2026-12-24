@@ -140,12 +140,14 @@ test "focus preserves refined root and nested mixed placements, including reserv
 ///|
 test "focus catches changed geometry of a parent with unchanged metadata" {
   let book = @project.catalog()
+  let mut draws = 0
   @forge.register(
     book,
     component("demo/tint@1", (c, _) => {
       let child = c.make("sample", "forge/block@1")
       let color = @forge.vector(child.config["color"], "color", 0, 255)
       c.part(child.bounds, children=[child], draw=() => {
+        draws += 1
         @library.box(@forge.vec(1, 1, 1), color)
       })
     }),
@@ -154,10 +156,35 @@ test "focus catches changed geometry of a parent with unchanged metadata" {
     "format": 1,
     "seed": 2,
     "assets": [{ "id": "unit", "source": "demo/tint@1" }],
-    "scene": [{ "id": "demo", "asset": "unit" }],
+    "scene": [
+      { "id": "demo", "asset": "unit" },
+      { "id": "other", "asset": "unit", "position": [5, 0, 0] },
+    ],
   }
   let scene = @recipe.build(doc, book)
   let patch : Json = { ".": { "color": [11, 22, 33] } }
+  let draft = scene.focus_scope(doc, "demo/sample", patch, book, geometry=false)
+  assert_eq(draws, 0)
+  guard draft is Object(summary) else { fail("missing layout scope") }
+  assert_true(summary["geometry"] == false && summary["complete"] == false)
+  assert_true(summary["status"] == "keep")
+  let result = scene.focus_scope(doc, "demo/sample", patch, book)
+  assert_eq(draws, 2) // The other invocation was never drawn.
+  guard result is Object(r) &&
+    r.get("changes") is Some(Array(changes)) &&
+    changes[0] is Object(parent) else {
+    fail("missing impact")
+  }
+  assert_true(r["status"] == "expand" && r["scope"] == "demo")
+  assert_true(r["complete"] == true && r["changed"] == 2)
+  assert_true(parent["id"] == "demo" && parent["direct"] == false)
+  assert_true(parent["fields"] == ["mesh"])
+  assert_true(r["edit"] == { "sample": { "color": [11, 22, 33] } })
+  fails_with(
+    () => ignore(scene.focus_scope(doc, "demo/sample", { "other": {} }, book)),
+    "outside selection",
+  )
+
   fails_with(
     () => {
       ignore(

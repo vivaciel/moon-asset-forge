@@ -94,3 +94,39 @@ printf '%s\n' '{"cup":{"sides":32,"color":[217,13,61]}}' > out/one-cup/edit.json
 工作集用于本地受信任的项目。edit.json 只改已有参数，整件替换另用 swap.json。不能借此改路径、摆位、共享定义或样式表。应用时核对工作集和源文件，请避免并发修改。检查基于登记占地、布局限制与局部几何，不提供任意物体间的碰撞检测。需要新造型时按[作者指南](authoring.md)扩展。要让多处复用变体，显式建立项目预设并通过 `ref` 或顶层 `refine` 引用。局部预览使用原生顶点色，独立样式仍由常规 `pack` 或 `world-pack` 绑定。
 
 运行 `python3 scripts/focus.py` 可复验离线预览、OBJ 和原型对齐、覆盖合并、冻结重建、共享模板派生、23 个无关区的布局及拒绝路径。
+
+## 修改前检查联动
+
+`focus-scope WORK` 只读。回到创建 WORK 的项目根，用当前配方、原工作集和 `edit.json` 检查一次具体的参数改动。以下先单独改色，再试升高同一根柱子。第二次的普通预览应拒绝，原有改色预览会保留。
+
+```sh
+moon build --target native --debug
+forge=_build/native/debug/build/cmd/forge/forge.exe
+mkdir -p out
+d=$(mktemp -d out/shaft.XXXXXX)
+"$forge" focus examples/lamp-row.json row/r0c1/shaft "$d/leaf"
+echo '{".":{"color":[217,13,61]}}' > "$d/leaf/edit.json"
+"$forge" focus-scope "$d/leaf"
+"$forge" focus-preview "$d/leaf"
+echo '{".":{"height":0.49}}' > "$d/leaf/edit.json"
+"$forge" focus-preview "$d/leaf" || "$forge" focus-scope "$d/leaf"
+```
+
+改色时得到 `keep`，原高度仍为 0.32 米。升高时得到 `expand`。检查了两层，建议一起看 `row/r0c1`。整灯高度 1.43 → 1.60 米，套环底 0.42 → 0.59 米，灯罩底 0.48 → 0.65 米。底座与另外两盏灯都保持原样。决定试这个范围时，使用返回的 `next` 参数数组，将 NEW 换成新目录。也可以直接调用 retry 让脚本自行选择第一个通过的范围。
+
+```sh
+"$forge" focus-retry "$d/leaf" "$d/whole"
+"$forge" focus-review "$d/whole" "$d/round"
+"$forge" focus-apply "$d/round"
+```
+
+`focus-retry` 会重新试算当前输入，保留原工作集，把 `{"shaft":{"height":0.49}}`、已有意图和新范围的原件、预览放入新工作集。写回意图只有柱高。选取和重试之间如改过参数，以重试时的输入为准。原版预览和应用仍会执行各自的检查。不能将重试目录放在原工作集内。已有 swap 或已保存的轮次请用原流程。
+
+- 看 `status` 决定下一步。只读命令会把错误也作为 JSON 返回。`invalid` 表示候选无法通过校验，如高度 1.8 米要求整灯高 2.91 米，超过 2.55 米预留。`stale` 表示保存的选区和当前项目不符。`unknown` 可能是源文件不可用、所属调用含外部资源等，见 `error`。重试失败退出非零。
+- `zone` 和 `target` 标识原件，`scope` 是试算通过的最小检查范围，`edit` 是相对该范围的非空增量。`changes` 中 `direct` 标记显式写入目标，其他记录是这次重算测到的跟随变化。`fields` 和 `values` 给出变化字段与部分前后值。`mesh` 对照实际局部原型字节，`relative` 是所属调用内的变换。默认最多列出六条，`omitted` 为省略数，`--all` 补全记录和其余变化值，网格字节不内嵌。
+- 试算重建当前配方或指定区的布局，`nodes` 为原布局节点数。沿真实父链查到负责重放的配方调用 `owner` 为止。`compared` 是该调用原有节点数。仅在调用内比较实际网格，调用外核对布局契约。`complete` 只适用于此范围。不会验证外部文件所代表的几何、相邻区、独立样式或整区 OBJ 预算。`--layout` 不绘制，不核对旧包，`geometry` 和 `complete` 都为 false，建议仍要经过完整检查。
+- SDK 从已校验的 `scene.focus_scope(expanded, id, delta, book)` 取得同类报告，分区还需传入构建该场景时的 `zone~`。宿主负责旧稿核对、处理抛出的非法输入和保存工作集。
+
+在同一份已填好柱高的叶级工作集上，旧流程要失败一次、手填父 ID 和相对键、复制参数，再预览，共三次 CLI。新流程一次只读试算、一次明确重试，无需重填目标或补丁。短路径实测旧流程标准输出共 524 字节，还需自行比较两份共 17,979 字节的局部布局才能看到具体跟随关系。新流程两次输出共 1,081 字节。两种方式都只额外写出整灯原版和预览，各 1,280 面。试算会在内存中绘制局部，重试也会重验，不能据此推断计算更快。
+
+运行 `python3 scripts/scope_test.py` 复测。追加 `--keep 新目录` 可保留 JSON、原始工作集、重试预览和复核副本。覆盖旋转分区同名灯具、旅行箱 24 条变化和失败前的旧预览。
