@@ -99,7 +99,15 @@ fn Project::definition(
   at : String,
 ) -> Definition raise {
   guard self.entries.get(id) is Some(d) else {
-    raise @forge.Invalid(at + ": missing exact project reference " + id)
+    let query = id.rev_before("@").map(s => s.to_owned()).unwrap_or(id)
+    raise @forge.Invalid(
+      at +
+      ": missing exact project reference " +
+      id +
+      " (try forge list " +
+      query +
+      ", check namespace and version)",
+    )
   }
   d
 }
@@ -232,71 +240,80 @@ pub fn Project::expand(self : Project, data : Json) -> Json raise {
 }
 
 ///|
+fn Project::summary(
+  self : Project,
+  id : String,
+  d : Definition,
+  book : @forge.Catalog,
+) -> Obj {
+  // Follow aliases for classification only. Expansion performs strict
+  // cycle and version checks when the definition is requested.
+  let mut target = d
+  let tags = d.tags.copy()
+  let mut purpose = d.purpose
+  let seen : Map[String, Bool] = Map([])
+  for _ in 0..<32 {
+    guard target.raw.get("ref") is Some(String(link)) &&
+      !seen.contains(link) &&
+      self.entries.get(link) is Some(next) else {
+      break
+    }
+    seen[link] = true
+    target = next
+    if purpose == "预设" {
+      purpose = next.purpose
+    }
+    for tag in next.tags {
+      if !tags.contains(tag) {
+        tags.push(tag)
+      }
+    }
+  }
+  if target.raw.get("source") is Some(String(source)) &&
+    book.get(source) is Some(entry) {
+    if purpose == "预设" {
+      purpose = entry.purpose
+    }
+    for tag in entry.tags {
+      if !tags.contains(tag) {
+        tags.push(tag)
+      }
+    }
+  }
+  {
+    "id": id,
+    "kind": if target.raw.contains("children") {
+      "group"
+    } else {
+      "preset"
+    },
+    "purpose": purpose,
+    "tags": tags,
+    "file": d.origin,
+  }
+}
+
+///|
 pub fn Project::search(
   self : Project,
   query : String,
   book : @forge.Catalog,
 ) -> Array[Json] {
-  let out = []
-  for groups in [true, false] {
-    for id, d in self.entries {
-      // Follow aliases for classification only. Expansion performs strict
-      // cycle and version checks when the definition is requested.
-      let mut target = d
-      let tags = d.tags.copy()
-      let mut purpose = d.purpose
-      let seen : Map[String, Bool] = Map([])
-      for _ in 0..<32 {
-        guard target.raw.get("ref") is Some(String(link)) &&
-          !seen.contains(link) &&
-          self.entries.get(link) is Some(next) else {
-          break
-        }
-        seen[link] = true
-        target = next
-        if purpose == "预设" {
-          purpose = next.purpose
-        }
-        for tag in next.tags {
-          if !tags.contains(tag) {
-            tags.push(tag)
-          }
-        }
-      }
-      if target.raw.contains("children") != groups {
-        continue
-      }
-      if target.raw.get("source") is Some(String(source)) &&
-        book.get(source) is Some(entry) {
-        if purpose == "预设" {
-          purpose = entry.purpose
-        }
-        for tag in entry.tags {
-          if !tags.contains(tag) {
-            tags.push(tag)
-          }
-        }
-      }
-      let info : Json = {
-        "id": id,
-        "kind": if groups {
-          "group"
-        } else {
-          "preset"
-        },
-        "purpose": purpose,
-        "tags": tags,
-        "file": d.origin,
-      }
-      if info
-        .stringify(escape_slash=false)
-        .to_lower()
-        .contains(query.to_lower()) {
-        out.push(info)
+  let groups = []
+  let presets = []
+  let needle = query.to_lower()
+  for id, d in self.entries {
+    let summary = self.summary(id, d, book)
+    let info = Json::object(summary)
+    if info.stringify(escape_slash=false).to_lower().contains(needle) {
+      if summary.get("kind") is Some(String("group")) {
+        groups.push(info)
+      } else {
+        presets.push(info)
       }
     }
   }
-  out
+  groups + presets
 }
 
 ///|
@@ -315,15 +332,22 @@ pub fn Project::show(
   }
   let resolved = self.expand(example)
   let scene = build(resolved, book)
-  let spec : Obj = {
-    "id": key,
-    "purpose": d.purpose,
-    "tags": d.tags,
-    "file": d.origin,
-    "definition": Json::object(d.raw),
-    "assets": scene.asset_table(),
-    "example": example,
+  // Keep the complete definition and dependency table after the short,
+  // directly usable example. Measure its actual root without drawing a mesh.
+  let spec = self.summary(key, d, book)
+  let bounds = scene.nodes[0].bounds
+  spec["version"] = Json::string(d.version)
+  let footprint : Obj = {
+    "unit": "m",
+    "size": bounds.size.map(v => v.to_json()).unwrap_or(Json::null()),
+    "radius": bounds.radius.map(v => Json::number(v)).unwrap_or(Json::null()),
+    "anchor": bounds.anchor.to_json(),
   }
+  if bounds.cylinder_height is Some(h) {
+    footprint["cylinderHeight"] = Json::number(h)
+  }
+  spec["footprint"] = Json::object(footprint)
+  spec["example"] = example
   if resolved is Object(root) &&
     root.get("assets") is Some(Array([Object(first), ..])) &&
     first.get("source") is Some(String(s)) {
@@ -351,5 +375,7 @@ pub fn Project::show(
     }
     spec["rules"] = Json::object(options)
   }
+  spec["definition"] = Json::object(d.raw)
+  spec["assets"] = Json::array(scene.asset_table())
   Json::object(spec)
 }

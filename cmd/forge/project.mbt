@@ -6,8 +6,41 @@ fn read(file : String) -> Json raise {
 }
 
 ///|
-fn discover() -> @recipe.Project raise {
+const INDEX = "forge.index.json"
+
+///|
+/// Only accept explicit, project-relative files. Check each component before
+/// following the next one so a symlink cannot redirect a registered folder.
+fn indexed_file(path : String, at : String) -> Bool raise {
+  if !path.has_suffix(".json") ||
+    path.contains_any(chars=":\\\u0000") ||
+    path == INDEX ||
+    path.split("/").any(s => s == "" || s == "." || s == "..") {
+    raise @core.Invalid(
+      at + ": expected relative .json recipe path, got " + path,
+    )
+  }
+  let mut prefix = ""
+  for segment in path.split("/") {
+    prefix = prefix + segment.to_owned()
+    if !@fs.path_exists(prefix) {
+      return false
+    }
+    let expected = if prefix == path { @fs.Regular } else { @fs.Directory }
+    if @fs.kind(prefix, follow_symlink=false) != expected {
+      raise @core.Invalid(
+        at + ": expected regular file without symlinks: " + path,
+      )
+    }
+    prefix += "/"
+  }
+  true
+}
+
+///|
+fn discover(missing? : Array[String]) -> @recipe.Project raise {
   let project = @recipe.Project::new()
+  let seen : Map[String, Bool] = Map([])
   for dir in ["project", "examples"] {
     if !@fs.path_exists(dir) {
       continue
@@ -19,8 +52,44 @@ fn discover() -> @recipe.Project raise {
       let path = dir + "/" + file
       if @fs.is_file(path) {
         project.add(read(path), name.to_owned(), path)
+        seen[path] = true
       }
     }
+  }
+  if !@fs.path_exists(INDEX) {
+    return project
+  }
+  if @fs.kind(INDEX, follow_symlink=false) != @fs.Regular {
+    raise @core.Invalid(INDEX + ": expected a regular file")
+  }
+  guard read(INDEX) is Object(doc) &&
+    doc.get("recipes") is Some(Array(files)) &&
+    doc.length() == 1 else {
+    raise @core.Invalid(
+      INDEX + ": expected only a recipes array of relative .json paths",
+    )
+  }
+  for i, item in files {
+    let at = INDEX + ".recipes[\{i}]"
+    guard item is String(path) else {
+      raise @core.Invalid(at + ": expected relative .json recipe path")
+    }
+    if seen.contains(path) {
+      raise @core.Invalid(at + ": duplicate recipe path " + path)
+    }
+    seen[path] = true
+    if !indexed_file(path, at) {
+      // An unselected zone may be absent. Exact references still have to
+      // resolve, and full catalog queries report stale registrations.
+      if missing is Some(skipped) {
+        skipped.push(path)
+        continue
+      }
+      raise @core.Invalid(at + ": missing recipe " + path)
+    }
+    let file = path.rev_after("/").map(s => s.to_owned()).unwrap_or(path)
+    let name = file.strip_suffix(".json").unwrap().to_owned()
+    project.add(read(path), name, path)
   }
   project
 }
@@ -29,12 +98,23 @@ fn discover() -> @recipe.Project raise {
 fn load_recipe(path : String) -> Json raise {
   let doc = read(path)
   if doc is Object(m) && m.get("assets") is Some(Array(items)) {
-    if m.contains("namespace") || m.contains("about") || m.contains("version") {
-      return discover().expand(doc)
-    }
-    for item in items {
-      if item is Object(a) && a.contains("ref") {
-        return discover().expand(doc)
+    if m.contains("namespace") ||
+      m.contains("about") ||
+      m.contains("version") ||
+      items.any(item => item is Object(a) && a.contains("ref")) {
+      let missing = []
+      let project = discover(missing~)
+      return project.expand(doc) catch {
+        @core.Invalid(msg) if !missing.is_empty() =>
+          raise @core.Invalid(
+            msg +
+            " (missing files in " +
+            INDEX +
+            ": " +
+            missing.join(", ") +
+            ")",
+          )
+        err => raise err
       }
     }
   }

@@ -3,7 +3,19 @@
   "seed": 437,
   "namespace": "harbor",
   "version": "1",
-  "about": {"ochre": {"purpose": "单层商铺", "tags": ["双岸", "河港"]}, "mint": {"purpose": "带阳台的两层店铺", "tags": ["双岸", "河港"]}, "ivory": {"purpose": "高楼层店铺", "tags": ["双岸", "河港"]}, "shopfront": {"purpose": "花箱、窗格和店门组合", "tags": ["双岸", "河港"]}, "upper": {"purpose": "带栏杆的三扇楼窗", "tags": ["双岸", "河港"]}, "boat": {"purpose": "带救生圈的小船", "tags": ["双岸", "河港"]}, "boulevard": {"purpose": "主路灯具", "tags": ["双岸", "河港"]}},
+  "about": {
+    "ochre": {"purpose": "赭色单层商铺", "tags": ["双岸", "河港", "港口", "店铺", "建筑", "房屋"]},
+    "mint": {"purpose": "薄荷绿两层商铺，带阳台", "tags": ["双岸", "河港", "港口", "店铺", "建筑", "房屋"]},
+    "ivory": {"purpose": "象牙白高楼层商铺", "tags": ["双岸", "河港", "港口", "店铺", "建筑", "房屋"]},
+    "shopfront": {"purpose": "花箱、窗格、遮阳篷和店门组合", "tags": ["双岸", "河港", "门面", "店面"]},
+    "shopSign": {"purpose": "店门上方的招牌底板", "tags": ["店招", "招牌"]},
+    "upper": {"purpose": "带栏杆的三扇楼窗", "tags": ["双岸", "河港", "阳台"]},
+    "boat": {"purpose": "带救生圈的小船", "tags": ["双岸", "河港", "港口", "码头"]},
+    "boulevard": {"purpose": "主路灯具", "tags": ["双岸", "河港", "路灯"]},
+    "orchard": {"purpose": "嫩绿行道树", "tags": ["河港", "植被", "树木"]},
+    "copper": {"purpose": "橙色行道树", "tags": ["河港", "植被", "树木"]},
+    "bay": {"purpose": "深绿行道树", "tags": ["河港", "植被", "树木"]}
+  },
   "assets": [
     {"id":"land","source":"forge/brick@1.0.0","params":{"width":16,"height":0.58,"depth":11.8,"color":[116,163,91],"variation":0}},
     {"id":"water","source":"forge/brick@1.0.0","params":{"width":16,"height":0.28,"depth":4,"color":[37,162,178],"variation":0}},
