@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' blob:; style-src 'unsafe-inline'; img-src data: blob:">
+<title>创作手记</title>
+<style>
+:root{--ink:#502940;--jam:#b63752;--paper:#fff8e9;--rose:#ffe0d1;--line:#efdaca;--edge:clamp(14px,2vw,32px);--curve:22px}
+*{box-sizing:border-box}
+html,body{margin:0;overflow:hidden;background:#b9dddb;color:var(--ink);font:15px/1.55 "PingFang SC","Microsoft YaHei",system-ui,sans-serif}
+canvas{position:fixed;inset:0;touch-action:none;cursor:grab}canvas:active{cursor:grabbing}
+svg{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;width:19px;height:19px;flex:none}
+button,input{color:inherit;background:none;font:inherit;font-size:14px;border:0;border-radius:99px}
+button{display:inline-flex;align-items:center;justify-content:center;gap:6px;font-weight:600;padding:9px 14px;cursor:pointer;white-space:nowrap;transition:background .14s,color .14s;user-select:none;touch-action:manipulation}
+button:hover{background:var(--rose)}button:disabled{opacity:.46;cursor:default}
+button[aria-pressed=true],.hot,.hot:hover{color:#fff9ec;background:var(--jam)}
+button:focus-visible,input:focus-visible{outline:3px solid #007b81}
+button:active{transform:translateY(1px)}
+[hidden]{display:none!important}
+.panel{background:var(--paper);border-radius:var(--curve);border:1px solid #fffefa;box-shadow:0 3px 0 #64253d36,0 6px 24px #5320311a}
+.row{display:flex;align-items:center;gap:8px}
+#name{display:flex;align-items:center;gap:12px;position:fixed;top:var(--edge);left:var(--edge);color:#5e2941;text-shadow:0 1px 5px #fff6ea,0 0 15px #fff6eac9}
+#emblem{width:49px;height:49px;color:#fff9e7;background:var(--jam);border:3px solid var(--paper);padding:7px;border-radius:100%;box-shadow:0 3px 0 #60244135;transform:rotate(-9deg)}
+h1,h2,p{margin:0}h1{font-size:clamp(21px,2vw,32px);font-weight:900;line-height:1.2;letter-spacing:.04em;max-width:24vw;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#edition{font-size:12px;font-weight:700;letter-spacing:.07em}
+#views,#steps{display:flex;overflow-x:auto;scrollbar-width:none;gap:2px;padding:5px}
+#views{position:fixed;top:var(--edge);left:50%;transform:translateX(-50%);border-radius:50px;max-width:46vw}
+#views button{padding:8px 15px}
+#actions{position:fixed;right:var(--edge);top:var(--edge);padding:4px;border-radius:44px;gap:0}
+#actions button{height:39px}
+#actions b{color:var(--jam)}
+#track{position:fixed;bottom:var(--edge);left:50%;transform:translateX(-50%);width:min(620px,100vw - var(--edge) * 2);padding:3px 7px 8px}
+#steps{border-bottom:1px solid var(--line);padding:6px 2px;gap:6px}
+#steps button{flex-grow:1;padding:8px 17px;gap:9px}
+#steps span{font-size:12px;letter-spacing:.06em;font-weight:800;color:var(--jam)}
+#steps [aria-pressed=true] span{color:#ffdbc3}
+#blurb{padding:6px 9px 0 12px;justify-content:space-between;gap:14px}
+#summary{font-size:14px;max-width:42em}
+#compare,.soft{color:#912b46;background:var(--rose);font-size:13px;padding:7px 12px}
+#compare{touch-action:none;-webkit-touch-callout:none}
+#compare svg{width:16px;height:16px}
+#compare[aria-pressed=true]{color:white;background:var(--jam)}
+#hint,#notice,#loading{position:fixed;font-size:13px;padding:7px 14px;color:#fffaf4;background:#44263bde;border-radius:50px;text-align:center;left:50%;transform:translateX(-50%);width:max-content;max-width:92vw;pointer-events:none}
+#hint{left:var(--edge);bottom:var(--edge);transform:none}
+#notice{top:calc(var(--edge) + 64px);z-index:3}
+#loading{top:47%;font-size:16px}
+#marker{position:fixed;pointer-events:none;width:22px;height:22px;transform:translate(-50%,-50%);border-radius:50%;border:3px solid white;background:var(--jam);box-shadow:0 2px 2px #47233162,0 0 0 7px #ffabac75}
+aside{position:fixed;right:var(--edge);top:calc(var(--edge) + 65px);padding:18px;width:min(340px,100vw - var(--edge) * 2);max-height:calc(100dvh - 120px);overflow:auto}
+aside .close{position:absolute;top:12px;right:12px;padding:7px}
+aside button{font-size:13px}
+aside h2{font-size:18px;margin-right:32px;overflow-wrap:anywhere}
+aside p{font-size:13px;line-height:1.6;color:#80566a;margin:6px 0 12px;overflow-wrap:anywhere}
+#where,#coords{font-size:12px;color:#80566a;overflow-wrap:anywhere}
+#coords{margin-bottom:13px}
+#note,#build{margin-top:10px}
+#build{width:100%;border:1px solid #e7bfb8}
+#note input{flex:1;min-width:0;background:white;border:1px solid #eec8c1;padding:10px 12px;font-size:16px}
+#list article{padding:6px 0 8px;border-top:1px dashed #e8c9bf}
+#list article button:first-child{text-align:left;align-items:flex-start;flex-direction:column;white-space:normal;border-radius:10px;flex:1;overflow-wrap:anywhere;min-width:0;padding:9px}
+#list span{font-weight:400;font-size:13px;color:#80566a}
+#list button:last-child{color:#8b5b69;padding:8px}
+#storage{padding:6px 0 0;justify-content:space-between}
+#storage button{padding:8px 10px}
+#walkpad{position:fixed;bottom:calc(var(--edge) + 53px);left:var(--edge);width:120px;display:grid;grid-template-columns:repeat(3,40px)}
+#walkpad button{touch-action:none;font-size:18px;padding:6px}
+#walkpad button:first-child{grid-column:2}
+#walkpad button:nth-child(2){grid-column:1}
+body.clean main{display:none}
+@media (max-width:1240px){
+  #hint{left:50%;transform:translateX(-50%);bottom:calc(var(--edge) + 122px)}
+}
+@media (max-width:1040px){
+  #views button{padding:8px 11px}
+  #actions button{padding:6px 10px}
+  #actions{gap:0}
+  #walkpad{bottom:165px}
+}
+@media (min-width:841px){#pick.left{left:var(--edge);right:auto}}
+@media (max-width:840px){
+  #pick.above{top:124px;bottom:auto;max-height:45dvh}
+  #views{top:calc(var(--edge) + 55px);max-width:95vw;padding:3px}
+  #views button{font-size:13px;padding:8px 12px}
+  #emblem{width:40px;height:40px;padding:4px}
+  #name{gap:7px}h1{max-width:35vw}
+  #edition{font-size:10px}
+  #actions button{padding:6px 9px;height:34px;font-size:13px;gap:4px}
+  #actions svg{width:17px;height:17px}
+  #steps button{padding:6px 8px;flex-direction:column;gap:0;font-size:13px;flex-basis:0;border-radius:15px}
+  #steps span{font-size:10px}
+  #steps{gap:1px}
+  #track{padding:1px 5px 7px;width:calc(100vw - var(--edge) * 2)}
+  #blurb{padding:6px 5px 0 7px;gap:5px}
+  #summary{font-size:12px}
+  #compare{font-size:12px;padding:7px 9px}
+  #compare svg{display:none}
+  #hint{font-size:12px;bottom:159px;left:50%;transform:translateX(-50%)}
+  #notice{top:125px}
+  aside{top:auto;bottom:var(--edge);max-height:65dvh}
+  body:has(aside:not([hidden])) #track,body:has(aside:not([hidden])) #hint{display:none}
+}
+@media (max-width:430px){
+  #steps button{font-size:12px;padding:6px 5px}
+  #name h1{max-width:30vw}
+  #actions button{padding:6px 7px}
+}
+@media (max-height:520px){
+  #views,#name,#actions{top:8px}
+  #views{max-width:40vw}
+  #hint,#blurb{display:none}
+  #track{bottom:6px;padding:0 4px}
+  #steps button{flex-direction:row;gap:5px}
+  #walkpad{bottom:74px}
+}
+</style>
+<body>
+<main>
+  <div id="marker" hidden></div>
+  <header id="name">
+    <svg id="emblem" viewBox="0 0 24 24"><circle cx="12" cy="10" r="4"/><path d="M12 2v2M4 10h2m12 0h2M6 4l1.5 1.5M18 4l-1.5 1.5M2 16q2.5-3 5 0t5 0t5 0t5 0M3 20q2.2-2 4.5 0t4.5 0t4.5 0t4.5 0"/></svg>
+    <div><h1 id="title"></h1><div id="edition"></div></div>
+  </header>
+  <nav class="panel" id="views" aria-label="镜头"></nav>
+  <div class="panel row" id="actions">
+    <button id="walk" title="进入街道，WASD 移动"><svg viewBox="0 0 24 24"><circle cx="14" cy="4" r="2"/><path d="m6 13 2-4 5-1 3 4 4 1m-7-5-2 7 4 3 1 4m-5-7-2 5-5 1"/></svg>漫游</button>
+    <button id="book"><svg viewBox="0 0 24 24"><rect x="5" y="3" width="15" height="18" rx="3"/><path d="M3 8h4m-4 4h4m-4 4h4m4-7h5m-5 4h3"/></svg>手记<b id="total"></b></button>
+  </div>
+  <div id="hint">拖动环顾，滚轮拉近 · 点一点，留下想法</div>
+  <section class="panel" id="track">
+    <nav id="steps" aria-label="创作时间线"></nav>
+    <div class="row" id="blurb">
+      <p id="summary" aria-live="polite"></p>
+      <button id="compare"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="13" height="13" rx="3"/><path d="M9 20h10a2 2 0 0 0 2-2V9"/></svg><span>按住看上稿</span></button>
+    </div>
+  </section>
+  <div class="panel" id="walkpad" hidden><button data-key="w">↑</button><button data-key="a">←</button><button data-key="s">↓</button><button data-key="d">→</button></div>
+  <aside id="pick" class="panel" hidden>
+    <button class="close" aria-label="关闭点位">✕</button>
+    <h2 id="object"></h2>
+    <div id="where"></div><div id="coords"></div>
+    <div class="row"><button id="like" class="soft">♡ 喜欢</button><button class="soft" id="keep">请求保留</button><button class="undo">撤销</button></div>
+    <form class="row" id="note"><input id="text" placeholder="这个位置可以……" aria-label="点位留言" maxlength="500" required><button class="hot" id="submit-note">留言</button></form>
+    <button id="build">在这里建…</button>
+    <p>记录在本地手记。保留请求需交给作者确认，当前模型仍可修改。</p>
+  </aside>
+  <aside id="journal" class="panel" hidden>
+    <button class="close" aria-label="关闭手记">✕</button>
+    <h2>我的手记</h2>
+    <p id="intro"></p>
+    <div id="list"></div>
+    <div class="row" id="storage"><button class="undo">撤销</button><button id="restore">导入手记</button><button class="hot" id="export">导出 JSON</button></div>
+    <input type="file" id="file" accept=".json" hidden>
+  </aside>
+  <div id="notice" role="status" hidden></div>
+</main>
+<div id="loading">正在打开这片世界…</div>
+<script id="data" type="application/json">/* DATA */</script>
+<script type="module">/* APP */</script>
+</body>
+</html>

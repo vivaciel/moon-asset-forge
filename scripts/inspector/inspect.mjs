@@ -6,6 +6,7 @@ addEventListener('unhandledrejection',e=>{
 const [packs, sources, options, [core, rendererModule, orbitModule]] = JSON.parse(id('data').textContent);
 const model=options.model===true;
 id('data').remove();
+// <forge:init>
 const moduleURL = code => URL.createObjectURL(new Blob([code], {type:'text/javascript'}));
 const threeURL = moduleURL(rendererModule.replaceAll('./three.core.min.js', moduleURL(core)));
 const T = await import(threeURL);
@@ -25,7 +26,9 @@ orbit.maxPolarAngle = model ? Math.PI : Math.PI*.505;
 orbit.zoomToCursor = true;
 orbit.screenSpacePanning = true;
 const matrix = row => new T.Matrix4().compose(v(...row.position),new T.Quaternion(...row.rotation),v(...row.scale));
+// </forge:init>
 const prototypes = new Map(), buckets = new Map(), materials = new Map(), unresolved = new Map();
+// <forge:batches>
 const bounds = new T.Box3();
 let n = 0, drawn = 0;
 for(const pack of packs){
@@ -149,7 +152,9 @@ for(const {rows,matKey,info} of buckets.values()){
   world.add(batch);
   renderables.push(batch);
 }
+// </forge:batches>
 if(unresolved.size)id('missing').textContent='未加载的外部资源 · '+[...unresolved].map(([k,total])=>k+' × '+total).slice(0,4).join(' / ');
+// <forge:light>
 const center=bounds.getCenter(v()), extent=bounds.getSize(v());
 const span=Math.max(model ? 1e-8 : 1,extent.length());
 camera.far=model ? span*24 : Math.max(120,span*6);
@@ -193,6 +198,7 @@ const post=new T.Scene(), ortho=new T.OrthographicCamera(-1,1,1,-1,0,1);
 const uniforms={pixels:{value:target.texture},depthTex:{value:target.depthTexture},
   clip:{value:new T.Vector2(camera.near,camera.far)},invP:{value:camera.projectionMatrixInverse},
   radius:{value:Math.min(0.42,span*.019)},unit:{value:model ? Math.min(span,1) : 1}};
+// </forge:light>
 const finishing=new T.ShaderMaterial({uniforms,depthTest:false,depthWrite:false,
 vertexShader:'varying vec2 tex; void main(){tex=uv;gl_Position=vec4(position.xy,0.,1.);}',
 fragmentShader:`

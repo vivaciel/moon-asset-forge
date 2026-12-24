@@ -26,6 +26,9 @@ jobs:
           python3 scripts/review.py
           python3 scripts/options_test.py
           python3 scripts/scenes.py
+          python3 studies/tide/make.py
+          python3 studies/tide/check.py
+          python3 scripts/journey/test_notes.py out/tide/story.json
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
