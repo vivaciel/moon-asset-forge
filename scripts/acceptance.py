@@ -396,6 +396,26 @@ def housing():
     print("OK  actual brick boxes, support planes, roof, gaps, limit and reservation")
 
 
+def legacy_reservation():
+    data = {"format":1,"seed":12,"assets":[{"id":"s","source":"forge/brick@1.0.0",
+            "params":{"width":3,"height":0.2,"depth":1}}],
+            "scene":[{"id":"bay","rule":"forge/pave@1.0.0","asset":"s","reserve":[5,1,1],"width":15,"depth":1}],
+            "edits":[{"id":"bay/r0c1","asset":"s","params":{"width":4}}]}
+    _,layout,obj = export(data,"build")
+    rows = json.loads(layout)["instances"]
+    assert [n["size"][0] for n in rows] == [3,4,3]
+    assert [n["position"][0] for n in rows] == [2.5,7.5,12.5]
+    xs = [v[0] for v in vertices(obj)[8:16]]
+    assert (min(xs),max(xs)) == (5.5,9.5)
+    data["edits"][0]["params"]["width"] = 6
+    export(data,error="exceeds reservation")
+    del data["scene"][0]["reserve"]
+    for width in (4,6):
+        data["edits"][0]["params"]["width"] = width
+        export(data,error="changes footprint")
+    print("OK  explicit reservation for legacy leaf, strict fallback")
+
+
 if __name__ == "__main__":
     subprocess.run(["moon", "build", "--target", "native", "--debug"], cwd=ROOT, check=True)
     assert "forge/pave" in run("list", "编织")
@@ -409,3 +429,4 @@ if __name__ == "__main__":
     refinement()
     lamp_row()
     housing()
+    legacy_reservation()

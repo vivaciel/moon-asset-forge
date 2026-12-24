@@ -69,13 +69,15 @@ fn Scene::place(
         edit.params,
         edit.path + ".params",
         Map([]),
+        reserve?,
       )
       self.edits.remove(id)
       (overlay(patch, edit.params), edit.path + ".params")
     }
     None => (patch, path + ".override")
   }
-  if a.kind is Built(e, base) && e.algorithm is Component(_, _) {
+  if a.kind is Built(e, base) &&
+    (e.algorithm is Component(_, _) || reserve is Some(_)) {
     let part = self.runtime.run(
       id,
       e.id,
@@ -166,6 +168,7 @@ pub fn build(data : Json, book : @forge.Catalog) -> Scene raise {
           c.patch,
           "\{a.path}.children[\{i}].override",
           Map([]),
+          reserve?=c.reservation(),
         )
       }
     }
@@ -213,6 +216,7 @@ pub fn build(data : Json, book : @forge.Catalog) -> Scene raise {
       child.patch,
       path + ".override",
       Map([]),
+      reserve?=child.reservation(),
     )
     scene.expand_child(child, None, @forge.vec(0, 0, 0), Map([]), Map([]), base)
   }

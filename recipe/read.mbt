@@ -239,15 +239,24 @@ fn validate_patch(
   patch : Obj,
   path : String,
   checked : Map[String, Bool],
+  reserve? : @forge.Footprint,
 ) -> Unit raise {
-  if patch.is_empty() || checked.contains(name) {
+  if patch.is_empty() || (reserve is None && checked.contains(name)) {
     return
   }
-  checked[name] = true
+  if reserve is None {
+    checked[name] = true
+  }
   let a = asset_at(assets, name, path)
   match a.kind {
     Built(e, base) =>
-      if e.algorithm is Component(_, _) {
+      if reserve is Some(_) && e.algorithm is Generator(describe, _) {
+        describe(e.resolve(merge(base, patch), path)).check_slot(
+          a.bounds,
+          path,
+          reserve?,
+        )
+      } else if e.algorithm is Component(_, _) {
         ignore(e.resolve(merge(base, patch), path))
       } else {
         ignore(e.refine(base, patch, path, a.bounds))
@@ -257,8 +266,23 @@ fn validate_patch(
     Group(children, _) => {
       let (common, _) = split_group(children, patch, path)
       for child in children {
-        validate_patch(assets, child.asset, common, path, checked)
+        validate_patch(
+          assets,
+          child.asset,
+          common,
+          path,
+          checked,
+          reserve?=child.reservation(),
+        )
       }
     }
+  }
+}
+
+///|
+fn Child::reservation(self : Child) -> @forge.Footprint? {
+  match self.layout {
+    Some(l) => l.reserve
+    None => None
   }
 }
