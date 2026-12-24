@@ -8,7 +8,7 @@ from pathlib import Path
 import sys
 
 sys.dont_write_bytecode = True
-from build import check, load_pack, name, numbers, within
+from build import check, load_pack, name, numbers, within  # noqa: E402 (import local helper after bytecode setup)
 
 
 def read(file):

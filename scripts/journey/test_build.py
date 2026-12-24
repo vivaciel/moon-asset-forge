@@ -8,7 +8,7 @@ import sys
 import tempfile
 
 sys.dont_write_bytecode = True
-from build import build, load_story
+from build import build, load_story  # noqa: E402 (import local helper after bytecode setup)
 
 
 def verify(root, forge, three):

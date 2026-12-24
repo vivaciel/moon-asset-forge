@@ -493,6 +493,14 @@ def generate():
     DATA['edits'].append(dict(id='avenue/mark1', asset='linden', params=dict(height=2.34, taper=.59)))
     coffeehouse()
     harbor()
+    # 以组合的用途命名，方便 list 按中文检索。登记时只带走选中的依赖。
+    DATA['about'] = {
+        'bridgeDeck': dict(purpose='带护栏和桩柱的木桥面', tags=['栈桥', '步桥', '峡谷', '莓铃湾']),
+        'wheel': dict(purpose='四叶风车叶轮，轴向为局部 +Y', tags=['风力', '风车', '叶片', '机械']),
+        'windmill': dict(purpose='带四叶风车的磨坊', tags=['面粉坊', '风车', '建筑']),
+        'beaconTower': dict(purpose='带舷窗、围栏与透镜的灯塔', tags=['航标', '海边', '地标']),
+        'coffee': dict(purpose='带遮阳篷和两组露台桌椅的咖啡馆外立面', tags=['咖啡店', '餐饮', '露台']),
+    }
     stage('树下咖啡馆', '沿海开一间带露台的咖啡馆。修矮路口那棵香樟，收窄树冠，让进镇路上看得见塔灯。')
     write(OUT/'story.json', STORY)
 
