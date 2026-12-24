@@ -54,3 +54,98 @@ test "world SDK loads chosen zone, stable mixed slots and transformed world posi
     "outside zone",
   )
 }
+
+///|
+test "zone checks both ends of each tilted cylinder after edits, rotation and scale" {
+  let book = @project.catalog()
+  let zone = @recipe.World::new({
+    "format": 1,
+    "seed": 7,
+    "zones": [{ "id": "z", "recipe": "test.json", "width": 1, "depth": 1 }],
+  }).zone("z")
+  fn build(
+    x : Double,
+    yaw : Double,
+    scale : Double,
+    height : Double,
+  ) -> Unit raise {
+    let doc : Json = {
+      "format": 1,
+      "seed": 1,
+      "assets": [
+        {
+          "id": "rod",
+          "source": "forge/lathe@1.0.0",
+          "params": { "radius": 0.1, "height": 0.3 },
+        },
+      ],
+      "scene": [
+        {
+          "id": "bar",
+          "asset": "rod",
+          "position": [x, 0, x],
+          "pitch": 90,
+          "yaw": yaw,
+          "scale": scale,
+        },
+      ],
+      "edits": [{ "id": "bar", "asset": "rod", "params": { "height": height } }],
+    }
+    ignore(zone.build(doc, book))
+  }
+  // The second cap moves past z=1 solely because of the instance edit.
+  build(0.5, 0, 1.5, 0.3)
+  fails_with(() => build(0.5, 0, 1.5, 0.4), "z/bar: outside zone")
+  // A diagonal axis projects the radius to r/sqrt(2) on both ground axes.
+  build(0.08, 45, 1, 0.5)
+  fails_with(() => build(0.06, 45, 1, 0.5), "z/bar: outside zone")
+  fails_with(() => build(0.5, 180, 1, 0.6), "z/bar: outside zone")
+}
+
+///|
+test "a disc without axial extent may only stand upright in a zone" {
+  let zone = @recipe.World::new({
+    "format": 1,
+    "seed": 1,
+    "zones": [{ "id": "z", "recipe": "test.json", "width": 1, "depth": 1 }],
+  }).zone("z")
+  fn build(pitch : Double) -> Unit raise {
+    let doc : Json = {
+      "format": 1,
+      "seed": 1,
+      "assets": [
+        { "id": "d", "external": "vendor/disc", "radius": 0.1, "version": "1" },
+      ],
+      "scene": [
+        {
+          "id": "disc",
+          "asset": "d",
+          "position": [0.5, 0, 0.5],
+          "pitch": pitch,
+        },
+      ],
+    }
+    ignore(zone.build(doc, @project.catalog()))
+  }
+  build(0)
+  fails_with(
+    () => build(90),
+    "z/disc: tilted disc cannot guarantee zone clearance",
+  )
+  fails_with(
+    () => @forge.footprint(cylinder_height=1).check("bad"),
+    "cylinder height",
+  )
+  fails_with(
+    () => @forge.footprint(radius=0.1, cylinder_height=0).check("bad"),
+    "cylinder height",
+  )
+  fails_with(
+    () => {
+      @forge.footprint(size=@forge.vec(1, 1, 1), radius=0.1, cylinder_height=1).check(
+        "bad",
+      )
+    },
+    "cylinder height",
+  )
+}

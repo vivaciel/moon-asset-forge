@@ -15,7 +15,7 @@ pub fn derive_seed(Int32, String) -> Int32
 
 pub fn field(Kind, @json.Json, String, appearance? : Bool) -> Field
 
-pub fn footprint(size? : Vec, radius? : Double, anchor? : Vec) -> Footprint
+pub fn footprint(size? : Vec, radius? : Double, cylinder_height? : Double, anchor? : Vec) -> Footprint
 
 pub fn lookup(Map[String, Entry], String, String) -> Entry raise
 
@@ -89,6 +89,7 @@ pub(all) struct Entry {
 pub fn Entry::describe(Self, full? : Bool) -> @json.Json
 pub fn Entry::plan(Self, Space, Footprint, Map[String, @json.Json], Int32, String) -> Plan raise
 pub fn Entry::refine(Self, Map[String, @json.Json], Map[String, @json.Json], String, Footprint) -> Map[String, @json.Json] raise
+pub fn Entry::refine_measured(Self, Map[String, @json.Json], Map[String, @json.Json], String, Footprint) -> (Map[String, @json.Json], Footprint) raise
 pub fn Entry::resolve(Self, Map[String, @json.Json], String, override_only? : Bool) -> Map[String, @json.Json] raise
 
 pub(all) struct Field {
@@ -101,6 +102,7 @@ pub(all) struct Field {
 pub(all) struct Footprint {
   size : Vec?
   radius : Double?
+  cylinder_height : Double?
   anchor : Vec
 }
 pub fn Footprint::box_size(Self) -> Vec raise

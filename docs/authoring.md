@@ -7,7 +7,7 @@
 最短的完整示例在 [project/trail.mbt](../project/trail.mbt)。从 `marker` 和 `register_trail` 中的第一条登记开始。项目包的 [moon.pkg](../project/moon.pkg) 已将根包别名设为 `@f`。给新物体单开一个 `project/*.mbt` 文件即可。
 
 1. 写 `fn marker(c : @f.Call, p : @f.Params) -> @f.Part raise`，换成自己的函数名。用 `@f.num`、`@f.color` 读取登记并校验过的参数。先从 `p` 算出尺寸，再把同一组值用于占地、连接点和绘制。涉及随机尺寸时先用 `@f.sample(c.seed, "长度")` 决定一次。
-2. 用 `c.part` 返回结果。矩形体用 `@f.footprint(size=@f.vec(宽, 高, 深))`，圆形占地用 `@f.footprint(radius=r)`。尺寸以米计，默认锚点为底面中心。圆形占地只保证水平范围。连接点由作者命名，包含局部位置和方向。
+2. 用 `c.part` 返回结果。矩形体用 `@f.footprint(size=@f.vec(宽, 高, 深))`，圆形占地用 `@f.footprint(radius=r)`。尺寸以米计，默认锚点为底面中心。需要斜放时可用 `@f.footprint(radius=r, cylinder_height=h)` 声明整个造型都在从锚点沿局部 +Y 延伸 h 米的圆柱内。排布仍用半径，分区用完整圆柱检查越界。旧代码若直接写 Footprint 结构体字面量，需补 `cylinder_height: None` 或改用构造函数。连接点由作者命名，包含局部位置和方向。
 3. 将三角网格计算放到 `draw=() => ...` 内。可调用 `@library.box`、`@library.revolve`、`@library.rounded_box`，也可自己写顶点和面。用 `Mesh::append` 合并变换后的网格，`map_vertices` 处理顶点及 RGB。需要保留独立编辑路径时，改用下文的子部件。布局阶段可能多次测量，避免写文件或修改全局状态。
 4. 在本文件定义登记函数。调用 `@f.register(book, ...)`，在 `fields` 一次声明约束、默认值和帮助。新条目选独立完整版本 ID，例如 `studio/marker@1`，填写用途、标签、占地、连接点、依赖和 `Component("project/trail.mbt#marker", marker)` 形式的入口。在 [project/catalog.mbt](../project/catalog.mbt) 的 `catalog()` 中调用自己的登记函数。
 

@@ -647,6 +647,40 @@ def style_family():
     print("OK  shared style upgrade, outward curved normals, retained local shape and material choices")
 
 
+def tilted_cargo():
+    with tempfile.TemporaryDirectory() as temp:
+        root = Path(temp)
+        manifest = root / "map.json"
+        manifest.write_text(json.dumps({"format": 1, "seed": 42, "zones": [
+            {"id": "wharf", "recipe": "goods.json", "width": 16, "depth": 16}
+        ]}))
+        (root / "goods.json").write_text(json.dumps({
+            "format": 1, "seed": 8,
+            "assets": [{"id": "trunk", "ref": "atelier:trunk@1"}],
+            "scene": [{"id": "cargo", "asset": "trunk", "position": [6.86, 0.073, 13.62],
+                       "scale": 0.57, "yaw": 15}]
+        }))
+        run("world", manifest, root)
+        layout = json.loads((root / "wharf/layout.json").read_bytes())
+        run("world-pack", manifest, root, "wharf", ROOT / "worlds/lacquer.json")
+        pack = json.loads((root / "pack-wharf.json").read_bytes())
+        parts = {n["id"]: n for n in pack["instances"]}
+        compare({n["id"]: n for n in layout["instances"]}, parts)
+        assert pack["zone"]["id"] == "wharf"
+        stud = parts["cargo/leftBuckle0Stud"]
+        assert stud["material"] == "gold" and stud["parent"] == "cargo"
+        mesh = json.loads((root / pack["meshes"][stud["mesh"]]).read_bytes())
+        run("world-build", manifest, root, "wharf")
+        points = vertices((root / "wharf/scene.obj").read_bytes())
+        assert points and all(0 <= x <= 16 and 0 <= z <= 16 for x, _, z, *_ in points)
+        xyz = {tuple(round(v, 8) for v in p[:3]) for p in points}
+        assert mesh["positions"]
+        for i in range(0, len(mesh["positions"]), 3):
+            p = transform(parts["cargo"], transform(stud, mesh["positions"][i:i+3]))
+            assert tuple(round(v, 8) for v in p) in xyz
+    print("OK  rotated and scaled cargo with tilted studs in world layout, pack and OBJ")
+
+
 if __name__ == "__main__":
     subprocess.run(["moon", "build", "--target", "native", "--debug"], cwd=ROOT, check=True)
     assert "forge/pave" in run("list", "编织")
@@ -666,3 +700,4 @@ if __name__ == "__main__":
     embedded_yards()
     packs()
     style_family()
+    tilted_cargo()

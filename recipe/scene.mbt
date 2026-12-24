@@ -7,6 +7,7 @@ priv struct Node {
   world : @forge.Transform
   seed : Int32
   config : Obj
+  bounds : @forge.Footprint
   part : @forge.Part?
 }
 
@@ -90,15 +91,16 @@ fn Scene::place(
     self.insert_part(part.place(t), name, parent)
     return
   }
-  let config = match a.kind {
-    Built(entry, defaults) => entry.refine(defaults, input, at, a.bounds)
+  let (config, bounds) = match a.kind {
+    Built(entry, defaults) =>
+      entry.refine_measured(defaults, input, at, a.bounds)
     External(_, _) => {
       if !input.is_empty() {
         raise @forge.Invalid(at + ": external asset has no parameters")
       }
-      input
+      (input, a.bounds)
     }
-    Group(_, defaults) => overlay(defaults, input)
+    Group(_, defaults) => (overlay(defaults, input), a.bounds)
   }
   let world = match parent {
     Some(n) => n.world.compose(t)
@@ -112,6 +114,7 @@ fn Scene::place(
     world,
     seed: @forge.derive_seed(branch, id),
     config,
+    bounds,
     part: None,
   }
   self.nodes.push(node)
@@ -456,6 +459,7 @@ fn Scene::insert_part(
     world,
     seed: part.seed,
     config: part.config,
+    bounds: part.bounds,
     part: Some(part),
   }
   self.nodes.push(node)

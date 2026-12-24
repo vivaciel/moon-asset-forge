@@ -52,7 +52,10 @@ fn lathe_bounds(p : @forge.Params) -> @forge.Footprint raise {
     }
     previous = row.x
   }
-  @forge.footprint(radius=@forge.num(p, "radius"))
+  @forge.footprint(
+    radius=@forge.num(p, "radius"),
+    cylinder_height=@forge.num(p, "height"),
+  )
 }
 
 ///|
@@ -180,7 +183,7 @@ fn lathe_entry() -> @forge.Entry {
     id: "forge/lathe@1.0.0",
     purpose: "绕 Y 轴旋转截面，生成车削实体、空心套环或扭纹构件",
     tags: ["旋转体", "lathe", "轮廓", "柱", "球", "环"],
-    contract: "底部中心，圆形预留半径。截面高度从 0 递增至 1，开孔需要直轴且小于最窄半径。",
+    contract: "底部中心，按半径排布，分区按实际高度的圆柱包围体检查。截面高度从 0 递增至 1，开孔需要直轴且小于最窄半径。",
     fields: {
       "radius": @forge.field(
         Numeric(0.001, 100),

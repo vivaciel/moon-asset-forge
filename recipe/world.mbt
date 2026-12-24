@@ -24,6 +24,33 @@ fn inside(p : @forge.Vec, a : @forge.Area) -> Bool {
 }
 
 ///|
+/// The support of a projected disc along one world axis is the length
+/// of that axis's components along the two rotated radial basis vectors.
+/// Checking both caps bounds the entire convex cylinder without a mesh.
+fn cylinder_inside(
+  t : @forge.Transform,
+  r : Double,
+  h : Double,
+  area : @forge.Area,
+) -> Bool {
+  let radial = { ..t, position: @forge.vec(0, 0, 0), }
+  let u = radial.apply(@forge.vec(r, 0, 0))
+  let v = radial.apply(@forge.vec(0, 0, r))
+  let extent = @forge.vec(
+    (u.x * u.x + v.x * v.x).sqrt(),
+    0,
+    (u.z * u.z + v.z * v.z).sqrt(),
+  )
+  for center in [t.position, t.apply(@forge.vec(0, h, 0))] {
+    if !inside(center.plus(extent), area) ||
+      !inside(center.plus(extent.times(-1)), area) {
+      return false
+    }
+  }
+  true
+}
+
+///|
 /// Rectangular zones use a common ground plane. Quarter turns keep
 /// boundaries axis aligned and avoid ambiguous ownership at shared edges.
 pub fn World::new(data : Json) -> World raise {
@@ -146,12 +173,9 @@ pub fn Zone::build(
     e => raise e
   }
   for n in scene.nodes {
-    let b = match n.part {
-      Some(part) => part.bounds
-      None => asset_at(scene.assets, n.asset, n.id).bounds
-    }
-    let t = n.world
     let path = self.id + "/" + n.id
+    let b = n.bounds
+    let t = n.world
     t.validate(path)
     if b.size is Some(s) {
       for x in [-s.x / 2, s.x / 2] {
@@ -164,6 +188,12 @@ pub fn Zone::build(
         }
       }
     } else if b.radius is Some(r) {
+      if b.cylinder_height is Some(h) {
+        if !cylinder_inside(t, r, h, self.area) {
+          raise @forge.Invalid(path + ": outside zone")
+        }
+        continue
+      }
       if t.axis.x.abs() + t.axis.z.abs() > 1.0e-8 {
         raise @forge.Invalid(
           path + ": tilted disc cannot guarantee zone clearance",

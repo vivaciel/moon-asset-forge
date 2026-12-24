@@ -102,6 +102,18 @@ pub fn Footprint::check(self : Footprint, path : String) -> Unit raise {
   if self.radius is Some(r) && (!r.is_finite() || r < 0.001 || r > 10000) {
     raise Invalid(path + ": invalid radius")
   }
+  if self.cylinder_height is Some(h) &&
+    (
+      self.radius is None ||
+      self.size is Some(_) ||
+      !h.is_finite() ||
+      h <= 0 ||
+      h > 10000
+    ) {
+    raise Invalid(
+      path + ": expected circular footprint and positive cylinder height",
+    )
+  }
   if !self.anchor.finite() {
     raise Invalid(path + ": invalid anchor")
   }

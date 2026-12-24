@@ -85,6 +85,9 @@ pub fn color(p : Params, key : String) -> Vec {
 pub(all) struct Footprint {
   size : Vec?
   radius : Double?
+  // Optional geometric envelope above a circular base, along anchored +Y.
+  // It is independent of horizontal rule spacing and strict slot identity.
+  cylinder_height : Double?
   anchor : Vec
 }
 
@@ -92,9 +95,10 @@ pub(all) struct Footprint {
 pub fn footprint(
   size? : Vec,
   radius? : Double,
+  cylinder_height? : Double,
   anchor~ : Vec = vec(0, 0, 0),
 ) -> Footprint {
-  { size, radius, anchor, }
+  { size, radius, cylinder_height, anchor, }
 }
 
 ///|
@@ -294,8 +298,21 @@ pub fn Entry::refine(
   path : String,
   expected : Footprint,
 ) -> Params raise {
+  self.refine_measured(base, patch, path, expected).0
+}
+
+///|
+/// Return the exact envelope from validating the edited instance. A cylinder's
+/// height can change while its horizontal layout radius remains unchanged.
+pub fn Entry::refine_measured(
+  self : Entry,
+  base : Params,
+  patch : Params,
+  path : String,
+  expected : Footprint,
+) -> (Params, Footprint) raise {
   if patch.is_empty() {
-    return base
+    return (base, expected)
   }
   let config = base.copy()
   for k, v in patch {
@@ -309,6 +326,7 @@ pub fn Entry::refine(
     Invalid(msg) => raise Invalid(path + ": " + msg)
     e => raise e
   }
+  actual.check(path)
   if actual.size != expected.size ||
     actual.radius != expected.radius ||
     actual.anchor != expected.anchor {
@@ -324,5 +342,5 @@ pub fn Entry::refine(
     }
     raise Invalid(path + ": changes footprint or anchor")
   }
-  next
+  (next, actual)
 }
