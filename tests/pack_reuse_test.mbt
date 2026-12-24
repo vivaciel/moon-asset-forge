@@ -289,3 +289,32 @@ test "styled pack comparison rejects changes beyond selection and mismatched pro
     "content mismatch",
   )
 }
+
+///|
+test "reuse checks the source and disjoint target set, preserving other fields" {
+  let book = @library.catalog()
+  let base = repeated_probe("forge/rounded-box@1", ["a", "b", "c"])
+  let doc = @recipe.merge_edits(base, [
+    { "id": "a", "asset": "probe", "params": { "color": [1, 2, 3] } },
+    { "id": "b", "asset": "probe", "params": { "segments": 3 } },
+    { "id": "c", "asset": "probe", "params": { "color": [3, 2, 1] } },
+  ])
+  let scene = @recipe.build(doc, book)
+  guard scene.take("a") is Object(record) else { fail("no record") }
+  let edit = record["edit"]
+  let batch = scene.reuse(doc, doc, book, "a", edit, ["b", "c"])
+  guard batch.report is Object(summary) && batch.copy is Some(copy) else {
+    fail("no result")
+  }
+  assert_true(summary["applied"] == 1 && summary["conflicts"] == 1)
+  let after = @recipe.build(copy, book)
+  assert_true(
+    after.take("b") is Object(b) &&
+    b["edit"] == { ".": { "color": [1, 2, 3], "segments": 3 } },
+  )
+  assert_true(after.take("c") == scene.take("c"))
+  fails_with(
+    () => ignore(scene.reuse(doc, doc, book, "a", edit, ["b", "b"])),
+    "overlapping",
+  )
+}

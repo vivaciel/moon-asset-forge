@@ -41,16 +41,7 @@ fn Scene::node(self : Scene, id : String) -> Node raise {
 ///|
 /// Membership follows real parent edges, including rule-generated keys.
 fn Scene::branch(self : Scene, id : String) -> Map[String, Node] raise {
-  let selected : Map[String, Node] = Map([])
-  for n in self.nodes {
-    if n.id == id || (n.parent is Some(p) && selected.contains(p)) {
-      selected[n.id] = n
-    }
-  }
-  if selected.is_empty() {
-    raise @forge.Invalid("stale or missing instance " + id)
-  }
-  selected
+  self.branches([id])
 }
 
 ///|
@@ -371,22 +362,57 @@ fn Scene::check_scope(
   verify_draw : Bool,
   swap~ : Bool = false,
 ) -> Unit raise {
-  let old = self.branch(id)
-  let updated = next.branch(id)
-  let a = old[id]
-  let b = updated[id]
-  if (!swap && a.asset != b.asset) ||
-    a.parent != b.parent ||
-    a.seed != b.seed ||
-    a.pose != b.pose {
-    raise @forge.Invalid(id + ": selected placement changed")
+  self.check_branches(next, [id], verify_draw, swap)
+}
+
+///|
+fn Scene::branches(
+  self : Scene,
+  roots : Array[String],
+) -> Map[String, Node] raise {
+  let keys : Map[String, Bool] = Map([])
+  for key in roots {
+    keys[key] = true
   }
-  let reserve = match a.invocation {
-    Some(call) => call.reserve
-    None => None
+  let selected : Map[String, Node] = Map([])
+  for n in self.nodes {
+    if keys.contains(n.id) || (n.parent is Some(p) && selected.contains(p)) {
+      selected[n.id] = n
+      keys.remove(n.id)
+    }
   }
-  if !swap {
-    b.bounds.check_slot(a.bounds, id, reserve?)
+  for key, _ in keys {
+    raise @forge.Invalid("stale or missing instance " + key)
+  }
+  selected
+}
+
+///|
+fn Scene::check_branches(
+  self : Scene,
+  next : Scene,
+  roots : Array[String],
+  verify_draw : Bool,
+  swap : Bool,
+) -> Unit raise {
+  let old = self.branches(roots)
+  let updated = next.branches(roots)
+  for id in roots {
+    let a = old[id]
+    let b = updated[id]
+    if (!swap && a.asset != b.asset) ||
+      a.parent != b.parent ||
+      a.seed != b.seed ||
+      a.pose != b.pose {
+      raise @forge.Invalid(id + ": selected placement changed")
+    }
+    let reserve = match a.invocation {
+      Some(call) => call.reserve
+      None => None
+    }
+    if !swap {
+      b.bounds.check_slot(a.bounds, id, reserve?)
+    }
   }
   let outside : Map[String, Node] = Map([])
   for n in self.nodes {

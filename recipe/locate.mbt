@@ -322,6 +322,16 @@ pub fn Project::locate(
       "hits": page,
     }
     if result is Object(m) {
+      if status == "unique" && children.contains(hits[0].0.node.id) {
+        let id = hits[0].0.node.id
+        let mut edits = 0
+        for key, _ in scene.branch(id) {
+          if key != id && scene.overrides.contains(key) {
+            edits += 1
+          }
+        }
+        m["descendantEdits"] = Json::number(edits.to_double())
+      }
       if !trail.is_empty() {
         m["trail"] = Json::array(trail)
       }

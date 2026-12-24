@@ -79,6 +79,8 @@ printf '%s\n' '{"body":{"color":[28,100,140],"segments":3},"boss":{"sides":24}}'
 
 ## 试换一件再决定复用
 
+已精修好一件时，用 [take 和 reuse](docs/reuse.md) 提取本轮修改或已有覆盖，一次试给多个目标，保留冲突和原件。
+
 [仪表面板改稿](docs/review.md)从精确查询追到原摆位，只替换中间的旋钮。用 `focus-review` 查看单件和整场成本，保留参考意图与相机，再从选中的轮次生成副本。外部脚本重新生成普通配方后可用 `reapply` 检查并迁移稳定 ID 的显式覆盖。
 
 ![同机位重建的两版仪表面板，右图中间换用了带刻线的旋钮](docs/dial-pair.png)
@@ -143,6 +145,7 @@ python3 scripts/acceptance.py
 python3 scripts/discovery.py
 python3 scripts/locate_test.py
 python3 scripts/edit_test.py
+python3 scripts/reuse_test.py
 python3 scripts/refinement.py
 python3 scripts/focus.py
 python3 scripts/scope_test.py
@@ -153,11 +156,12 @@ python3 scripts/scenes.py
 python3 studies/transfer/scene.py
 python3 studies/tide/make.py
 python3 studies/tide/check.py
+python3 scripts/reuse_town.py
 python3 studies/transfer/check.py --with-town
 python3 scripts/journey/test_notes.py out/tide/story.json
 ```
 
-以上脚本使用 Python 3.9+ 标准库。前十一个脚本在临时目录独立读取 OBJ、布局与失败样例。后续步骤会在 `out/transfer` 和 `out/tide` 更新示例。完整演示、可选渲染、实测版本及限制见[验收记录](docs/verification.md)与[复用实测](docs/creation-review.md)。
+以上脚本使用 Python 3.9+ 标准库。前十二个脚本在临时目录独立读取 OBJ、布局与失败样例。后续步骤会在 `out/transfer` 和 `out/tide` 更新示例。完整演示、可选渲染、实测版本及限制见[验收记录](docs/verification.md)与[复用实测](docs/creation-review.md)。
 
 ## 从 MoonBit 调用
 

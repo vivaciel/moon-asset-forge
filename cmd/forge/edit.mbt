@@ -8,29 +8,7 @@ fn try_edit(
   work : String,
 ) -> Unit raise {
   ensure_new(work)
-  let picked = read(path)
-  guard picked is Object(p) &&
-    p.get("query") is Some(query) &&
-    p.get("context") is Some(Object(c)) &&
-    c.get("file") is Some(String(file)) else {
-    raise @core.Invalid(path + ": expected a saved locate result")
-  }
-  let zone = if c.get("zone") is Some(String(key)) { Some(key) } else { None }
-  // Format 1 stores the optional path as null or a one-element array.
-  let labels = if p.get("labels") is Some(Array([String(s)])) {
-    Some(s)
-  } else {
-    None
-  }
-  let found = locate_request(book, file, zone, labels, query, true)
-  guard found.pick == Some(picked) &&
-    found.selection is Some(original) &&
-    p.get("hit") is Some(Object(hit)) &&
-    hit.get("id") is Some(String(id)) else {
-    raise @core.Invalid(
-      path + ": stale or ambiguous selection, run locate again",
-    )
-  }
+  let (original, id, _) = resolve_pick(book, path, read(path))
   let delta = @json.parse(patch, reject_duplicate_keys=true)
   guard delta is Object(m) && !m.is_empty() else {
     raise @core.Invalid("expected nonempty parameter object")
@@ -114,4 +92,35 @@ fn check_edit(
     r["prototypes"] = Json::number(after.meshes.length().to_double())
   }
   println(report.stringify(escape_slash=false))
+}
+
+///|
+fn resolve_pick(
+  book : @core.Catalog,
+  path : String,
+  picked : Json,
+) -> (Selection, String, String) raise {
+  guard picked is Object(p) &&
+    p.get("query") is Some(query) &&
+    p.get("context") is Some(Object(c)) &&
+    c.get("file") is Some(String(file)) else {
+    raise @core.Invalid(path + ": expected a saved locate result")
+  }
+  let zone = if c.get("zone") is Some(String(key)) { Some(key) } else { None }
+  // Format 1 stores the optional path as null or a one-element array.
+  let labels = if p.get("labels") is Some(Array([String(s)])) {
+    Some(s)
+  } else {
+    None
+  }
+  let found = locate_request(book, file, zone, labels, query, true)
+  guard found.pick == Some(picked) &&
+    found.selection is Some(original) &&
+    p.get("hit") is Some(Object(hit)) &&
+    hit.get("id") is Some(String(id)) else {
+    raise @core.Invalid(
+      path + ": stale or ambiguous selection, run locate again",
+    )
+  }
+  (original, id, file)
 }

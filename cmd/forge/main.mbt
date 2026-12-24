@@ -23,6 +23,10 @@ fn execute(args : Array[String]) -> Unit raise {
   let book = @project.catalog()
   match args {
     [_, "help"] | [_, "--help"] | [_, "locate", "--help"] => locate_help()
+    [_, "take", pick, dest] => take_edit(book, pick, dest, Json::null())
+    [_, "take", pick, dest, "--work", work] =>
+      take_edit(book, pick, dest, Json::string(work))
+    [_, "reuse", path, dir, .. flags] => reuse_edit(book, path, dir, flags)
     [_, "try-edit", pick, patch, work] => try_edit(book, pick, patch, work)
     [_, "check-edit", work, pack] => check_edit(book, work, pack, None, None)
     [_, "check-edit", work, pack, style] =>

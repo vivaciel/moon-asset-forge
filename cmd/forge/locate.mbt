@@ -8,6 +8,9 @@ fn locate_help() -> Unit {
   println(
     "focus-apply WORK 生成副本 | check-edit WORK 原包清单 [STYLE] [--copy COPY]",
   )
+  println(
+    "take PICK INTENT [--work WORK] | reuse INTENT NEW [--style FILE] [--file FILE] (--to PICK... | --ids ID...)",
+  )
   println("list TEXT | show ID --brief | show ID --example")
 }
 

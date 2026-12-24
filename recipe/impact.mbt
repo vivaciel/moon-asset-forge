@@ -86,8 +86,19 @@ pub fn Scene::pack_impact(
   before : Pack,
   after : Pack,
 ) -> Json raise {
-  let a = self.branch(id)
-  let b = next.branch(id)
+  self.pack_diff(next, [id], before, after)
+}
+
+///|
+fn Scene::pack_diff(
+  self : Scene,
+  next : Scene,
+  roots : Array[String],
+  before : Pack,
+  after : Pack,
+) -> Json raise {
+  let a = self.branches(roots)
+  let b = next.branches(roots)
   let old = layout_rows(obj(before.manifest, "before", ""))
   let fresh = layout_rows(obj(after.manifest, "after", ""))
   for key, raw in before.meshes {
@@ -158,7 +169,11 @@ pub fn Scene::pack_impact(
     }
   }
   {
-    "scope": id,
+    "scope": if roots.length() == 1 {
+      Json::string(roots[0])
+    } else {
+      Json::array(roots.map(Json::string))
+    },
     "instances": fresh.length(),
     "unchanged": unchanged,
     "changed": count,

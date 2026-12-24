@@ -23,6 +23,7 @@ jobs:
           python3 scripts/discovery.py
           python3 scripts/locate_test.py
           python3 scripts/edit_test.py
+          python3 scripts/reuse_test.py
           python3 studies/transfer/scene.py
           python3 scripts/refinement.py
           python3 scripts/focus.py
@@ -33,6 +34,7 @@ jobs:
           python3 scripts/scenes.py
           python3 studies/tide/make.py
           python3 studies/tide/check.py
+          python3 scripts/reuse_town.py
           python3 studies/transfer/check.py --with-town
           python3 scripts/journey/test_notes.py out/tide/story.json
       - uses: actions/setup-python@v5

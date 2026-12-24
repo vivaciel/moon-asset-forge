@@ -41,6 +41,12 @@ pub fn Project::search(Self, String, Map[String, @moon_asset_forge.Entry]) -> Ar
 pub fn Project::show(Self, String, Map[String, @moon_asset_forge.Entry]) -> @json.Json raise
 pub fn Project::world_impact(Self, World, String, String, @json.Json, Map[String, @moon_asset_forge.Entry], (String, String) -> (@json.Json, Bool) raise, geometry? : Bool, all? : Bool) -> @json.Json raise
 
+pub struct Reuse {
+  report : @json.Json
+  copy : @json.Json?
+  pack : Pack?
+}
+
 pub struct Scene {
   warnings : Array[String]
   // private fields
@@ -64,7 +70,9 @@ pub fn Scene::overview(Self) -> @json.Json
 pub fn Scene::pack(Self, style? : @json.Json, zone? : Zone) -> Pack raise
 pub fn Scene::pack_impact(Self, Self, String, Pack, Pack) -> @json.Json raise
 pub fn Scene::reapply(Self, Self, @json.Json) -> @json.Json raise
+pub fn Scene::reuse(Self, @json.Json, @json.Json, Map[String, @moon_asset_forge.Entry], String, @json.Json, Array[String], style? : @json.Json) -> Reuse raise
 pub fn Scene::swap(Self, @json.Json, String, @json.Json, zone? : @json.Json) -> (@json.Json, @json.Json?) raise
+pub fn Scene::take(Self, String, writes? : Array[@json.Json]) -> @json.Json raise
 
 pub struct World {
   zones : Array[Zone]
