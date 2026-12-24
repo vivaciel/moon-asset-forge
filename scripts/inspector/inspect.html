@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>场景检查 · MoonAssetForge</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;overflow:hidden;background:#c6dde7;color:#faf7ed;font:14px/1.55 system-ui,"PingFang SC",sans-serif}
+canvas{display:block;width:100vw;height:100vh;touch-action:none;outline:none}
+aside,nav,#tip{position:fixed;z-index:1;background:#132127cf;border:1px solid #f0ffff29;border-radius:16px;backdrop-filter:blur(15px);box-shadow:0 5px 20px #0002}
+aside{left:20px;top:18px;padding:12px 17px;max-width:calc(100vw - 40px);pointer-events:none}
+h1{font-size:15px;margin:0 0 2px;font-weight:640;letter-spacing:.4px}
+#count,#tip,#metrics{font-size:12px;font-variant-numeric:tabular-nums;color:#e8f1ed}
+nav{bottom:24px;left:50%;transform:translateX(-50%);display:flex;gap:4px;padding:6px;max-width:95vw;overflow-x:auto}
+button{cursor:pointer;white-space:nowrap;color:#fff;border:0;border-radius:10px;background:none;padding:9px 15px;font:inherit}
+button:hover,button:focus-visible{background:#fff2}
+button[aria-pressed="true"]{background:#f2eada;color:#14242b}
+#tip{right:20px;top:18px;max-width:min(405px,50vw);padding:10px 14px;overflow-wrap:anywhere}
+#hint{position:fixed;bottom:88px;left:50%;transform:translateX(-50%);border-radius:20px;font-size:12px;padding:6px 16px;background:#122434b0;pointer-events:none;white-space:nowrap}
+#tip button{display:block;font-size:12px;padding:3px 0 0;color:#ffde8b}
+#missing{color:#ffe09d;max-width:370px}
+.clean :is(aside,nav,#tip,#hint){display:none}
+@media(max-width:680px){aside{left:10px;top:10px}#tip{right:auto;left:10px;top:114px;max-width:95vw}button{padding:8px 11px}#hint{font-size:11px}}
+</style>
+<aside><h1 id="title">MoonAssetForge</h1><div id="count">正在载入本地资源…</div><div id="metrics" hidden></div><div id="missing"></div></aside>
+<div id="tip" hidden><strong id="item"></strong><div id="desc"></div><button id="copy">复制精修模板</button></div>
+<div id="hint">拖动旋转 · 滚轮缩放 · 右键平移 · 点选部件 · H 隐藏界面</div>
+<nav></nav>
+<script type="application/json" id="data">/* PAYLOAD */</script>
+<script type="module">/* INSPECT */</script>
+</html>

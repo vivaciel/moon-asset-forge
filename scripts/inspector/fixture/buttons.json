@@ -1,0 +1,21 @@
+{
+  "format": 1, "seed": 309,
+  "assets": [
+    {"id":"base","source":"forge/brick@1.0.0","params":{"width":3.66,"depth":2.35,"height":0.17,"color":[25,38,48]}},
+    {"id":"plate","source":"forge/brick@1.0.0","params":{"width":3.55,"depth":2.24,"height":0.06,"color":[50,78,99]}},
+    {"id":"piece","ref":"lab:pair@1","params":{}}
+  ],
+  "scene": [
+    {"id":"under","asset":"base","position":[1.75,-0.23,1.1]},
+    {"id":"surface","asset":"plate","position":[1.75,-0.06,1.1]},
+    {"id":"rack","rule":"field/stagger@1","asset":"piece","width":3.5,"depth":2.2}
+  ],
+  "edits": [
+    {"id":"rack/pad0","asset":"piece","params":{"paint":[255,191,33]}},
+    {"id":"rack/pad1","asset":"piece","params":{"paint":[14,175,161]}},
+    {"id":"rack/pad2","asset":"piece","params":{"paint":[241,72,73]}},
+    {"id":"rack/pad3","asset":"piece","params":{"paint":[20,151,217]}},
+    {"id":"rack/pad4","asset":"piece","params":{"paint":[255,99,33]}},
+    {"id":"rack/pad5","asset":"piece","params":{"paint":[46,177,133]}}
+  ]
+}

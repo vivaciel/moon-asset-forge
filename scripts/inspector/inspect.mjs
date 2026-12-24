@@ -1,0 +1,308 @@
+const id = name => document.getElementById(name);
+addEventListener('unhandledrejection',e=>{
+  id('count').textContent='加载失败，请使用支持 WebGL 2 的本地浏览器';
+  id('missing').textContent=e.reason?.message||String(e.reason);
+});
+const [packs, sources, options, [core, rendererModule, orbitModule]] = JSON.parse(id('data').textContent);
+id('data').remove();
+const moduleURL = code => URL.createObjectURL(new Blob([code], {type:'text/javascript'}));
+const threeURL = moduleURL(rendererModule.replaceAll('./three.core.min.js', moduleURL(core)));
+const T = await import(threeURL);
+const {OrbitControls} = await import(moduleURL(orbitModule.replace("'three'", JSON.stringify(threeURL))));
+const v = (x,y,z) => new T.Vector3(x,y,z);
+const world = new T.Scene();
+const camera = new T.PerspectiveCamera(43,1,.06,200);
+const gl = new T.WebGLRenderer({antialias:true, powerPreference:'high-performance', preserveDrawingBuffer:false});
+gl.setPixelRatio(Math.min(1.6,devicePixelRatio));
+gl.shadowMap.enabled = true;
+gl.shadowMap.type = T.PCFSoftShadowMap;
+gl.shadowMap.autoUpdate = false;
+gl.info.autoReset = false;
+document.body.prepend(gl.domElement);
+const orbit = new OrbitControls(camera,gl.domElement);
+orbit.minDistance = .25;
+orbit.maxPolarAngle = Math.PI*.505;
+orbit.zoomToCursor = true;
+orbit.screenSpacePanning = true;
+const matrix = row => new T.Matrix4().compose(v(...row.position),new T.Quaternion(...row.rotation),v(...row.scale));
+const prototypes = new Map(), buckets = new Map(), materials = new Map(), unresolved = new Map();
+const bounds = new T.Box3();
+let n = 0, drawn = 0;
+for(const pack of packs){
+  const transforms = new Map();
+  const base = pack.zone ? matrix(pack.zone) : new T.Matrix4();
+  const nodes = new Map(pack.nodes.map(row=>[row.id,row]));
+  function locate(row,depth=0){
+    if(!row || depth>64) throw Error('无效的父子层级');
+    if(!transforms.has(row.id)){
+      const parent = row.parent ? locate(nodes.get(row.parent),depth+1) : base;
+      transforms.set(row.id, new T.Matrix4().multiplyMatrices(parent,matrix(row)));
+    }
+    return transforms.get(row.id);
+  }
+  for(const row of pack.nodes){
+    n++;
+    const pose=locate(row);
+    if(row.external){
+      const k=row.external+'@'+row.version;
+      unresolved.set(k,(unresolved.get(k)||0)+1);
+    }
+    if(!row.mesh)continue;
+    const zone=pack.zone?.id;
+    const info=pack.materials[row.material];
+    if(!info) throw Error('材质缺失 '+row.material);
+    const matKey=JSON.stringify([row.material,info]);
+    const key=row.mesh+'|'+matKey;
+    if(!buckets.has(key))buckets.set(key,{matKey,info,rows:[]});
+    buckets.get(key).rows.push({pose,row,zone});
+    drawn++;
+  }
+}
+const srgb = ([r,g,b])=>new T.Color().setRGB(r,g,b,T.SRGBColorSpace);
+function geometry(key){
+  if(prototypes.has(key))return prototypes.get(key);
+  const {positions,normals,colors,indices}=sources[key];
+  const m = new T.BufferGeometry();
+  m.setAttribute('position',new T.Float32BufferAttribute(positions,3));
+  m.setAttribute('normal',new T.Float32BufferAttribute(normals,3));
+  const rgb = new T.Float32BufferAttribute(colors,3);
+  const color = new T.Color();
+  for(let i=0;i<rgb.count;i++){
+    color.fromBufferAttribute(rgb,i).convertSRGBToLinear();
+    rgb.setXYZ(i,color.r,color.g,color.b);
+  }
+  m.setAttribute('color',rgb);
+  m.setIndex(indices);
+  m.computeBoundingBox();
+  prototypes.set(key,m);
+  return m;
+}
+// Optional material finishes. The caller selects by material key, not asset or scene.
+function finish(material, kind){
+  const effects={
+    glaze:'diffuseColor.rgb *= .92+.11*fibers; roughnessFactor=.36;',
+    wood:'float vein=sin(85.*p.y+39.*p.x+3.5*fibers+3.*n2(p.xz*2.)); diffuseColor.rgb*=.87+.19*fibers+.065*vein;',
+    leaf:'diffuseColor.rgb*=.83+.23*fibers+.11*step(.48,n2(p.xy*10.+p.z));',
+    plaster:'diffuseColor.rgb*=.94+.08*fibers+.04*grain;',
+    slate:'diffuseColor.rgb*=.85+.18*grain+.13*fibers;',
+    water:`float swell=n2(p.xz*vec2(2.,7.)+3.*n2(p.xz*1.3));
+        float wave=n2(p.xz*vec2(2.9,19.)+swell);
+        float glint=smoothstep(.69,.78,wave)*smoothstep(.48,.75,swell);
+        diffuseColor.rgb*=mix(vec3(.63,.78,.86),vec3(1.65,1.14,1.14),swell);
+        diffuseColor.rgb+=vec3(.34,.5,.46)*glint;
+        diffuseColor.rgb+=vec3(.015,.08,.1)*pow(1.-max(0.,dot(normalize(vViewPosition),normal)),3.);`
+  };
+  if(!Object.hasOwn(effects,kind))return;
+  material.customProgramCacheKey=()=>kind;
+  material.onBeforeCompile=shader=>{
+    shader.vertexShader='varying vec3 atScene;\n'+shader.vertexShader.replace(
+      '#include <project_vertex>',
+      '#include <project_vertex>\natScene=(modelMatrix*instanceMatrix*vec4(transformed,1.)).xyz;');
+    shader.fragmentShader=`
+      varying vec3 atScene;
+      float rand2(vec2 uv){
+        vec3 p=fract(vec3(uv.xyx)*vec3(.1031,.103,.0973));
+        p+=dot(p,p.yzx+33.33);
+        return fract((p.x+p.y)*p.z);
+      }
+      float n2(vec2 uv){
+        vec2 i=floor(uv),f=fract(uv);
+        f=f*f*(3.-2.*f);
+        return mix(mix(rand2(i),rand2(i+vec2(1,0)),f.x),
+                   mix(rand2(i+vec2(0,1)),rand2(i+vec2(1)),f.x),f.y);
+      }
+    `+shader.fragmentShader.replace('#include <normal_fragment_maps>',`
+      #include <normal_fragment_maps>
+      {
+        vec3 p=atScene;
+        vec2 uv2=vec2(p.x+.72*p.z,p.y+.58*p.z);
+        float grain=n2(uv2*107.);
+        float fibers=.64*n2(uv2*6.)+.36*n2(uv2*32.);
+        ${effects[kind]}
+      }
+    `);
+  };
+}
+
+const renderables=[];
+for(const {rows,matKey,info} of buckets.values()){
+  const {mesh} = rows[0].row;
+  if(!materials.has(matKey)){
+    const material=new T.MeshStandardMaterial({vertexColors:true,color:srgb(info.baseColor),
+      roughness:info.roughness,metalness:info.metallic,side:T.FrontSide});
+    finish(material,options.finishes?.[rows[0].row.material]);
+    materials.set(matKey,material);
+  }
+  const geo=geometry(mesh);
+  const batch=new T.InstancedMesh(geo,materials.get(matKey),rows.length);
+  batch.userData.items=rows;
+  batch.castShadow=batch.receiveShadow=true;
+  for(let i=0;i<rows.length;i++){
+    batch.setMatrixAt(i,rows[i].pose);
+    bounds.union(geo.boundingBox.clone().applyMatrix4(rows[i].pose));
+  }
+  world.add(batch);
+  renderables.push(batch);
+}
+if(unresolved.size)id('missing').textContent='未加载的外部资源 · '+[...unresolved].map(([k,total])=>k+' × '+total).slice(0,4).join(' / ');
+const center=bounds.getCenter(v()), span=Math.max(1,bounds.getSize(v()).length());
+camera.far=Math.max(120,span*6);
+camera.near=Math.max(.027,span*.0007);
+orbit.maxDistance=span*3;
+const hemi=new T.HemisphereLight(0xc6e9ff,0xffd5b5,1.62);
+const sun=new T.DirectionalLight(0xffdfad,2.93);
+world.add(hemi,sun,sun.target);
+sun.position.copy(center).addScaledVector(v(-.78,.79,.62),span);
+sun.target.position.copy(center);
+sun.castShadow=true;
+sun.shadow.mapSize.set(3072,3072);
+const width=span*.507;
+Object.assign(sun.shadow.camera,{left:-width,right:width,top:width,bottom:-width,near:.05,far:span*3});
+sun.shadow.camera.updateProjectionMatrix();
+sun.shadow.normalBias=span*.00023;
+sun.shadow.bias=-.000047;
+gl.shadowMap.needsUpdate=true;
+const sky=new T.Color(0xffe9cd);
+world.background=sky;
+const dome=new T.Mesh(new T.SphereGeometry(1,32,18),new T.ShaderMaterial({
+  side:T.BackSide,depthWrite:false,
+  vertexShader:'varying vec3 aim; void main(){aim=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+  fragmentShader:`
+    varying vec3 aim;
+    void main(){
+      vec3 dir=normalize(aim);float h=smoothstep(-.14,.44,dir.y);
+      vec3 col=mix(vec3(1.,.86,.69),vec3(.23,.64,.94),pow(h,.64));
+      col+=.28*pow(max(0.,dot(dir,normalize(vec3(-.9,.4,-.25)))),8.);
+      gl_FragColor=vec4(col,1.);
+    }`
+}));
+dome.renderOrder=-1;
+dome.scale.setScalar(camera.far*.83);
+world.add(dome);
+world.fog=new T.FogExp2(sky, .48/span);
+// Post-process only screen color and scene depth. All surfaces come from the pack.
+const target=new T.WebGLRenderTarget(10,10,{type:T.HalfFloatType,samples:4,depthTexture:new T.DepthTexture(10,10)});
+const post=new T.Scene(), ortho=new T.OrthographicCamera(-1,1,1,-1,0,1);
+const uniforms={pixels:{value:target.texture},depthTex:{value:target.depthTexture},
+  clip:{value:new T.Vector2(camera.near,camera.far)},invP:{value:camera.projectionMatrixInverse},radius:{value:Math.min(0.42,span*.019)}};
+const finishing=new T.ShaderMaterial({uniforms,depthTest:false,depthWrite:false,
+vertexShader:'varying vec2 tex; void main(){tex=uv;gl_Position=vec4(position.xy,0.,1.);}',
+fragmentShader:`
+  varying vec2 tex;
+  uniform sampler2D pixels,depthTex;
+  uniform vec2 clip; uniform mat4 invP;uniform float radius;
+  vec3 reconstruct(vec2 uv){
+    float z=texture2D(depthTex,uv).x;
+    vec4 p=invP*vec4(uv*2.-1.,z*2.-1.,1.);
+    return p.xyz/p.w;
+  }
+  void main(){
+    vec3 c=texture2D(pixels,tex).rgb;
+    vec3 pos=reconstruct(tex);
+    vec3 normal=normalize(cross(dFdx(pos),dFdy(pos)));
+    float hash=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))));
+    if(-pos.z<clip.y*.97){
+      float rad=radius*.45/max(.2,-pos.z);
+      vec2 arm=vec2(cos(hash*6.28),sin(hash*6.28))*rad/vec2(invP[0][0],invP[1][1]);
+      float ao=0.;
+      for(int i=0;i<18;i++){
+        float f=(float(i)+1.)/18.;
+        vec3 d=reconstruct(clamp(tex+arm*(.08+f*f),0.,1.))-pos;
+        float len=max(.0001,length(d));
+        ao+=max(0.,dot(normal,d)/len-.095)*(1.-smoothstep(.01,radius*1.25,len));
+        arm=mat2(-.73737,.67549,-.67549,-.73737)*arm;
+      }
+      c*=1.-min(.49,ao*.103)*vec3(1.,.94,.8);
+    }
+    c*=1.07;
+    c=c/(1.+max(vec3(0.),c-.56)*.75);
+    c=mix(vec3(dot(c,vec3(.2126,.7152,.0722))),c,1.08);
+    c*=1.-.17*dot(tex-.5,tex-.5);
+    c+=.002*(hash-.5);
+    gl_FragColor=vec4(max(c,vec3(0.)),1.);
+    #include <colorspace_fragment>
+  }`});
+post.add(new T.Mesh(new T.PlaneGeometry(2,2),finishing));
+let state={}, pending=false;
+const pretty=n=>n.toLocaleString('zh-CN');
+function draw(){
+  pending=false;
+  gl.info.reset();
+  dome.position.copy(camera.position);
+  gl.setRenderTarget(target);
+  gl.render(world,camera);
+  state={calls:gl.info.render.calls-1,triangles:gl.info.render.triangles-dome.geometry.index.count/3,instances:drawn,nodes:n,meshes:prototypes.size,missing:unresolved.size};
+  gl.setRenderTarget(null);
+  gl.render(post,ortho);
+  id('metrics').textContent=pretty(state.calls)+' 次绘制 · '+pretty(state.triangles)+' 三角形 · '+pretty(state.meshes)+' 网格';
+}
+const schedule=()=>{if(!pending){pending=true;requestAnimationFrame(draw)}};
+function size(){
+  camera.aspect=innerWidth/innerHeight;
+  camera.updateProjectionMatrix();
+  gl.setSize(innerWidth,innerHeight);
+  target.setSize(gl.domElement.width,gl.domElement.height);
+  schedule();
+}
+size();
+addEventListener('resize',size);
+orbit.addEventListener('change',schedule);
+const nav=document.querySelector('nav');
+function button(text,action){
+  const b=document.createElement('button');
+  b.type='button';b.textContent=text;b.onclick=()=>action(b);nav.appendChild(b);return b;
+}
+const presets=options.views || [{name:'全景',eye:center.clone().addScaledVector(v(.42,.58,.84),span*1.24).toArray(),target:center.toArray()}];
+let viewIndex=0;
+function view(i){
+  viewIndex=i;
+  const mode=presets[i];
+  orbit.target.set(...mode.target);
+  camera.position.set(...mode.eye);
+  camera.fov=mode.fov||43;
+  camera.updateProjectionMatrix();
+  orbit.update();
+  for(let j=0;j<presets.length;j++)nav.children[j].setAttribute('aria-pressed',j===i);
+  id('tip').hidden=true;
+  schedule();
+}
+presets.forEach((mode,i)=>button(mode.name,()=>view(i)));
+button('线框',b=>{
+  for(const m of materials.values())m.wireframe=!m.wireframe;
+  b.setAttribute('aria-pressed',b.getAttribute('aria-pressed')!=='true');
+  schedule();
+});
+button('统计',b=>{
+  id('metrics').hidden=!id('metrics').hidden;
+  b.setAttribute('aria-pressed',!id('metrics').hidden);
+});
+id('count').textContent=packs.length+' 区 · '+pretty(n)+' 节点 · '+pretty(drawn)+' 模型实例';
+id('title').textContent=options.name||'MoonAssetForge · 场景检查';
+document.title=id('title').textContent;
+let first;
+const ray=new T.Raycaster();
+gl.domElement.addEventListener('pointerdown',e=>{first=[e.clientX,e.clientY]});
+gl.domElement.addEventListener('pointerup',e=>{
+  if(!first||e.button!==0||Math.hypot(e.clientX-first[0],e.clientY-first[1])>4)return;
+  ray.setFromCamera(new T.Vector2(2*e.clientX/innerWidth-1,1-2*e.clientY/innerHeight),camera);
+  const hit=ray.intersectObjects(renderables,false)[0];
+  id('tip').hidden=!hit;
+  if(!hit)return;
+  const {row,zone}=hit.object.userData.items[hit.instanceId];
+  id('item').textContent=[zone,row.id].filter(Boolean).join('/');
+  id('desc').textContent=row.asset+' · '+row.material;
+  const edit=JSON.stringify({id:row.id,asset:row.asset,params:{}});
+  id('copy').textContent='复制精修模板';
+  id('copy').onclick=async()=>{
+    try{await navigator.clipboard.writeText(edit);id('copy').textContent='已复制'}catch{ id('copy').textContent=edit }
+  };
+});
+addEventListener('keydown',e=>{
+  if(e.key.toLowerCase()==='h')document.body.classList.toggle('clean');
+  if(e.key==='Escape')id('tip').hidden=true;
+  if(e.key==='0')view(viewIndex);
+});
+view(0);
+draw();
+schedule();
+window.inspectPack={view,draw,orbit,camera,stats:()=>state};

@@ -1,0 +1,141 @@
+{
+  "materials": {
+    "clay": {
+      "roughness": 0.73
+    },
+    "timber": {
+      "roughness": 0.8
+    },
+    "bay": {
+      "roughness": 0.16,
+      "metallic": 0.06
+    },
+    "enamel": {
+      "roughness": 0.36,
+      "metallic": 0.08
+    },
+    "copper": {
+      "roughness": 0.35,
+      "metallic": 0.5
+    },
+    "leaf": {
+      "roughness": 0.81
+    },
+    "render": {
+      "roughness": 0.9
+    },
+    "road": {
+      "roughness": 0.81
+    },
+    "hide": {
+      "roughness": 0.77
+    },
+    "gold": {
+      "roughness": 0.32,
+      "metallic": 0.46
+    },
+    "paint": {
+      "roughness": 0.26
+    }
+  },
+  "slots": {
+    "trim": {
+      "material": "gold"
+    },
+    "leather": {
+      "material": "hide"
+    },
+    "lacquer": {
+      "material": "paint"
+    }
+  },
+  "assets": {
+    "water": {
+      "material": "bay"
+    },
+    "plank": {
+      "material": "timber"
+    },
+    "door": {
+      "material": "enamel"
+    },
+    "trim": {
+      "material": "timber"
+    },
+    "hull": {
+      "material": "timber"
+    },
+    "ridge": {
+      "material": "timber"
+    },
+    "mooringPost": {
+      "material": "timber"
+    },
+    "paver": {
+      "material": "clay"
+    },
+    "singles": {
+      "material": "clay"
+    },
+    "brickWall": {
+      "material": "clay"
+    },
+    "flue": {
+      "material": "clay"
+    },
+    "window": {
+      "material": "enamel"
+    },
+    "blind": {
+      "material": "enamel"
+    },
+    "boatGlass": {
+      "material": "enamel"
+    },
+    "boatRim": {
+      "material": "enamel"
+    },
+    "sail": {
+      "material": "enamel"
+    },
+    "bolt": {
+      "material": "copper"
+    },
+    "badge": {
+      "material": "copper"
+    },
+    "beacon": {
+      "material": "copper"
+    },
+    "orchardBunch": {
+      "material": "leaf"
+    },
+    "copperBunch": {
+      "material": "leaf"
+    },
+    "bayBunch": {
+      "material": "leaf"
+    },
+    "ochreShell": {
+      "material": "render"
+    },
+    "mintShell": {
+      "material": "render"
+    },
+    "ivoryShell": {
+      "material": "render"
+    },
+    "asphalt": {
+      "material": "road"
+    },
+    "land": {
+      "material": "clay"
+    },
+    "quay": {
+      "material": "clay"
+    },
+    "cabin": {
+      "material": "enamel"
+    }
+  }
+}

@@ -1,0 +1,113 @@
+///|
+/// Two independently editable lathed profiles, measured after per-instance edits.
+fn cap_unit(c : @f.Call, p : @f.Params) -> @f.Part raise {
+  let r = @f.num(p, "radius")
+  let f = @f.num(p, "curve")
+  fn blend(a : Double, b : Double) -> Double {
+    a + f * (b - a)
+  }
+  let post = c.make("post", "forge/lathe@1.0.0", args={
+    "height": p["lift"],
+    "radius": r * blend(1, 0.4),
+    "color": p["stem"],
+    "accent": p["trim"],
+    "sides": 40,
+    "profile": [
+      [0, 0.90, 0.6],
+      [0.10, 0.99, 0.2],
+      [0.18, 1, 0],
+      [0.48, blend(1, 0.79), 0],
+      [0.56, blend(0.97, 0.70), blend(1, 0.04)],
+      [0.62, blend(0.89, 0.65), blend(1, 0.04)],
+      [0.67, blend(0.72, 0.61), 0],
+      [0.72, blend(0.67, 0.6), 0],
+      [1, blend(0.67, 0.78), 0.1],
+    ],
+  })
+  let joint = @f.num(post.config, "height")
+  let head = c
+    .make("head", "forge/lathe@1.0.0", args={
+      "height": p["rise"],
+      "radius": r * blend(0.81, 1),
+      "color": p["paint"],
+      "accent": p["trim"],
+      "sides": 40,
+      "profile": [
+        [0, blend(0.94, 0.33), blend(0.35, 1)],
+        [0.08, blend(1, 0.84), 1],
+        [0.13, blend(1, 0.95), 1],
+        [0.19, blend(1, 0.995), 0.22],
+        [0.25, 1, 0],
+        [0.45, blend(1, 0.94), 0],
+        [0.64, blend(1, 0.82), 0],
+        [0.79, blend(0.985, 0.66), 0.05],
+        [0.9, blend(0.95, 0.48), 0.06],
+        [0.97, blend(0.89, 0.28), 0.12],
+        [1, blend(0.82, 0.08), 0.13],
+      ],
+    })
+    .place(@f.at(0, joint, 0))
+  let actual = @f.num(post.config, "radius").max(@f.num(head.config, "radius"))
+  c.part(@f.footprint(radius=actual), children=[post, head], sockets={
+    "tip": @f.at(0, joint + @f.num(head.config, "height"), 0),
+  })
+}
+
+///|
+/// Place two offset rows. The same rule can take an existing circular preset.
+fn cap_rows(
+  space : @f.Space,
+  unit : @f.Footprint,
+  p : @f.Params,
+  _ : Int32,
+) -> @f.Plan raise {
+  guard space is Rect(a) && unit.radius is Some(r) else {
+    raise @f.Invalid("need rectangle and circular unit")
+  }
+  let stride = @f.num(p, "offset")
+  let step = (a.width - stride) / 3.0
+  if step < 2.0 * r || a.depth < 4.0 * r {
+    raise @f.Invalid("row clearance")
+  }
+  let placements : Array[@f.Placement] = []
+  for i in 0..<6 {
+    let dz = (i / 3).to_double()
+    let x = (0.5 + (i % 3).to_double()) * step + stride * dz
+    let z = (0.5 + dz) * (a.depth / 2.0)
+    placements.push({ key: "pad" + i.to_string(), pose: @f.at(x, 0, z), })
+  }
+  { placements, warnings: [], }
+}
+
+///|
+fn register_caps(book : @f.Catalog) -> Unit raise {
+  @f.register(book, {
+    id: "field/cap@1",
+    purpose: "双截面带柄件，可调轮廓和高度",
+    tags: ["带柄件", "试装"],
+    contract: "圆形占地，顶端 tip。柱 post 与顶盖 head 可分别调整",
+    fields: {
+      "radius": @f.field(Numeric(0.1, 1), 0.42, "外半径"),
+      "curve": @f.field(Numeric(0, 1), 0, "截面弧度"),
+      "lift": @f.field(Numeric(0.01, 2), 0.16, "柄高"),
+      "rise": @f.field(Numeric(0.01, 2), 0.12, "顶盖高度"),
+      "paint": @f.field(RGB, [214, 62, 70], "顶盖色", appearance=true),
+      "stem": @f.field(RGB, [29, 41, 56], "柄色", appearance=true),
+      "trim": @f.field(RGB, [239, 183, 80], "边缘色", appearance=true),
+    },
+    algorithm: Component("project/caps.mbt", cap_unit),
+  })
+  @f.register(book, {
+    id: "field/stagger@1",
+    purpose: "两排错开",
+    tags: ["试装", "错列"],
+    contract: "输入矩形、圆形物体。每排三个",
+    fields: { "offset": @f.field(Numeric(0, 1), 0.27, "错开距离") },
+    algorithm: Spatial("project/caps.mbt", {
+      "format": 1,
+      "seed": 7,
+      "assets": [{"id": "piece", "source": "field/cap@1"}],
+      "scene": [{"id": "rack", "asset": "piece", "rule": "field/stagger@1", "width": 3.5, "depth": 2.2}],
+    }, cap_rows),
+  })
+}

@@ -1,0 +1,21 @@
+{
+  "namespace": "lab",
+  "version": "1",
+  "about": {
+    "pair": {
+      "purpose": "双弧美术实验",
+      "tags": [
+        "验收部件"
+      ]
+    }
+  },
+  "assets": [
+    {
+      "id": "pair",
+      "source": "field/cap@1",
+      "params": {
+        "radius": 0.415
+      }
+    }
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "format": 1, "seed": 309,
+  "assets": [
+    {"id":"base","source":"forge/brick@1.0.0","params":{"width":3.66,"depth":2.35,"height":0.17,"color":[62,87,65]}},
+    {"id":"plate","source":"forge/brick@1.0.0","params":{"width":3.55,"depth":2.24,"height":0.06,"color":[73,133,90]}},
+    {"id":"piece","ref":"lab:pair@1","params":{"curve":1,"lift":0.54,"rise":0.35,"stem":[254,235,189],"trim":[255,224,155]}}
+  ],
+  "scene": [
+    {"id":"under","asset":"base","position":[1.75,-0.23,1.1]},
+    {"id":"surface","asset":"plate","position":[1.75,-0.06,1.1]},
+    {"id":"rack","rule":"field/stagger@1","asset":"piece","width":3.5,"depth":2.2}
+  ],
+  "edits": [
+    {"id":"rack/pad0","asset":"piece","params":{"paint":[210,67,40],"lift":0.39,"rise":0.39}},
+    {"id":"rack/pad1","asset":"piece","params":{"paint":[244,138,28],"lift":0.69,"rise":0.48}},
+    {"id":"rack/pad2","asset":"piece","params":{"paint":[193,43,36],"lift":0.46,"rise":0.31}},
+    {"id":"rack/pad3","asset":"piece","params":{"paint":[243,149,35],"lift":0.34,"rise":0.23}},
+    {"id":"rack/pad4","asset":"piece","params":{"paint":[234,78,45],"lift":0.43,"rise":0.42}},
+    {"id":"rack/pad5","asset":"piece","params":{"paint":[207,56,54],"lift":0.26,"rise":0.29}}
+  ]
+}

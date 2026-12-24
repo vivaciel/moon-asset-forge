@@ -1,0 +1,67 @@
+{
+  "format": 1,
+  "seed": 6091,
+  "zones": [
+    {
+      "id": "east0",
+      "recipe": "shore.json",
+      "width": 16,
+      "depth": 16,
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "yaw": 0,
+      "edits": [
+        {
+          "id": "lights/mark1/light/r0c0/glass",
+          "asset": "forge/lathe@1.0.0",
+          "params": {
+            "color": [
+              226,
+              85,
+              48
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "west0",
+      "recipe": "shore.json",
+      "width": 16,
+      "depth": 16,
+      "position": [
+        16,
+        0,
+        32
+      ],
+      "yaw": 180
+    },
+    {
+      "id": "east1",
+      "recipe": "shore.json",
+      "width": 16,
+      "depth": 16,
+      "position": [
+        16,
+        0,
+        0
+      ],
+      "yaw": 0
+    },
+    {
+      "id": "west1",
+      "recipe": "shore.json",
+      "width": 16,
+      "depth": 16,
+      "position": [
+        32,
+        0,
+        32
+      ],
+      "yaw": 180
+    }
+  ]
+}
