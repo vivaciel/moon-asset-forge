@@ -115,7 +115,9 @@ fn Scene::place(
 
 ///|
 pub fn build(data : Json, book : @forge.Catalog) -> Scene raise {
-  let root = obj(data, "recipe", "format seed assets scene edits")
+  let root = obj(
+    data, "recipe", "format seed assets scene edits about namespace version",
+  )
   ignore(@forge.number(value(root, "format"), "format", 1, 1))
   let base = seed(root, "recipe")
   let assets : Map[String, Asset] = Map([])

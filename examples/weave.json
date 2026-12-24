@@ -1,6 +1,7 @@
 {
   "format": 1,
   "seed": 42,
+  "about": {"pair": {"purpose": "双砖方块，适合交替旋转的编织纹路面", "tags": ["双砖", "铺地", "编织"]}},
   "assets": [
     {"id": "blue", "source": "forge/brick@1.0.0", "params": {"color": [83, 108, 125], "variation": 12}},
     {"id": "pair", "size": [0.24, 0.06, 0.24], "children": [

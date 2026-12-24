@@ -1,0 +1,289 @@
+///|
+/// File I/O belongs to the caller. Each document contributes a namespace.
+priv struct Definition {
+  raw : Obj
+  scope : String
+  version : String
+  origin : String
+  purpose : String
+  tags : Array[String]
+}
+
+///|
+struct Project {
+  entries : Map[String, Definition]
+}
+
+///|
+pub fn Project::new() -> Project {
+  { entries: Map([]), }
+}
+
+///|
+fn part(s : String, at : String) -> String raise {
+  if s == "" || s.contains_any(chars=":/@") {
+    raise @forge.Invalid(at + ": invalid project name " + s)
+  }
+  s
+}
+
+///|
+pub fn Project::add(
+  self : Project,
+  data : Json,
+  default_name : String,
+  origin : String,
+) -> Unit raise {
+  let doc = obj(data, origin, "")
+  let scope = part(
+    if doc.contains("namespace") {
+      str(doc, "namespace", origin)
+    } else {
+      default_name
+    },
+    origin,
+  )
+  let version = part(
+    if doc.contains("version") {
+      str(doc, "version", origin)
+    } else {
+      "1"
+    },
+    origin,
+  )
+  let about = params(doc, "about", origin)
+  let names : Map[String, Bool] = Map([])
+  for i, j in arr(doc, "assets", origin) {
+    let at = "\{origin}.assets[\{i}]"
+    let raw = obj(j, at, "")
+    let name = part(identifier(raw, at), at)
+    let id = scope + ":" + name + "@" + version
+    if self.entries.get(id) is Some(prev) {
+      raise @forge.Invalid(at + ": duplicate " + id + " also in " + prev.origin)
+    }
+    let meta = obj(
+      about.get_or_default(name, Json::empty_object()),
+      origin + ".about." + name,
+      "purpose tags",
+    )
+    let tags = []
+    if meta.contains("tags") {
+      for tag in arr(meta, "tags", at) {
+        guard tag is String(s) else {
+          raise @forge.Invalid(at + ": expected string tags")
+        }
+        tags.push(s)
+      }
+    }
+    let purpose = if meta.contains("purpose") {
+      str(meta, "purpose", at)
+    } else if raw.contains("children") {
+      "组合"
+    } else {
+      "预设"
+    }
+    names[name] = true
+    self.entries[id] = { raw, scope, version, origin, purpose, tags, }
+  }
+  for k, _ in about {
+    if !names.contains(k) {
+      raise @forge.Invalid(origin + ".about: missing " + k)
+    }
+  }
+}
+
+///|
+fn Project::definition(
+  self : Project,
+  id : String,
+  at : String,
+) -> Definition raise {
+  guard self.entries.get(id) is Some(d) else {
+    raise @forge.Invalid(at + ": missing exact project reference " + id)
+  }
+  d
+}
+
+///|
+fn Project::materialize(
+  self : Project,
+  key : String,
+  at : String,
+  active : Map[String, Bool],
+  loaded : Map[String, Obj],
+  depth : Int32,
+) -> Obj raise {
+  if depth > 32 {
+    raise @forge.Invalid(at + ": import nesting exceeds 32")
+  }
+  if active.contains(key) {
+    raise @forge.Invalid(at + ": project reference cycle at " + key)
+  }
+  if loaded.get(key) is Some(raw) {
+    return raw
+  }
+  let d = self.definition(key, at)
+  active[key] = true
+  let raw = if d.raw.contains("ref") {
+    let target = str(d.raw, "ref", key)
+    instantiate(
+      d.raw,
+      self.materialize(target, key + ".ref", active, loaded, depth + 1),
+      key,
+    )
+  } else {
+    let m = d.raw.copy()
+    if m.contains("children") {
+      let items : Array[Json] = []
+      for i, item in arr(m, "children", key) {
+        let path = "\{key}.children[\{i}]"
+        let c = obj(item, path, "").copy()
+        let dep = d.scope + ":" + str(c, "asset", path) + "@" + d.version
+        ignore(
+          self.materialize(dep, path + ".asset", active, loaded, depth + 1),
+        )
+        c["asset"] = Json::string(dep)
+        items.push(Json::object(c))
+      }
+      m["children"] = Json::array(items)
+    }
+    m
+  }
+  active.remove(key)
+  raw["id"] = Json::string(key)
+  loaded[key] = raw
+  raw
+}
+
+///|
+fn instantiate(call : Obj, target : Obj, at : String) -> Obj raise {
+  ignore(obj(Json::object(call), at, "id ref params"))
+  let m = target.copy()
+  m["id"] = value(call, "id")
+  if call.contains("params") {
+    m["params"] = Json::object(
+      merge(params(target, "params", at), params(call, "params", at)),
+    )
+  }
+  m
+}
+
+///|
+/// Expand only transitive dependencies. Preserve local IDs on public imports.
+pub fn Project::expand(self : Project, data : Json) -> Json raise {
+  let doc = obj(data, "recipe", "").copy()
+  let output : Array[Json] = []
+  let loaded : Map[String, Obj] = Map([])
+  for i, item in arr(doc, "assets", "recipe") {
+    let path = "assets[\{i}]"
+    let m = obj(item, path, "")
+    if m.contains("ref") {
+      let key = str(m, "ref", path)
+      let target = self.materialize(key, path + ".ref", Map([]), loaded, 0)
+      output.push(Json::object(instantiate(m, target, path)))
+    } else {
+      output.push(item)
+    }
+  }
+  // Only keep definitions reachable through qualified child references.
+  let needed : Map[String, Bool] = Map([])
+  let mut index = 0
+  while index < output.length() {
+    let m = obj(output[index], "assets", "")
+    if m.get("children") is Some(Array(items)) {
+      for item in items {
+        if item is Object(c) &&
+          c.get("asset") is Some(String(dep)) &&
+          loaded.get(dep) is Some(raw) &&
+          !needed.contains(dep) {
+          needed[dep] = true
+          output.push(Json::object(raw))
+        }
+      }
+    }
+    index += 1
+  }
+  doc["assets"] = Json::array(output)
+  doc.remove("about")
+  doc.remove("namespace")
+  doc.remove("version")
+  Json::object(doc)
+}
+
+///|
+pub fn Project::search(
+  self : Project,
+  query : String,
+  book : @forge.Catalog,
+) -> Array[Json] {
+  let out = []
+  for groups in [true, false] {
+    for id, d in self.entries {
+      if d.raw.contains("children") != groups {
+        continue
+      }
+      let tags = d.tags.copy()
+      let mut purpose = d.purpose
+      if d.raw.get("source") is Some(String(source)) &&
+        book.get(source) is Some(entry) {
+        if purpose == "预设" {
+          purpose = entry.purpose
+        }
+        for tag in entry.tags {
+          tags.push(tag)
+        }
+      }
+      let info : Json = {
+        "id": id,
+        "kind": if groups {
+          "group"
+        } else {
+          "preset"
+        },
+        "purpose": purpose,
+        "tags": tags,
+        "file": d.origin,
+      }
+      if info
+        .stringify(escape_slash=false)
+        .to_lower()
+        .contains(query.to_lower()) {
+        out.push(info)
+      }
+    }
+  }
+  out
+}
+
+///|
+pub fn Project::show(
+  self : Project,
+  key : String,
+  book : @forge.Catalog,
+) -> Json raise {
+  let d = self.definition(key, "show")
+  let call : Json = { "id": "unit", "ref": key }
+  let example : Json = {
+    "format": 1,
+    "seed": 42,
+    "assets": [call],
+    "scene": [{ "id": "sample", "asset": "unit" }],
+  }
+  let resolved = self.expand(example)
+  let scene = build(resolved, book)
+  let spec : Obj = {
+    "id": key,
+    "purpose": d.purpose,
+    "tags": d.tags,
+    "file": d.origin,
+    "definition": Json::object(d.raw),
+    "assets": scene.asset_table(),
+    "example": example,
+  }
+  if resolved is Object(root) &&
+    root.get("assets") is Some(Array([Object(first), ..])) &&
+    first.get("source") is Some(String(s)) {
+    spec["generator"] = @forge.lookup(book, s, key).describe(full=true)
+  }
+  Json::object(spec)
+}

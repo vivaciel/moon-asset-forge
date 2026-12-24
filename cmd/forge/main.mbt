@@ -14,10 +14,7 @@ fn execute(args : Array[String]) -> Unit raise {
         raise @core.Invalid("list [query] [recipe]")
       }
       if args.length() == 4 {
-        let data = @json.parse(
-          @fs.read_file_to_string(args[3]),
-          reject_duplicate_keys=true,
-        )
+        let data = load_recipe(args[3])
         let scene = @recipe.build(data, book)
         let assets = scene.asset_table()
         for group in [true, false] {
@@ -33,28 +30,37 @@ fn execute(args : Array[String]) -> Unit raise {
           }
         }
       }
+      if args.length() < 4 {
+        for item in discover().search(q, book) {
+          println(item.stringify(escape_slash=false))
+        }
+      }
       for _, e in book {
         let info = e.describe().stringify(escape_slash=false)
-        if info.contains(q) {
+        if info.to_lower().contains(q.to_lower()) {
           println(info)
         }
       }
     }
-    [_, "show", id] =>
-      println(
-        @core.lookup(book, id, "show")
-        .describe(full=true)
-        .stringify(indent=2, escape_slash=false),
-      )
+    [_, "show", id] => {
+      let detail = if id.contains(":") {
+        discover().show(id, book)
+      } else {
+        @core.lookup(book, id, "show").describe(full=true)
+      }
+      println(detail.stringify(indent=2, escape_slash=false))
+    }
+    [_, "freeze", file] => {
+      let expanded = load_recipe(file)
+      ignore(@recipe.build(expanded, book))
+      println(expanded.stringify(indent=2, escape_slash=false))
+    }
     [_, "check" | "layout" | "build" as op, file, ..] => {
       if args.length() > 4 || (op == "check" && args.length() > 3) {
         raise @core.Invalid("too many arguments")
       }
       let dir = if args.length() == 4 { args[3] } else { "out" }
-      let data = @json.parse(
-        @fs.read_file_to_string(file),
-        reject_duplicate_keys=true,
-      )
+      let data = load_recipe(file)
       let scene = @recipe.build(data, book)
       let report : @core.Params = {
         "instances": scene.count(),
