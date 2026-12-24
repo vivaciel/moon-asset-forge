@@ -1,0 +1,5 @@
+{
+  "namespace":"atelier","version":"1",
+  "about":{"trunk":{"purpose":"铜扣旅行箱，漆面和皮带分槽","tags":["旅行箱","材质","倒角"]}},
+  "assets":[{"id":"trunk","source":"studio/case@1","params":{"segments":2,"bevel":0.045}}]
+}

@@ -1,0 +1,10 @@
+{
+  "materials":{
+    "paint":{"roughness":0.3,"metallic":0.06},
+    "gold":{"roughness":0.33,"metallic":0.65},
+    "hide":{"roughness":0.79},
+    "jade":{"roughness":0.15}
+  },
+  "slots":{"lacquer":{"material":"paint"},"trim":{"material":"gold"},"leather":{"material":"hide"}},
+  "paths":{"pair/r0c1/boss":{"material":"jade"}}
+}

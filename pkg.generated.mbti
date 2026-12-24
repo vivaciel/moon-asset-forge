@@ -74,7 +74,7 @@ pub fn Call::adopt(Self, String, Entry, Map[String, @json.Json]) -> Part raise
 pub fn Call::bind(Self, String, args? : Map[String, @json.Json]) -> Binding raise
 pub fn Call::legacy_catalog(Self) -> Map[String, Entry]
 pub fn Call::make(Self, String, String, args? : Map[String, @json.Json]) -> Part raise
-pub fn Call::part(Self, Footprint, children? : Array[Part], sockets? : Map[String, Transform], spaces? : Map[String, Space], draw? : () -> Mesh raise, external? : (String, String)) -> Part raise
+pub fn Call::part(Self, Footprint, children? : Array[Part], sockets? : Map[String, Transform], spaces? : Map[String, Space], normal? : (Vec) -> Vec raise, draw? : () -> Mesh raise, external? : (String, String)) -> Part raise
 pub fn Call::warn(Self, String) -> Unit
 
 pub(all) struct Entry {
@@ -136,12 +136,15 @@ pub struct Part {
   children : Array[Part]
   sockets : Map[String, Transform]
   spaces : Map[String, Space]
+  normal : ((Vec) -> Vec raise)?
+  slot : String?
   draw : (() -> Mesh raise)?
   external : (String, String)?
 }
 pub fn Part::attach(Self, String, Transform, offset? : Transform) -> Self raise
 pub fn Part::place(Self, Transform) -> Self raise
 pub fn Part::socket(Self, String) -> Transform raise
+pub fn Part::with_slot(Self, String) -> Self raise
 pub fn Part::with_socket(Self, String, Transform) -> Self raise
 
 pub(all) struct PathSample {
@@ -198,6 +201,7 @@ pub fn Vec::finite(Self) -> Bool
 pub fn Vec::plus(Self, Self) -> Self
 pub fn Vec::times(Self, Double) -> Self
 pub fn Vec::to_json(Self) -> @json.Json
+pub fn Vec::unit(Self) -> Self raise
 
 // Type aliases
 pub type Catalog = Map[String, Entry]

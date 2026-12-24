@@ -6,5 +6,6 @@ pub fn catalog() -> @f.Catalog raise {
   register_housing(book)
   register_trail(book)
   register_yard(book)
+  register_case(book)
   book
 }

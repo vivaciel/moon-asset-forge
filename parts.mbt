@@ -53,6 +53,8 @@ pub struct Part {
   children : Array[Part]
   sockets : Map[String, Transform]
   spaces : Map[String, Space]
+  normal : ((Vec) -> Vec raise)?
+  slot : String?
   draw : (() -> Mesh raise)?
   external : (String, String)?
 }
@@ -165,6 +167,7 @@ pub fn Call::part(
   children~ : Array[Part] = [],
   sockets~ : Map[String, Transform] = Map([]),
   spaces~ : Map[String, Space] = Map([]),
+  normal? : (Vec) -> Vec raise,
   draw? : () -> Mesh raise,
   external? : (String, String),
 ) -> Part raise {
@@ -210,6 +213,8 @@ pub fn Call::part(
     sockets: sockets.copy(),
     spaces: spaces.copy(),
     draw,
+    normal,
+    slot: None,
     external,
   }
 }
@@ -507,4 +512,21 @@ pub fn Part::with_socket(
   let sockets = self.sockets.copy()
   sockets[name] = t
   { ..self, sockets, }
+}
+
+///|
+pub fn Part::with_slot(self : Part, name : String) -> Part raise {
+  if name == "" {
+    raise Invalid(self.path + ": empty material slot")
+  }
+  { ..self, slot: Some(name), }
+}
+
+///|
+pub fn Vec::unit(self : Vec) -> Vec raise {
+  let d = @math.hypot(@math.hypot(self.x, self.y), self.z)
+  if !d.is_finite() || d < 1.0e-15 {
+    raise Invalid("invalid normal")
+  }
+  self.times(1 / d)
 }

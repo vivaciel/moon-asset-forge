@@ -604,6 +604,49 @@ def packs():
     print("OK  pack mesh sharing, normals, OBJ reconstruction, replacements and prototype integrity")
 
 
+def style_family():
+    with tempfile.TemporaryDirectory() as temp:
+        root = Path(temp)
+        family = read("luggage")
+        style = ROOT/"worlds/lacquer.json"
+        assert "atelier:trunk@1" in run("list","旅行箱")
+        assert "forge/rounded-box@1" in run("list","倒角")
+        src = root/"project"
+        src.mkdir()
+        definition = json.loads((ROOT/"project/atelier.json").read_text())
+        def make():
+            (src/"atelier.json").write_text(json.dumps(definition))
+            (root/"scene.json").write_text(json.dumps(family))
+            run("pack","scene.json",".",style,cwd=root)
+            data = json.loads((root/"pack.json").read_text())
+            return {n["id"]:n for n in data["instances"]}, data
+        a, doc = make()
+        assert len(a) == 66 and len(doc["meshes"]) == 17
+        assert a["pair/r0c0/boss"]["material"] == "gold"
+        assert a["pair/r0c1/boss"]["material"] == "jade"
+        assert a["pair/r0c1/body"]["material"] == "paint"
+        body = json.loads((root/doc["meshes"][a["pair/r0c0/body"]["mesh"]]).read_bytes())
+        for i in range(0,len(body["indices"]),3):
+            tri = body["indices"][i:i+3]
+            p,q,r = [body["positions"][j*3:j*3+3] for j in tri]
+            u = [x-y for x,y in zip(q,p)]
+            v = [x-y for x,y in zip(r,p)]
+            n = [u[k-2]*v[k-1]-u[k-1]*v[k-2] for k in range(3)]
+            for j in tri:
+                normal = body["normals"][j*3:j*3+3]
+                assert math.isclose(math.hypot(*normal),1) and sum(x*y for x,y in zip(n,normal))>0
+        definition["assets"][0]["params"].update(bevel=.018,segments=1,smooth=False,color=[100,45,133])
+        b,_ = make()
+        compare(a,b)
+        for i in range(2):
+            key = f"pair/r0c{i}/body"
+            assert a[key]["mesh"] != b[key]["mesh"]
+        assert b["pair/r0c1/body"]["params"]["color"] == [171,57,40]
+        assert b["pair/r0c0/body"]["params"]["color"] == [100,45,133]
+        assert b["pair/r0c1/boss"] == a["pair/r0c1/boss"]
+    print("OK  shared style upgrade, outward curved normals, retained local shape and material choices")
+
+
 if __name__ == "__main__":
     subprocess.run(["moon", "build", "--target", "native", "--debug"], cwd=ROOT, check=True)
     assert "forge/pave" in run("list", "编织")
@@ -622,3 +665,4 @@ if __name__ == "__main__":
     world()
     embedded_yards()
     packs()
+    style_family()

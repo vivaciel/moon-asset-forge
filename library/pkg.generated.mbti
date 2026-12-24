@@ -12,6 +12,10 @@ pub fn catalog() -> Map[String, @moon_asset_forge.Entry] raise
 
 pub fn revolve(Array[@moon_asset_forge.Vec], radius~ : Double, height~ : Double, color~ : @moon_asset_forge.Vec, accent? : @moon_asset_forge.Vec, sides? : Int32, bore? : Double, cut? : Double, ribs? : Int32, twist? : Double) -> @moon_asset_forge.Mesh raise
 
+pub fn rounded_box(@moon_asset_forge.Vec, @moon_asset_forge.Vec, bevel~ : Double, segments? : Int32) -> @moon_asset_forge.Mesh raise
+
+pub fn rounded_normal(@moon_asset_forge.Vec, @moon_asset_forge.Vec, Double) -> @moon_asset_forge.Vec raise
+
 // Errors
 
 // Types and methods

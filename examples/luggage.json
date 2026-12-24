@@ -1,0 +1,6 @@
+{
+  "format":1,"seed":11,
+  "assets":[{"id":"box","ref":"atelier:trunk@1"}],
+  "scene":[{"id":"pair","rule":"forge/pave@1.0.0","width":2.6,"depth":0.8,"params":{"gap":0.22},"asset":"box"}],
+  "edits":[{"id":"pair/r0c1","asset":"box","params":{"color":[171,57,40]}},{"id":"pair/r0c1/boss","asset":"forge/lathe@1.0.0","params":{"color":[65,224,198]}}]
+}

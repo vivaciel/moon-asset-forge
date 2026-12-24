@@ -41,6 +41,7 @@ fn prototype(
   m : @forge.Mesh,
   anchor : @forge.Vec,
   path : String,
+  shading : ((@forge.Vec) -> @forge.Vec raise)?,
 ) -> String raise {
   let n = m.vertices.length()
   if n != m.colors.length() || m.faces.is_empty() {
@@ -70,8 +71,12 @@ fn prototype(
     if a < 0 || b < 0 || c < 0 || a >= n || b >= n || c >= n {
       raise @forge.Invalid(path + ": invalid triangle index")
     }
-    let dir = normal(m.vertices[a], m.vertices[b], m.vertices[c], path)
+    let face_normal = normal(m.vertices[a], m.vertices[b], m.vertices[c], path)
     for i in [a, b, c] {
+      let dir = match shading {
+        None => face_normal
+        Some(f) => f(m.vertices[i]).unit()
+      }
       let key = (i, dir.x, dir.y, dir.z)
       if used.get(key) is Some(j) {
         indices.push(j)
@@ -189,9 +194,10 @@ pub fn Scene::pack(
   style~ : Json = Json::empty_object(),
   zone? : Zone,
 ) -> Pack raise {
-  let options = obj(style, "style", "materials sources assets paths")
+  let options = obj(style, "style", "materials sources slots assets paths")
   let materials = parse_materials(options)
   let sources = bindings(options, "sources", materials)
+  let slots = bindings(options, "slots", materials)
   let aliases = bindings(options, "assets", materials)
   let targets = bindings(options, "paths", materials)
   let table : Obj = Map([])
@@ -224,12 +230,20 @@ pub fn Scene::pack(
         }
       }
     }
+    let slot = match node.part {
+      Some(p) => p.slot
+      None => None
+    }
+    if slot is Some(key) {
+      row["slot"] = Json::string(key)
+    }
     let mut material = inherited.get_or_default(parent, "default")
     let mut resource = external
     let mut pivot = anchor.to_json()
     for
       binding in [
         sources.get(source),
+        slots.get(slot.unwrap_or("")),
         aliases.get(node.asset),
         targets.get(node.id),
       ] {
@@ -260,7 +274,14 @@ pub fn Scene::pack(
     if vertices > 500000 || faces > 1000000 {
       raise @forge.Invalid(node.id + ": mesh budget exceeded")
     }
-    let raw = prototype(m, origin, node.id)
+    let shading = match node.part {
+      Some(p) => p.normal
+      None => None
+    }
+    let raw = prototype(m, origin, node.id, shading) catch {
+      @forge.Invalid(msg) => raise @forge.Invalid(node.id + ": " + msg)
+      err => raise err
+    }
     let key = mesh_key(raw)
     if blobs.get(key) is Some(prev) {
       if prev != raw {

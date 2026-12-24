@@ -51,3 +51,33 @@ test "polyline uses outgoing tangent and local negative Z" {
   }
   assert_true(failed)
 }
+
+///|
+test "bevel preserves extent, analytic normals and optional faceting" {
+  let size = @forge.vec(2, 1, 0.5)
+  let m = @library.rounded_box(
+    size,
+    @forge.vec(180, 130, 43),
+    bevel=0.08,
+    segments=3,
+  )
+  assert_eq(m.faces.length(), 6 * 7 * 7 * 2)
+  for p in m.vertices {
+    assert_true(
+      p.x.abs() <= 1.000001 &&
+      p.y >= -1.0e-8 &&
+      p.y <= 1.000001 &&
+      p.z.abs() <= 0.25001,
+    )
+    let n = @library.rounded_normal(p, size, 0.08)
+    assert_true((n.x * n.x + n.y * n.y + n.z * n.z - 1).abs() < 1.0e-9)
+  }
+  let failed = try {
+    ignore(@library.rounded_box(size, @forge.vec(1, 2, 3), bevel=0.25))
+    false
+  } catch {
+    @forge.Invalid(msg) => msg.contains("bevel")
+    e => raise e
+  }
+  assert_true(failed)
+}

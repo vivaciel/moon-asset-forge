@@ -131,3 +131,39 @@ test "component recursion, duplicate children, dropped children, unknown fields"
     "start.params.height",
   )
 }
+
+///|
+test "pack respects SDK material slots and normal validation" {
+  let book = @project.catalog()
+  let sample : Json = {
+    "format": 1,
+    "seed": 8,
+    "assets": [{ "id": "a", "source": "studio/case@1" }],
+    "scene": [{ "id": "item", "asset": "a" }],
+  }
+  let pack = @recipe.build(sample, book).pack(style={
+    "materials": { "metal": { "metallic": 0.7 } },
+    "slots": { "trim": { "material": "metal" } },
+  })
+  assert_true(pack.manifest.stringify().contains("\"material\":\"metal\""))
+  @forge.register(
+    book,
+    component("demo/bad-normal@1", (c, _) => {
+      c.part(
+        @forge.footprint(),
+        draw=() => @library.box(@forge.vec(1, 1, 1), @forge.vec(5, 6, 7)),
+        normal=_ => @forge.vec(0, 0, 0),
+      )
+    }),
+  )
+  let bad : Json = {
+    "format": 1,
+    "seed": 8,
+    "assets": [{ "id": "a", "source": "demo/bad-normal@1" }],
+    "scene": [{ "id": "bad", "asset": "a" }],
+  }
+  fails_with(
+    () => ignore(@recipe.build(bad, book).pack()),
+    "bad: invalid normal",
+  )
+}
