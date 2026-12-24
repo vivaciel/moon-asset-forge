@@ -59,6 +59,14 @@ printf '%s\n' '{"body":{"color":[28,100,140],"segments":3},"boss":{"sides":24}}'
 
 `base/` 和 `preview/` 都只含选中模型。可以反复改 `edit.json` 并预览。工作集用新目录，应用时拒绝覆盖已有文件。世界中改一件用 `world-focus WORLD ZONE ID WORK`。见[四视角检查、单杯示例和保存规则](docs/focus.md)。
 
+## 试换一件再决定复用
+
+[仪表面板改稿](docs/review.md)从精确查询追到原摆位，只替换中间的旋钮。用 `focus-review` 查看单件和整场成本，保留参考意图与相机，再从选中的轮次生成副本。外部脚本重新生成普通配方后可用 `reapply` 检查并迁移稳定 ID 的显式覆盖。
+
+![同机位重建的两版仪表面板，右图中间换用了带刻线的旋钮](docs/dial-pair.png)
+
+只需要点位、稳定配色或避让时，参考[装运线与成团堆场](docs/variation.md)。同一批矩形资产可等距排布或成团散布，保留局部精修。
+
 ## 按区建造与精修
 
 ```sh
@@ -113,10 +121,11 @@ python3 scripts/acceptance.py
 python3 scripts/discovery.py
 python3 scripts/refinement.py
 python3 scripts/focus.py
+python3 scripts/review.py
 python3 scripts/scenes.py
 ```
 
-五个脚本使用 Python 3.9+ 标准库，编译 CLI 后在临时目录独立读取 OBJ、布局与失败样例。完整演示、可选渲染、实测版本及限制见[验收记录](docs/verification.md)。
+六个脚本使用 Python 3.9+ 标准库，编译 CLI 后在临时目录独立读取 OBJ、布局与失败样例。完整演示、可选渲染、实测版本及限制见[验收记录](docs/verification.md)。
 
 ## 从 MoonBit 调用
 

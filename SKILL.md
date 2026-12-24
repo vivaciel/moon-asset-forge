@@ -3,6 +3,12 @@ name: moon-asset-forge
 description: 在 MoonAssetForge 中查找、编写和复用 MoonBit 部件与布局规则，隔离预览并精修单个实例，按分区导出布局、OBJ 和实时网格包。
 ---
 
+## 按任务选入口
+
+- **只借用点位或改变一层**　看[等距、成团与避让](docs/variation.md)。SDK 可只调用规则的 plan，或给 Call.mix 传选型、缩放配色和过滤函数。
+- **接手旧场景**　用 `find FILE --id ID` 或 `world-find WORLD ZONE --id ID`。看 `trace.placement`、`refs` 和 `ownerImplementation` 追来源，`overrideIds` 查已有编辑，`swapRoot` 和 `swapLimit` 查整件替换位置和可用空间。
+- **换实现或对照参考**　看[仪表面板两轮改稿](docs/review.md)。可留在命令行，参考由作者解读。继续写自己的函数见[登记入口](docs/authoring.md)。
+
 ## 从白盒到精修
 
 在仓库根目录运行，首次安装见 [README](README.md)。配方和输出可放在临时目录。工作目录决定项目索引的位置。
@@ -74,9 +80,15 @@ printf '%s\n' '{"body":{"color":[28,100,140],"segments":3},"boss":{"sides":24}}'
 "$forge" build out/one-case/result.json out/one-case/full
 ```
 
-- `WORK` 用新目录或空目录。只改 `edit.json`，键是 `.` 或子件相对路径。只填需要改动的参数。示例首次填写用 `printf`，继续精修时保留已有改动。
-- `focus-preview WORK [KEY]` 只重放局部。带键时返回该件当前参数，可用 `show` 查看生成器支持的字段。`base/`、`preview/` 各有 OBJ、布局和 pack。[离线检查页](docs/focus.md#只看模型)支持四个角度和点选相对键。
+- `WORK` 用新目录或空目录。改参数时填写 `edit.json`，键是 `.` 或子件相对路径。只填需要改动的参数。示例首次填写用 `printf`，继续精修时保留已有改动。
+- `focus-preview WORK [KEY]` 没有换件时只重放局部。带键时返回该件当前参数，可用 `show` 查看生成器支持的字段。`base/`、`preview/` 各有 OBJ、布局和 pack。[离线检查页](docs/focus.md#只看模型)支持四个角度和点选相对键。
 - 世界用 `world-focus WORLD ZONE ID WORK`。应用前回到准备时的项目根目录。`focus-apply WORK [COPY.json]` 检查目标并合入当前改动，拒绝覆盖。世界副本与原清单同目录，默认名加 `.focus.json`。模板已有同一 ID 的编辑时自动为该区派生模板。见[单杯实例与失败处理](docs/focus.md)。
+
+## 写回前看整场
+
+1. 用上面的 focus 创建 WORK。只调参数时沿用 edit.json。换件时选顶层摆位，把 `{"use":"新名字","assets":[{"id":"新名字","source":"studio/dial@1"}]}` 这样的请求放进 `WORK/swap.json`。如已在配方声明资产，只填 use。旧覆盖不能丢失或错绑。
+2. 可在 `WORK/intent.json` 记录目标、参考文件或链接、局部范围、借用特征、保留项、假设和视角。运行 `focus-review WORK ROUND`，ROUND 用新目录。看 report.json 的 impact、selection、context 和两组 OBJ。只比较周围布局时加 `--layout`。换件和整场检查都需回到原项目。
+3. 继续在 WORK 调整，下一轮另取目录。选定后 `focus-apply ROUND` 会复核保存过的结果。外部脚本重生成时用 `reapply OLD NEW COPY.json` 尝试迁移普通配方的 edits。范围和失败处理见[改稿指南](docs/review.md)。
 
 ## 先试精修，再决定要不要写代码
 
