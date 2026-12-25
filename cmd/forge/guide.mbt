@@ -115,6 +115,7 @@ fn guide(book : @core.Catalog, file : String?) -> Unit raise {
     "compiled": book.length(),
     "assets": project.asset_count(),
     "methods": method_index(issues).length(),
+    "atlas": "python3 scripts/atlas.py index PLAN NEW | overview NEW | query NEW --near X Z R | impact NEW --road ID | diff NEW AFTER (docs/atlas.md)",
     "reusePlan": "method-save PLAN NAME@VERSION [--freeze] | method NAME@VERSION | method-use NAME@VERSION NEW [@PATCH]",
     "kept": shelf_index().length(),
     "discover": ["search 关键词", "show ID --brief", "show ID --example"],

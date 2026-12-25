@@ -161,6 +161,7 @@ fn Project::plan_with_capture(
   book : @forge.Catalog,
   capture? : (String, SharedSlots) -> Unit raise,
   review? : LandReview,
+  routes? : Array[Json],
   observe? : (String, RoutedSlot, String, String?) -> Unit raise,
 ) -> WorldPlan raise {
   let sample = self.sample_plan(input, book, capture?)
@@ -178,6 +179,14 @@ fn Project::plan_with_capture(
       (sample.items, None)
     }
     Some(field) => {
+      if routes is Some(output) {
+        for
+          row in arr(obj(field.surface.expanded(), "land", ""), "roads", "land") {
+          output.push(
+            field.surface.road(str(obj(row, "road", ""), "id", "road")),
+          )
+        }
+      }
       let summary = review.unwrap_or(LandReview::new())
       let (kept, report) = field.place(sample.items, calls, review=summary)
       summary.stage = "replay"
@@ -556,4 +565,25 @@ fn zone_rows(specs : Array[Json]) -> Array[Json] raise {
     rows.push(Json::object(spec))
   }
   rows
+}
+
+///|
+/// Freeze definition bindings, retain editable rules and expose the same
+/// resolved routes used for planning. No second sampling pass.
+pub fn Project::plan_snapshot(
+  self : Project,
+  input : Json,
+  book : @forge.Catalog,
+) -> (Json, WorldPlan, Array[Json]) raise {
+  let copy = obj(self.expand(input), "plan", "")
+  let source = obj(input, "plan", "")
+  for key in ["about", "namespace", "version"] {
+    if source.get(key) is Some(v) {
+      copy[key] = v
+    }
+  }
+  let routes = []
+  let frozen = Json::object(copy)
+  let result = Project::new().plan_with_capture(frozen, book, routes~)
+  (frozen, result, routes)
 }

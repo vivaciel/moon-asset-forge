@@ -1,0 +1,598 @@
+"""Build once from Forge, then inspect a local planning snapshot by shard."""
+import argparse
+from collections import Counter, defaultdict
+from hashlib import sha256
+import json
+import math
+from pathlib import Path
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+import time
+
+FORGE = Path(__file__).resolve().parents[1]/"_build/native/debug/build/cmd/forge/forge.exe"
+
+
+def forge(*args):
+    p = subprocess.run([FORGE,*args], text=True, capture_output=True)
+    if p.returncode:
+        raise ValueError((p.stdout or p.stderr).strip())
+    return json.loads(p.stdout)
+
+
+def load(path):
+    return json.loads(path.read_bytes())
+
+
+def encode(obj):
+    return json.dumps(obj,ensure_ascii=False,separators=(",",":"),allow_nan=False).encode()
+
+
+def bucket(key):
+    return sha256(key.encode()).hexdigest()[:2]
+
+
+def root(key):
+    return "/".join(key.split("/")[:2])
+
+
+def bounds(zone):
+    x,_,z=zone.get("position",[0,0,0])
+    w,h=zone["width"],zone["depth"]
+    for _ in range(round(zone.get("yaw",0)/90)%4):
+        w,h=h,-w
+    a,b=x+w*zone.get("scale",1),z+h*zone.get("scale",1)
+    return [min(x,a),min(z,b),max(x,a),max(z,b)]
+
+
+def inside(rect,x,z):
+    return rect[0]<=x<=rect[2] and rect[1]<=z<=rect[3]
+
+
+def touches(a,b):
+    w=min(a[2],b[2])-max(a[0],b[0])
+    h=min(a[3],b[3])-max(a[1],b[1])
+    return min(w,h)>=-1e-8 and max(w,h)>1e-8
+
+
+def annotations(doc, batches):
+    if not isinstance(doc,dict) or set(doc)-{"purpose","status","regions","batches","issues"}:
+        raise ValueError("notes: expected purpose, status, regions, batches or issues")
+    regions={}
+    for region in doc.get("regions",[]):
+        name,rect=region["id"],region["rect"]
+        if (not isinstance(name,str) or not name or name in regions or len(rect)!=4 or
+                not all(math.isfinite(n) for n in rect) or rect[0]>=rect[2] or rect[1]>=rect[3]):
+            raise ValueError("expected unique region and increasing finite rect")
+        regions[name]=dict(region,purpose=region.get("purpose"),status=region.get("status"))
+    for name,meta in doc.get("batches",{}).items():
+        if name not in batches or not isinstance(meta,dict):
+            raise ValueError("unknown batch or invalid notes: "+name)
+    return regions
+
+
+def network(routes,zones):
+    # Paved cell contacts, independent of rendering or traversal assumptions.
+    result={}
+    cells=defaultdict(set)
+    work=0
+    for road in routes:
+        name=road["id"]
+        dx,dz=road["cell"]
+        rx,rz=[round((v/s-1)/2) for v,s in zip(road["pavedXZ"],(dx,dz))]
+        pts=road["points"]
+        x,z=zip(*pts)
+        box=[min(x)-dx*(rx+.5),min(z)-dz*(rz+.5),max(x)+dx*(rx+.5),max(z)+dz*(rz+.5)]
+        result[name]=dict(ends=[pts[0],pts[-1]],points=len(pts),rect=box,pavedXZ=road["pavedXZ"],
+                          zones=[k for k,v in zones.items() if touches(v["rect"],box)],contacts=set())
+        work+=len(pts)*(2*rx+1)*(2*rz+1)
+    if work>1000000:
+        for road in result.values():
+            road["contacts"]=None
+        return result
+    for road in routes:
+        dx,dz=road["cell"]
+        rx,rz=[round((v/s-1)/2) for v,s in zip(road["pavedXZ"],(dx,dz))]
+        for x,z in road["points"]:
+            for i in range(-rx,rx+1):
+                for j in range(-rz,rz+1):
+                    cells[round(x/dx*2)+2*i,round(z/dz*2)+2*j].add(road["id"])
+    pairs=0
+    for (x,z),names in cells.items():
+        near=names|cells.get((x+2,z),set())|cells.get((x,z+2),set())
+        pairs+=len(near)*len(names)
+        if pairs>4000000:
+            for road in result.values():
+                road["contacts"]=None
+            return result
+        for a in names:
+            for b in near-{a}:
+                result[a]["contacts"].add(b)
+                result[b]["contacts"].add(a)
+    for row in result.values():
+        row["contacts"]=sorted(row["contacts"])
+    return result
+
+
+def dependencies(plan, roads, notes):
+    spaces={k:k for k in roads}
+    spaces.update({s["id"]:s.get("road") for s in plan.get("spaces",[])})
+    land=plan.get("land",{})
+    defs={a["id"]:a for a in plan["assets"]}
+    batches={}
+    for call in plan["scene"]:
+        name=call["id"]
+        leader=call.get("follow")
+        linked={b["road"] for b in land.get("bands",{}).get(name,[]) if "road" in b}
+        if spaces.get(call.get("space")):
+            linked.add(spaces[call["space"]])
+        if leader:
+            linked.update(batches[leader]["roads"])
+        rules,assets=set(),set()
+        def visit(row):
+            if "rule" in row:
+                rules.add(row["rule"])
+            for option in row.get("mix",[row]):
+                k=option["asset"]
+                if k not in assets:
+                    assets.add(k)
+                    for child in defs[k].get("children",[]):
+                        visit(child)
+        visit(call)
+        meta=notes.get("batches",{}).get(name,{})
+        batches[name]=dict(rule=call.get("rule"),rules=sorted(rules),assets=sorted(assets),
+                           follow=leader,roads=sorted(linked),purpose=meta.get("purpose"),
+                           status=meta.get("status"),tags=meta.get("tags",[]),zones=[],count=0,edits=[])
+    return batches
+
+
+def compile_index(base,source,notes):
+    summary=forge("world-plan",source,base,"--snapshot")
+    plan=load(base/"plan.json")
+    manifest=load(base/"world.json")
+    land=plan.get("land",{})
+    report=load(base/"land.json") if "land" in plan else {}
+    zones={v["id"]:dict(rect=bounds(v),count=0,batches=[]) for v in manifest["zones"]}
+    for name,z in zones.items():
+        z["neighbors"]=[k for k,r in zones.items() if k!=name and touches(z["rect"],r["rect"])]
+    roads=network(load(base/"routes.json"),zones)
+    batches=dependencies(plan,roads,notes)
+    regions=annotations(notes,batches)
+    edits=defaultdict(list)
+    for e in plan.get("edits",[]):
+        edits[root(e["id"])].append(e["id"])
+        batches[e["id"].split("/")[0]]["edits"].append(e["id"])
+    protected=set(land.get("protect",[]))
+    moved={r["id"] for r in plan.get("moves",[])}
+    resolved={r["id"] for r in report.get("resolved",[])}
+    roots=defaultdict(dict)
+    lookup=defaultdict(dict)
+    for row in load(base/"slots.json")["slots"]:
+        k,name,zone=row["id"],row["batch"],row["zone"]
+        if name=="terrain" and "land" in plan:
+            continue
+        batch=batches[name]
+        batch["count"]+=1
+        zones[zone]["count"]+=1
+        if zone not in batch["zones"]:
+            batch["zones"].append(zone)
+            zones[zone]["batches"].append(name)
+        leader=(row.get("follow") or name)+"/"+row["key"]
+        row.update(edits=edits.get(k,[]),protected=leader in protected or leader.split("/")[0] in protected,
+                   corrected=leader in moved,resolved=leader in resolved)
+        if k in lookup[bucket(k)]:
+            raise ValueError("duplicate root "+k)
+        lookup[bucket(k)][k]=zone
+        roots[zone][k]=row
+    for region in regions.values():
+        region["zones"]=[k for k,z in zones.items() if touches(z["rect"],region["rect"])]
+        region["neighbors"]=[k for k,v in regions.items() if v!=region and touches(v["rect"],region["rect"])]
+    cache=base/"atlas"
+    cache.mkdir()
+    hashes={}
+    def store(name,data):
+        raw=encode(data)
+        (cache/name).write_bytes(raw)
+        hashes[name]=sha256(raw).hexdigest()
+    for key,table in lookup.items():
+        store("keys-"+key,table)
+    with TemporaryDirectory() as temp:
+        forge("world",base/"world.json",temp)
+        for zone in zones:
+            layout=load(Path(temp)/zone/"layout.json")
+            children=defaultdict(list)
+            for row in layout["instances"]:
+                if row["id"].startswith("terrain/") and "land" in plan:
+                    continue
+                k=root(row["id"])
+                if k not in roots[zone]:
+                    raise ValueError("unindexed instance "+row["id"])
+                children[k].append(row)
+            for k,v in roots[zone].items():
+                v["nodes"]=children[k]
+            store("zone-"+zone,roots[zone])
+    sources={a["id"]:a.get("source",a.get("external","group")) for a in plan["assets"]}
+    store("catalog",dict(zones=zones,roads=roads,batches=batches,regions=regions,sources=sources))
+    info=dict(format=1,zones=len(zones),roots=sum(z["count"] for z in zones.values()),
+              nodes=summary["instances"]-(len(zones) if "land" in plan else 0),
+              roads=len(roads),batches=len(batches),regions=len(regions),edits=len(plan.get("edits",[])),
+              purpose=notes.get("purpose"),status=notes.get("status"),issues=notes.get("issues"),
+              terrain="custom" if isinstance(land.get("terrain"),list) else land.get("terrain","flat" if "land" in plan else None),
+              protected=len(protected),skipped=summary.get("skipped",0),resolved=len(resolved),
+              warnings=summary["warnings"],examples=dict(regions=list(regions)[:3],roads=list(roads)[:3],batches=list(batches)[:3]))
+    store("overview",info)
+    # Each shard has a checksum. Reads of small queries never open other zones.
+    for path in base.rglob("*.json"):
+        hashes[str(path.relative_to(base))]=sha256(path.read_bytes()).hexdigest()
+    # A small root allows a true constant-size overview. Open the shard
+    # directory only for drill-down and source checks.
+    (cache/"manifest").write_bytes(encode(hashes))
+    (cache/"root").write_bytes(encode(dict(overview=hashes["overview"],manifest=sha256(encode(hashes)).hexdigest())))
+    return info
+
+
+class Atlas:
+    def __init__(self,folder):
+        self.base=Path(folder)
+        self.bytes=self.files=self.zones=0
+        self.top=json.loads(self.read(self.base/"atlas"/"root"))
+        self.directory=None
+        self.loaded={}
+
+    def read(self,path):
+        raw=path.read_bytes()
+        self.bytes+=len(raw)
+        self.files+=1
+        return raw
+
+    @property
+    def hashes(self):
+        if self.directory is None:
+            raw=self.read(self.base/"atlas"/"manifest")
+            if sha256(raw).hexdigest()!=self.top["manifest"]:
+                raise ValueError("changed manifest, rebuild")
+            self.directory=json.loads(raw)
+        return self.directory
+
+    def get(self,key):
+        if key not in self.loaded:
+            hashes=self.top if key=="overview" else self.hashes
+            if "/" in key or key not in hashes:
+                raise ValueError("unknown shard "+key)
+            data=self.read(self.base/"atlas"/key)
+            if sha256(data).hexdigest()!=hashes[key]:
+                raise ValueError("changed index, rebuild: "+key)
+            self.loaded[key]=json.loads(data)
+            self.zones+=int(key.startswith("zone-"))
+        return self.loaded[key]
+
+    def cost(self):
+        return dict(indexBytes=self.bytes,files=self.files,zonesRead=self.zones)
+
+    def query(self,*,region=None,zone=None,batch=None,status=None,near=None,name=None,id=None,under=None):
+        catalog=self.get("catalog")
+        zones=catalog["zones"]
+        selected=set(zones)
+        if id or under:
+            k=root(id or under)
+            directory="keys-"+bucket(k)
+            if directory not in self.hashes:
+                return
+            selected.intersection_update([self.get(directory).get(k)])
+        if zone:
+            if zone not in zones:
+                raise ValueError("unknown zone "+zone)
+            selected.intersection_update([zone])
+        if batch:
+            selected.intersection_update(catalog["batches"][batch]["zones"])
+        if region:
+            rect=catalog["regions"][region]["rect"]
+            selected.intersection_update(catalog["regions"][region]["zones"])
+        if near:
+            x,z,r=near
+            if r<0 or not all(map(math.isfinite,near)):
+                raise ValueError("expected finite near X Z R")
+            selected.intersection_update(k for k,v in zones.items() if touches(v["rect"],[x-r,z-r,x+r,z+r])
+                                         or inside(v["rect"],x,z))
+        for key in sorted(selected):
+            for row in self.get("zone-"+key).values():
+                if batch and row["batch"]!=batch:
+                    continue
+                meta=catalog["batches"][row["batch"]]
+                if status and not (status==meta["status"] or (status=="edited" and row["edits"]) or
+                                   (status in ("protected","corrected","resolved") and row[status])):
+                    continue
+                a,_,b=row["world"]["position"]
+                if region and not inside(rect,a,b) or near and math.hypot(a-x,b-z)>r:
+                    continue
+                if id and not any(n["id"]==id for n in row["nodes"]):
+                    continue
+                if under and row["id"]!=root(under):
+                    continue
+                if name and name.lower() not in str([row["id"],row["asset"],meta["tags"],meta["purpose"],row["rule"]]).lower():
+                    continue
+                yield row
+
+
+def page(rows,offset,limit):
+    hits=[]
+    count=0
+    for row in rows:
+        if offset<=count<offset+limit:
+            hits.append(row)
+        count+=1
+    return dict(total=count,hits=hits,nextOffset=offset+limit if offset+limit<count else None)
+
+
+def hits(index,filters):
+    under=filters.get("under")
+    exact=filters.get("id")
+    for row in index.query(**filters):
+        for node in row["nodes"]:
+            key=node["id"]
+            if under:
+                if not key.startswith(under+"/"):
+                    continue
+            elif key!=(exact or row["id"]):
+                continue
+            result=dict(id=key,zone=row["zone"],asset=node["asset"],batch=row["batch"],
+                        rootPosition=row["world"]["position"],rule=row["rule"],follow=row["follow"],
+                        edits=len(row["edits"]),children=len(row["nodes"])-1)
+            if exact:
+                result.update(params=node["params"],rootWorld=row["world"],parent=node["parent"],
+                              protected=row["protected"],resolved=row["resolved"],corrected=row["corrected"])
+            result["pick"]=["locate",str(index.base/"world.json"),"--zone",row["zone"],"--id",key,"--save","PICK"]
+            yield result
+
+
+def impact(index,kind,key):
+    catalog=index.get("catalog")
+    rows=catalog["batches"]
+    if kind=="road" and key not in catalog["roads"]:
+        raise ValueError("unknown road "+key)
+    selected={k for k,row in rows.items() if (kind=="batch" and k==key) or
+              (kind!="batch" and key in row[kind+"s"])}
+    if not selected and kind!="road":
+        raise ValueError("no batch dependency: "+key)
+    selected.update(k for k,row in rows.items() if row["follow"] in selected)
+    zones={z for k in selected for z in rows[k]["zones"]}
+    edits=[e for k in sorted(selected) for e in rows[k]["edits"]]
+    direct=dict(batches=sorted(selected),zones=sorted(zones),edits=edits,
+                roots=sum(rows[k]["count"] for k in selected))
+    if kind=="road":
+        direct["corridorZones"]=catalog["roads"][key]["zones"]
+    return direct
+
+
+def brief(data):
+    return {k:dict(total=len(v),examples=v[:4]) if isinstance(v,list) else v for k,v in data.items()}
+
+
+def overview(index,args):
+    result=index.get("overview").copy()
+    if isinstance(result["issues"],list):
+        result["issues"]=brief({"items":result["issues"]})["items"]
+    for kind in ("region","zone","road","batch"):
+        key=getattr(args,kind)
+        if key is not None:
+            catalog=index.get("catalog")
+            row=catalog[kind+"s"][key]
+            result={kind:key,"details":brief(row)}
+            if kind=="batch":
+                result["sources"]={k:catalog["sources"].get(k) for k in row["assets"][:5]}
+            if kind=="road":
+                result["zoneScope"]="road bounding rectangle"
+                result["contactsScope"]="touching paved cells, navigation unknown"
+            return result
+    result["next"]="query INDEX --near X Z R | overview INDEX --region ID | impact INDEX --road ID"
+    return result
+
+
+def validate_source(index):
+    for key,digest in index.hashes.items():
+        if key.endswith(".json"):
+            path=Path(key)
+            if path.is_absolute() or ".." in path.parts or sha256(index.read(index.base/path)).hexdigest()!=digest:
+                raise ValueError("snapshot changed, rebuild index: "+key)
+
+
+def changed_pose(a,b):
+    return (math.dist(a["position"],b["position"])>1e-6 or
+            abs(a["scale"]-b["scale"])>a["scale"]*1e-8 or
+            min(math.dist(a["rotation"],[s*x for x in b["rotation"]]) for s in (-1,1))>2e-8)
+
+
+def node_changes(a,b,sources):
+    # Compare resolved fields, not file text or zone-local root positions.
+    def tree(row):
+        return {n["id"]:n for n in row["nodes"]}
+    left,right=tree(a),tree(b)
+    if left.keys()!=right.keys():
+        return "structure"
+    changed=set()
+    for key,x in left.items():
+        y=right[key]
+        if x["asset"]!=y["asset"] or sources[0].get(x["asset"])!=sources[1].get(y["asset"]):
+            return "binding"
+        if x["parent"]!=y["parent"] or x["seed"]!=y["seed"]:
+            return "structure"
+        if x["parent"] is not None and any(x[k]!=y[k] for k in ("position","rotation","scale")):
+            return "childPose"
+        if any(x.get(k)!=y.get(k) for k in ("size","radius","anchor","sockets","external","version")):
+            return "contract"
+        changed.update(k for k in x["params"].keys()|y["params"].keys() if x["params"].get(k)!=y["params"].get(k))
+    if not changed:
+        return None
+    if all(k.lower().endswith("color") or k in ("band","accent") for k in changed):
+        return "colorFields"
+    return "parameters"
+
+
+def compare(before,after,prediction=None):
+    for index in (before,after):
+        validate_source(index)
+    result=forge("world-diff",before.base/"plan.json",after.base/"plan.json")
+    audit=forge("world-audit",before.base/"world.json",after.base/"world.json")
+    old,new=({r["id"]:r for r in i.query()} for i in (before,after))
+    sources=[i.get("catalog")["sources"] for i in (before,after)]
+    categories=defaultdict(list)
+    affected=set()
+    changed=set()
+    for key in sorted(old.keys()|new.keys()):
+        a,b=old.get(key),new.get(key)
+        if not a or not b:
+            kind="added" if b else "removed"
+        elif changed_pose(a["world"],b["world"]):
+            kind="moved"
+        else:
+            kind=node_changes(a,b,sources)
+            if not kind and a["zone"]!=b["zone"]:
+                kind="zoneOnly"
+        if kind:
+            categories[kind].append(key)
+            if kind!="zoneOnly":
+                changed.add(key)
+                affected.update(r["zone"] for r in (a,b) if r)
+    report=dict(scope="root families, exclusive first difference; terrain excluded",changes=brief(categories),
+                placement={k:result[k] for k in ("before","after","changed","moved","zoneOnly","seedChanged","assetChanged")},
+                edits={k:audit[k] for k in ("ok","complete","edits","conflicts","added","modified")},
+                issues=audit["issues"][:2],unchecked=["mesh","materials","visibility","navigation"])
+    if prediction:
+        predicted=impact(before,*prediction)
+        candidates={k for k,r in old.items() if r["batch"] in predicted["batches"]}
+        report["forecast"]=brief(dict(missed=sorted(changed-candidates),unchangedCandidates=sorted(candidates-changed),
+                                      unexpectedZones=sorted(affected-set(predicted["zones"]))))
+    report["afterRead"]=after.cost()
+    return report
+
+
+def checks(index,filters,config):
+    if set(config)-{"group","maxRoots","required","connected"}:
+        raise ValueError("checks: group, maxRoots, required or connected")
+    group=config.get("group","batch")
+    if group not in ("zone","batch","asset","rule"):
+        raise ValueError("invalid group")
+    rows=list(index.query(**filters))
+    counts=Counter(str(r[group]) for r in rows)
+    issues=[]
+    if "maxRoots" in config:
+        for k,n in counts.items():
+            if n>config["maxRoots"]:
+                issues.append(dict(level="risk",group=k,count=n))
+    if "required" in config:
+        ids={node["id"] for r in rows for node in r["nodes"]}
+        for key in config["required"]:
+            if key not in ids:
+                issues.append(dict(level="error",missingInSelection=key))
+    for a,b in config.get("connected",[]):
+        graph=index.get("catalog")["roads"]
+        if a not in graph or b not in graph:
+            issues.append(dict(level="error",missingRoad=[a,b]))
+            continue
+        seen=set()
+        pending=[a]
+        while pending:
+            k=pending.pop()
+            if k in seen:
+                continue
+            seen.add(k)
+            if graph[k]["contacts"] is None:
+                issues.append(dict(level="unknown",coverage="road cell budget"))
+                break
+            pending.extend(set(graph[k]["contacts"])-seen)
+        else:
+            if b not in seen:
+                issues.append(dict(level="risk",noPavedConnection=[a,b]))
+    return dict(roots=len(rows),group=group,groups=len(counts),largest=counts.most_common(5),
+                issues=brief(dict(items=issues))["items"],scope="selected roots; road graph global",
+                unchecked=["character clearance","navigation","mesh","visibility","aesthetics"])
+
+
+def selector(args):
+    for key in ("batch","rule","asset","road"):
+        if getattr(args,key):
+            return key,getattr(args,key)
+
+
+def main():
+    p=argparse.ArgumentParser(description=__doc__)
+    commands=p.add_subparsers(dest="cmd",required=True)
+    make=commands.add_parser("index")
+    make.add_argument("plan",type=Path)
+    make.add_argument("dest",type=Path)
+    make.add_argument("--notes",type=Path)
+    for op in ("overview","query","impact","diff","check"):
+        sub=commands.add_parser(op)
+        sub.add_argument("folder",type=Path)
+        if op=="overview":
+            group=sub.add_mutually_exclusive_group()
+            for key in ("region","batch","road","zone"):
+                group.add_argument("--"+key)
+        if op in ("impact","diff"):
+            group=sub.add_mutually_exclusive_group(required=op=="impact")
+            for key in ("batch","rule","asset","road"):
+                group.add_argument("--"+key)
+        if op=="diff":
+            sub.add_argument("after",type=Path)
+        if op in ("query","check"):
+            for key in ("batch","region","zone","name","status"):
+                sub.add_argument("--"+key)
+            sub.add_argument("--near",type=float,nargs=3,metavar=("X","Z","R"))
+        if op=="query":
+            group=sub.add_mutually_exclusive_group()
+            group.add_argument("--id")
+            group.add_argument("--under")
+            sub.add_argument("--offset",type=int,default=0)
+            sub.add_argument("--limit",type=int,default=3)
+        if op=="check":
+            sub.add_argument("--config",type=Path)
+    a=p.parse_args()
+    start=time.perf_counter()
+    if a.cmd=="index":
+        if a.dest.exists():
+            raise ValueError("choose a new directory")
+        with TemporaryDirectory(dir=a.dest.parent) as temp:
+            base=Path(temp)/"index"
+            result=compile_index(base,a.plan,load(a.notes) if a.notes else {})
+            result=dict(index=str(a.dest),scope="full plan and all layouts",zones=result["zones"],
+                        roots=result["roots"],storedBytes=sum(v.stat().st_size for v in base.rglob("*") if v.is_file()))
+            if a.dest.exists():
+                raise ValueError("destination exists")
+            base.rename(a.dest)
+    else:
+        index=Atlas(a.folder)
+        filters={k:v for k,v in vars(a).items() if k in ("batch","region","zone","id","near","under","name","status") and v is not None}
+        if a.cmd=="overview":
+            result=overview(index,a)
+        elif a.cmd=="query":
+            if not 1<=a.limit<=100 or a.offset<0:
+                raise ValueError("expected limit 1..100 and nonnegative offset")
+            result=page(hits(index,filters),a.offset,a.limit)
+        elif a.cmd=="impact":
+            result=brief(impact(index,*selector(a)))
+            result["scope"]="current direct dependencies; new positions, cascading avoidance and seam changes unknown"
+        elif a.cmd=="diff":
+            if a.after.is_file():
+                trial=forge("land",a.after,"--preflight")
+                if not trial["ok"]:
+                    result=dict(ok=False,proposedPlan=trial,scope="planning failed; no placement comparison")
+                else:
+                    with TemporaryDirectory() as temp:
+                        new=Path(temp)/"fresh"
+                        compile_index(new,a.after,{})
+                        result=compare(index,Atlas(new),selector(a))
+            else:
+                result=compare(index,Atlas(a.after),selector(a))
+        else:
+            result=checks(index,filters,load(a.config) if a.config else {})
+        result["read"]=index.cost()
+    result["ms"]=round(1000*(time.perf_counter()-start),2)
+    print(encode(result).decode())
+
+
+if __name__=="__main__":
+    try:
+        main()
+    except (ValueError,KeyError,IndexError,TypeError,OSError) as e:
+        print(encode(dict(ok=False,error=str(e))).decode())
+        sys.exit(1)

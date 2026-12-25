@@ -266,6 +266,16 @@ fn dispatch(args : Array[String], details : ReplyFile?) -> Unit raise {
       println(world_plan_example().stringify(escape_slash=false))
     [_, "world-plan", "--grid-example"] =>
       println(world_plan_example(grid=true).stringify(escape_slash=false))
+    [_, "world-plan", file, dir, "--snapshot"] => {
+      ensure_new(dir)
+      let (input, result, routes) = discover(missing=[]).plan_snapshot(
+        read(file),
+        book,
+      )
+      let report = write_plan(result, input, dir)
+      save_new(dir + "/routes.json", Json::array(routes))
+      println(report.stringify(escape_slash=false))
+    }
     [_, "world-plan", file, dir] => world_plan(book, file, dir)
     [_, "world", file, dir] => world_export(book, file, dir, None, false, draft)
     [_, "world", file, dir, key] =>
