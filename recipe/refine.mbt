@@ -157,7 +157,20 @@ fn Scene::place(
   path : String,
   strict~ : Bool = false,
   reserve? : @forge.Footprint,
+  pin_top~ : Bool = false,
 ) -> Unit raise {
+  // A positional refinement must select on a known draft anchor. These
+  // two modes determine that anchor only after resolving the real part.
+  if parent is None &&
+    (pin_top || self.starts.contains(id)) &&
+    (
+      self.refinements.singles.contains(id) ||
+      self.refinements.kinds.contains(name)
+    ) {
+    raise @forge.Invalid(
+      id + ": align or pin cannot be combined with refine on the same instance",
+    )
+  }
   let replacement = if parent is None {
     self.refinements.choose(id, name, t)
   } else {
@@ -174,6 +187,7 @@ fn Scene::place(
       path,
       strict~,
       reserve?,
+      pin_top~,
     )
   }
   let proxy = asset_at(self.assets, name, path).bounds

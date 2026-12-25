@@ -91,7 +91,7 @@ fn read_child(
     item,
     path,
     if raw.contains("mount") {
-      "id asset mount at offset lift orient yaw pitch scale override seed"
+      "id asset mount at offset lift pin orient yaw pitch scale override seed"
     } else if has_rule {
       common + " rule params width depth space reserve mix"
     } else if has_slots {
@@ -296,18 +296,18 @@ fn Scene::expand_child(
     }
     let first = self.nodes.length()
     if child.align_start {
-      if parent is None &&
-        (
-          self.refinements.singles.contains(id) ||
-          self.refinements.kinds.contains(child.asset)
-        ) {
-        raise @forge.Invalid(
-          id + ": align cannot be combined with refine on this guide",
-        )
-      }
       self.starts[id] = placement
     }
-    self.place(id, child.asset, placement, parent, branch, patch, path)
+    self.place(
+      id,
+      child.asset,
+      placement,
+      parent,
+      branch,
+      patch,
+      path,
+      pin_top=child.mount is Some(m) && m.pin_top,
+    )
     let actual = self.nodes[first]
     if child.mount is None && actual.part is Some(p) && p.guide is Some(_) {
       self.guides[id] = actual
@@ -319,7 +319,7 @@ fn Scene::expand_child(
     }
     if child.mount is Some(_) &&
       parent is Some(group) &&
-      !fits_replacement(placement, actual, group.bounds) {
+      !fits_replacement(actual.pose, actual, group.bounds) {
       raise @forge.Invalid(id + ": mounted component exceeds group size")
     }
     return

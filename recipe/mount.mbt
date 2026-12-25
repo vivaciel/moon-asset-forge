@@ -5,6 +5,7 @@ priv struct Mount {
   orient : String
   offset : @forge.Vec
   lift : Double
+  pin_top : Bool
 }
 
 ///|
@@ -34,7 +35,10 @@ fn read_mount(m : Obj, path : String) -> Mount raise {
     -100000,
     100000,
   )
-  { guide, fraction, orient, offset, lift, }
+  if m.contains("pin") && m.get("pin") != Some("top") {
+    raise @forge.Invalid(path + ".pin: expected top or omit for anchor")
+  }
+  { guide, fraction, orient, offset, lift, pin_top: m.contains("pin"), }
 }
 
 ///|
@@ -79,11 +83,35 @@ fn Scene::mount_pose(
     "hostPose": transform_json(self.starts.get_or_default(key, n.pose)),
     "hostSeed": n.seed,
   }
+  if mount.pin_top {
+    binding["pin"] = "top"
+  }
   if self.starts.contains(key) {
     binding["align"] = "start"
   }
   self.mounts[id] = Json::object(binding)
   pose
+}
+
+///|
+/// The declared envelope starts at the bottom-centred anchor. Raw model
+/// coordinates have the anchor subtracted separately by mesh/group assembly.
+fn pin_pose(
+  id : String,
+  pose : @forge.Transform,
+  bounds : @forge.Footprint,
+) -> @forge.Transform raise {
+  let height = match (bounds.size, bounds.cylinder_height) {
+    (Some(s), _) => s.y
+    (_, Some(h)) => h
+    _ =>
+      raise @forge.Invalid(
+        id + ".pin: top requires known size or cylinder height",
+      )
+  }
+  let actual = pose.compose(@forge.at(0, -height, 0))
+  actual.validate(id)
+  actual
 }
 
 ///|

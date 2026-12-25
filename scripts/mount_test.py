@@ -309,11 +309,104 @@ def alignment(d,call):
     print("OK  one-build start, transformed hosts, unchanged relative geometry, group anchor, bounds and replay")
 
 
+def top_pin(d,call):
+    sample=call("mount","--example")
+    sample["assets"][1]["params"]["size"]=[.12,.30,.12]
+    sample["scene"][0].update(align="start",position=[0,1,-1.7],scale=1.2,yaw=15,pitch=6)
+    for child in sample["scene"][1:]:
+        child.update(pin="top",lift=.03,offset=[.04,-.08,.02],scale=.8)
+    sample["scene"][1].update(pitch=37,yaw=-19)
+    save(d/"hung.json",sample)
+    # An unpinned sibling with the same controls gives the target, including
+    # offset, lift and parent transforms. Check the actual OBJ cap centre.
+    anchor=deepcopy(sample)
+    for c in anchor["scene"][1:]:
+        c.pop("pin")
+    save(d/"unpin.json",anchor)
+    call("build","unpin.json","unpin")
+    points,_=obj(d/"unpin")
+    targets=[mean([v[:3] for v in points[i:i+4]]) for i in (-16,-8)]
+    call("method-save","hung.json","suspended@1")
+    call("method-use","suspended@1","short",'{"assets":{"tip":{"params":{"size":[0.12,0.16,0.12]}}}}')
+    assert read(d/"short/result.json")["scene"]==sample["scene"]
+    for source,name,height in [("hung.json","tall",.30),("short/result.json","small",.16)]:
+        call("build",source,name)
+        points,_=obj(d/name)
+        for i,goal in zip((-16,-8),targets):
+            part=points[i:][:8]
+            low,high=[mean([v[:3] for v in part[j:j+4]]) for j in (0,4)]
+            assert dist(goal,high)<1e-8 and abs(dist(low,high)-height*.8*1.2)<1e-8
+    a,b=[rows(read(d/n/"layout.json")) for n in ("tall","small")]
+    assert all(b[k]==v for k,v in a.items() if k not in ("fin","post"))
+    # A nonzero native anchor is consumed once, by the assembly itself.
+    nested=deepcopy(sample)
+    nested["assets"].append(dict(id="hanger",size=[.12,.3,.12],anchor=[.1,.2,.3],
+        children=[dict(id="detail",asset="tip",position=[.1,.2,.3])]))
+    nested["scene"][1]["asset"]="hanger"
+    nested["assets"].append(dict(id="group",size=[12,6,12],children=nested["scene"]))
+    nested["scene"]=[dict(id="frame",asset="group",position=[2,3,4],pitch=27,yaw=19,scale=1.4)]
+    save(d/"nested.json",nested)
+    call("build","nested.json","nested")
+    points,_=obj(d/"nested")
+    cap=mean([v[:3] for v in points[-12:-8]])
+    nested["assets"][-1]["children"][1].pop("pin")
+    save(d/"loose.json",nested)
+    assert dist(cap,call("find","loose.json","--id","frame/fin")["worldPosition"])<1e-8
+    # The bottom would fall through the floor, even though the attachment fits.
+    group=nested["assets"][-1]
+    group["children"]=[dict(id="bar",asset="curve",align="start",position=[0,.1,0]),
+                       dict(id="item",asset="tip",mount="bar",at=0,pin="top")]
+    save(d/"low.json",nested)
+    run("check","low.json",cwd=d,error="mounted component exceeds group size")
+    group["children"][1].pop("pin")
+    save(d/"loose.json",nested)
+    call("check","loose.json")
+    # Circular generator uses the instance's measured height after edits.
+    rod=deepcopy(sample)
+    rod["assets"][1]=dict(id="tip",source="forge/lathe@1.0.0",params=dict(radius=.03,height=.3))
+    rod["edits"]=[dict(id="post",asset="tip",params=dict(height=.16))]
+    save(d/"rod.json",rod)
+    tip=call("find","rod.json","--id","post")
+    assert abs(dist(tip["worldPosition"],targets[1])-.16*.8*1.2)<1e-8
+    for bad,err in [("bottom","pin"),(False,"pin"),("top","cylinder height")]:
+        doc=deepcopy(sample)
+        doc["scene"][1]["pin"]=bad
+        if bad=="top":
+            doc["assets"][1]=dict(id="tip",external="test/pole",version="1",radius=.1)
+        save(d/"bad.json",doc)
+        run("check","bad.json",cwd=d,error=err)
+    # A manually matched anchor has the same coordinates but different intent.
+    assert call("find","hung.json","--id","post")["mount"]["pin"]=="top"
+    proxy=dict(sample,assets=sample["assets"]+[dict(sample["assets"][1],id="other")])
+    save(d/"bad.json",dict(proxy,refine=[dict(id="post",asset="tip",use="other")]))
+    run("check","bad.json",cwd=d,error="cannot be combined with refine")
+    call("pack","hung.json","tall")
+    call("locate","hung.json","--id","post","--save","pinpick")
+    call("try-edit","pinpick",'{"color":[13,31,72]}',"pinwork")
+    record=call("accept","pinwork","tall/pack.json","pinfinal")["record"]
+    assert call("rebuild",record,"hung.json","identical-pin")["complete"]
+    changed=deepcopy(sample)
+    changed["scene"][2].pop("pin")
+    changed["scene"][2]["lift"]-=.3*.8
+    save(d/"manual.json",changed)
+    def pos(file):
+        return call("find",file,"--id","post")["worldPosition"]
+    assert dist(pos("manual.json"),pos("hung.json"))<1e-8
+    for mode,flags in [("strict",[]),("follow",["--follow-mount"])]:
+        issue=call("rebuild",record,"manual.json","repin-"+mode,*flags)
+        assert not issue["ok"] and issue["issues"][0]["id"]=="post"
+    sample["assets"][0]["params"]["steps"]=19
+    save(d/"newpath.json",sample)
+    assert call("rebuild",record,"newpath.json","hanglive","--follow-mount")["complete"]
+    print("OK  pin top at 0.30 and 0.16 m, rolled path, nested anchor, edited cylinder, bounds and same-pose rebinding")
+
+
 def verify(d):
     def call(*args):
         return json.loads(run(*args,cwd=d))
     geometry(d,call)
     alignment(d,call)
+    top_pin(d,call)
     adoption(d,call)
     folder=d/"author"
     folder.mkdir()

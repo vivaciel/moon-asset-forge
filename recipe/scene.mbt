@@ -56,6 +56,7 @@ fn Scene::place_asset(
   branch : Int32,
   patch : Obj,
   path : String,
+  pin_top~ : Bool = false,
   strict~ : Bool = false,
   reserve? : @forge.Footprint,
 ) -> Unit raise {
@@ -100,7 +101,9 @@ fn Scene::place_asset(
     }
     // Only the translation changes. Keep all original anchor-relative
     // geometry, sockets and child frames, including any local edits.
-    let actual = if self.starts.contains(id) {
+    let actual = if pin_top {
+      pin_pose(id, t, part.bounds)
+    } else if self.starts.contains(id) {
       let linear = { ..t, position: @forge.vec(0, 0, 0), }
       let shift = linear.apply(part.frame(0).position)
       { ..t, position: t.position.plus(shift.times(-1)), }
@@ -127,6 +130,7 @@ fn Scene::place_asset(
     }
     Group(_, defaults) => (overlay(defaults, input), a.bounds)
   }
+  let t = if pin_top { pin_pose(id, t, bounds) } else { t }
   let world = match parent {
     Some(n) => n.world.compose(t)
     None => t
@@ -571,7 +575,9 @@ pub fn Scene::find(
     if exact && self.starts.get(node.id) is Some(t) {
       hit["align"] = "start"
       hit["startInParent"] = t.position.to_json()
-    } else if exact && node.parent is None {
+    } else if exact &&
+      node.parent is None &&
+      !(self.mounts.get(node.id) is Some(Object(m)) && m.contains("pin")) {
       hit["refine"] = {
         "id": node.id,
         "asset": original,

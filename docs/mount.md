@@ -19,7 +19,9 @@ d=$(mktemp -d)
 ```
 
 - at 在 0 到 1 之间，按实际采样中心线弧长。先解析未挂接的兄弟及其 edits，再放置挂件。挂件不能互相挂接。要在世界里重复，可将整组放进声明了占地的组合再用排布规则。挂件自身是可独立编辑的实例，不接受 position、slots 或 rule。
-- 默认 upright 沿共同父件的 +Y 直立。path 将局部 X、Y、Z 对准截面 U、V、前进方向。offset 在这三个轴上偏移，lift 另沿共同父件 +Y 移动。两种偏移及部件尺寸都随导向件缩放。再应用挂件自身 yaw、pitch、scale。父组的旋转缩放作用于整体。放置的是部件锚点，需按需要给出偏移。
+- 默认 upright 沿共同父件的 +Y 直立。path 将局部 X、Y、Z 对准截面 U、V、前进方向。offset 在这三个轴上偏移，lift 另沿共同父件 +Y 移动。两种偏移及部件尺寸都随导向件缩放。再应用挂件自身 yaw、pitch、scale。父组的旋转缩放作用于整体。默认对齐部件锚点。
+- 悬挂用 `{"id":"post","asset":"tip","mount":"spine","at":0.9,"pin":"top"}`。先按原规则算出含 offset 和 lift 的目标，再把挂件局部顶面中心对齐到那里。替换高度只改资产，旧稿若用 lift 补偿高度，切换时移除这段补偿，保留设计间隙。
+- top 取已解析占地的矩形高度或圆柱高度，沿挂件自身 +Y，计入旋转缩放。占地从底面中心锚点量起，原生模型和组合的 anchor 只扣一次。仅有半径时拒绝。顶面指声明包围体，空心、凹陷或外部模型不保证实体接触。组合按调整后的位置验界。不能在同一顶层挂件上叠加 refine。pin 参与重放绑定检查，切换挂点需重新选取精修。
 - frames 一次查 1 到 2048 个比例。local 在导向件锚点坐标系中，已计入底面中心。u、v、tangent 同属此局部坐标系。world 包含配方父链。外部脚本可直接给 world 增加 key 写入顶层 slots。截面站点上取真实环，环间按折线插值中心，切线归一插值并平行传输。未推断任意表面的接触、碰撞或无缝连接。
 - MoonBit 可用 `part.frame(0.4)` 和 `scene.frames("spine", [0.4])`。自写组件用 `call.part(bounds, guide=fraction => ...)` 提供锚点坐标系下的 Transform。旧 start、end 插口语义不变。测试见 tests/sweep_test.mbt 和 `python3 scripts/mount_test.py`。
 
