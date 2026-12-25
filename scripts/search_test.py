@@ -1,0 +1,100 @@
+"""Check the paged catalog, follow the actual hints and build code examples."""
+import json
+from pathlib import Path
+import subprocess
+from tempfile import TemporaryDirectory
+
+from focus import ROOT, read, run, save
+
+
+def query(text, offset=0, cwd=ROOT):
+    page = json.loads(run("search", text, "--offset", str(offset), cwd=cwd))
+    assert page["offset"] == offset and len(page["hits"]) <= 5
+    assert page["locate"] == ["locate", "FILE", text]
+    return page
+
+
+def catalog(folder):
+    first = query("草")
+    assert first["nextOffset"] == 5
+    assert {h["kind"] for h in first["hits"]} >= {"generator", "rule", "preset"}
+    assert all(h["match"] == "exact" and "草稿" not in h["purpose"] for h in first["hits"])
+    hits, page = [], first
+    while True:
+        assert page == query("草", page["offset"])
+        hits.extend(page["hits"])
+        if page["nextOffset"] is None:
+            break
+        assert page["nextOffset"] == len(hits)
+        page = query("草", page["nextOffset"])
+    assert first["total"] == len(hits) == len({h["id"] for h in hits})
+    assert any(h["match"] == "partial" and "草稿" in h["purpose"] for h in hits)
+    assert not query("草", len(hits))["hits"]
+    expectations = {
+        "海蓝坐垫": {"sea-seat@1"}, "沿路": {"studio/along@1"},
+        "成团": {"forge/cluster@1", "studio/survey@1"},
+        "草地": {"forge/grass@1.0.0"}, "散布": {"forge/scatter@1.0.0"},
+        "双砖": {"paths:pair@1", "weave:pair@1"},
+    }
+    for word, ids in expectations.items():
+        answer = query(word)
+        assert ids <= {r["id"] for r in answer["hits"]}
+        for h in answer["hits"]:
+            assert h["source"] and h["purpose"]
+            sample = json.loads(run(*h["next"]))
+            if h["kind"] == "kept":
+                assert sample["hits"][0]["id"] == h["id"]
+            else:
+                save(folder / "sample.json", sample)
+                assert json.loads(run("check", folder / "sample.json"))["triangles"] > 0
+        print(word, len(run("search", word).encode()), "bytes")
+    assert query("SEA-seat@1")["hits"][0]["match"] == "id"
+    assert query("海蓝坐垫 餐椅")["hits"][0]["id"] == "sea-seat@1"
+    assert query("无此标签XYZ")["hint"]
+    run("search", "草", "--offset", "-1", error="offset")
+    run("search", "草", "--offset", "0.2", error="integer")
+    run("search", " ", error="search text")
+    run("show", "studio/along@0", "--example", error="missing exact version")
+    print("OK  grass page", len(run("search", "草").encode()), "bytes,", len(hits), "total")
+
+
+def registrations(folder):
+    project = folder / "project"
+    project.mkdir()
+    for namespace, tag in [("ash", "冷光"), ("elm", "冷光"), ("fir", "冷光源")]:
+        save(project / (namespace + ".json"), {
+            "assets": [{"id": "spot", "source": "studio/marker@1"}],
+            "about": {"spot": {"purpose": "指路标记", "tags": [tag]}},
+        })
+    matches = query("冷光", cwd=folder)["hits"]
+    assert {h["id"] for h in matches[:2]} == {"ash:spot@1", "elm:spot@1"}
+    assert matches[2]["id"] == "fir:spot@1" and matches[2]["match"] == "partial"
+    assert query("spot", cwd=folder)["total"] == 3
+    save(folder / "forge.index.json", {"recipes": ["absent.json"]})
+    assert query("冷光", cwd=folder)["missing"] == ["absent.json"]
+    save(project / "duplicate.json", dict(read(project / "ash.json"), namespace="ash"))
+    run("search", "冷光", cwd=folder, error="duplicate")
+    print("OK  new same-name registrations, exact vs partial, missing source, duplicate")
+
+
+def code(folder):
+    n = 0
+    for entry in map(json.loads, run("list").splitlines()):
+        if entry["kind"] not in {"generator", "component", "rule"}:
+            continue
+        hit = query(entry["id"])["hits"][0]
+        assert hit["match"] == "id" and hit["id"] == entry["id"]
+        doc = json.loads(run(*hit["next"]))
+        assert entry["id"] in json.dumps(doc, ensure_ascii=False)
+        save(folder / "code.json", doc)
+        assert json.loads(run("check", folder / "code.json"))["triangles"] > 0
+        n += 1
+    print("OK ", n, "catalog examples built with meshes")
+
+
+if __name__ == "__main__":
+    subprocess.run(["moon", "build", "--target", "native", "--debug"], cwd=ROOT, check=True)
+    with TemporaryDirectory() as tmp:
+        catalog(Path(tmp))
+        code(Path(tmp))
+        registrations(Path(tmp))

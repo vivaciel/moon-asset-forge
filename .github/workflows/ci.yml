@@ -21,6 +21,7 @@ jobs:
           moon test --target native
           python3 scripts/acceptance.py
           python3 scripts/discovery.py
+          python3 scripts/search_test.py
           python3 scripts/locate_test.py
           python3 scripts/edit_test.py
           python3 scripts/reuse_test.py
@@ -34,6 +35,7 @@ jobs:
           python3 scripts/options_test.py
           python3 scripts/scenes.py
           python3 studies/tide/make.py
+          python3 scripts/batch_test.py --tide out/tide
           python3 studies/tide/check.py
           python3 scripts/reuse_town.py
           python3 scripts/set_cost.py --repeat 1

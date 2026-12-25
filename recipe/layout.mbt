@@ -302,8 +302,12 @@ fn Scene::expand_child(
         }
       }
     }
+    // Record the actual call, including nested rules and refined slots.
+    // Descendants do not inherit the label of the batch.
+    let member_id = id + "/" + item.key
+    self.batches[member_id] = id
     self.place(
-      id + "/" + item.key,
+      member_id,
       chosen,
       pose,
       parent,

@@ -1,0 +1,180 @@
+///|
+/// Rank catalog metadata only. Full definitions, footprints, mesh data and
+/// inherited field help do not count as evidence of a relevant match.
+fn match_quality(row : Obj, id : String, words : Array[String]) -> Int32? {
+  let full = id.to_lower()
+  let name = full.rev_before("@").map(s => s.to_owned()).unwrap_or(full)
+  let short = name
+    .rev_after(if name.contains(":") { ":" } else { "/" })
+    .map(s => s.to_owned())
+    .unwrap_or(name)
+  let exact = [name, short]
+  let secondary = []
+  for key in ["purpose", "tags", "materials", "asset", "origin", "note"] {
+    let fields = if key == "purpose" || key == "tags" {
+      exact
+    } else {
+      secondary
+    }
+    match row.get(key) {
+      Some(String(s)) => fields.push(s.to_lower())
+      Some(Array(items)) =>
+        for item in items {
+          if item is String(s) {
+            fields.push(s.to_lower())
+          }
+        }
+      _ => ()
+    }
+  }
+  let mut cost = 0
+  for word in words {
+    if full == word {
+      continue
+    }
+    if exact.contains(word) {
+      cost = cost.max(1)
+    } else if full.contains(word) || exact.any(s => s.contains(word)) {
+      cost = cost.max(2)
+    } else if secondary.any(s => s.contains(word)) {
+      cost = cost.max(3)
+    } else {
+      return None
+    }
+  }
+  Some(cost)
+}
+
+///|
+/// Kept rows are the info objects in the local shelf. The caller supplies
+/// files explicitly, as with Project::add. Do not merge matching names.
+pub fn Project::discover(
+  self : Project,
+  query : String,
+  book : @forge.Catalog,
+  kept~ : Array[@forge.Params] = [],
+  offset~ : Int32 = 0,
+) -> Json raise {
+  let words = query
+    .to_lower()
+    .split(" ")
+    .filter(s => s != "")
+    .map(s => s.to_owned())
+    .collect()
+  if words.is_empty() || offset < 0 {
+    raise @forge.Invalid("expected search text and nonnegative offset")
+  }
+  let hits : Array[(Int32, Int32, String, String, Json)] = []
+  fn consider(row : Obj, source : String, priority : Int32) -> Unit raise {
+    guard row.get("id") is Some(String(id)) && id != "" else {
+      raise @forge.Invalid("missing search id")
+    }
+    guard match_quality(row, id, words) is Some(cost) else { return }
+    guard row.get("purpose") is Some(String(purpose)) else {
+      raise @forge.Invalid(id + ": missing purpose")
+    }
+    let label = String::from_iter(purpose.iter().take(48))
+    let item : Json = {
+      "id": id,
+      "kind": row["kind"],
+      "source": source,
+      "match": if cost == 0 {
+        "id"
+      } else if cost == 1 {
+        "exact"
+      } else {
+        "partial"
+      },
+      "purpose": if label == purpose {
+        label
+      } else {
+        label + "…"
+      },
+      "next": if priority == 0 {
+        ["shelf", id]
+      } else {
+        ["show", id, "--example"]
+      },
+    }
+    hits.push((cost, priority, id, source, item))
+  }
+  for row in kept {
+    guard row.get("kind") == Some("kept") else {
+      raise @forge.Invalid("invalid shelf info")
+    }
+    consider(row, "shelf/" + str(row, "id", "search") + ".json", 0)
+  }
+  for _, e in book {
+    let source = match e.algorithm {
+      Component(path, _) | Spatial(path, _, _) => path
+      _ => "catalog"
+    }
+    consider(obj(e.describe(), "entry", ""), source, 1)
+  }
+  for id, d in self.entries {
+    consider(self.summary(id, d, book), d.origin, 2)
+  }
+  hits.sort_by_key(r => (r.0, r.1, r.2, r.3))
+  let total = hits.length()
+  let start = offset.min(total)
+  let end = (start + 5).min(total)
+  let result : Obj = {
+    "total": total,
+    "offset": offset,
+    "nextOffset": if end < total {
+      Json::number(end.to_double())
+    } else {
+      Json::null()
+    },
+    "hits": Json::array(hits[start:end].map(r => r.4)),
+  }
+  if total == 0 {
+    result["hint"] = "试更短的名称、标签或版本 ID。找场景中的实例用 locate FILE 关键词"
+  }
+  Json::object(result)
+}
+
+///|
+/// Legacy generators and area rules describe fragments. Wrap them in a
+/// runnable recipe, resolving a compatible default unit only on request.
+pub fn code_example(id : String, book : @forge.Catalog) -> Json raise {
+  let entry = @forge.lookup(book, id, "show")
+  guard entry.describe(full=true) is Object(row) &&
+    row.get("example") is Some(example) else {
+    raise @forge.Invalid(id + ": missing example")
+  }
+  let doc = match entry.algorithm {
+    Component(_, _) | Spatial(_, _, _) => example
+    Generator(_, _) =>
+      {
+        "format": 1,
+        "seed": 42,
+        "assets": [example],
+        "scene": [{ "id": "sample", "asset": "unit" }],
+      }
+    Rule(_) => {
+      for source, e in book {
+        guard e.algorithm is Generator(_, _) else { continue }
+        let trial : Json = {
+          "format": 1,
+          "seed": 42,
+          "assets": [{ "id": "unit", "source": source }],
+          "scene": [example],
+        }
+        let scene = build(trial, book) catch {
+          @forge.Invalid(_) => continue
+          err => raise err
+        }
+        if scene.count() > 0 {
+          return trial
+        }
+      }
+      raise @forge.Invalid(
+        id +
+        ": no compatible default generator for area rule, use show ID for the rule contract",
+      )
+    }
+  }
+  ignore(build(doc, book))
+  doc
+}

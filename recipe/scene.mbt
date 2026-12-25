@@ -26,6 +26,7 @@ pub struct Scene {
   priv nodes : Array[Node]
   priv mut calls : Int32
   priv seen : Map[String, Bool]
+  priv batches : Map[String, String]
   priv edits : Map[String, Edit]
   priv overrides : Map[String, Obj]
   priv refinements : Refinements
@@ -201,6 +202,7 @@ fn assemble(
     nodes: [],
     calls: 0,
     seen: Map([]),
+    batches: Map([]),
     edits,
     overrides: Map([]),
     refinements: refinements(root, assets),

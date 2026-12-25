@@ -68,6 +68,8 @@ fn Project::scene_terms(
 priv struct Place {
   node : Node
   name : String
+  batch : String
+  batch_name : String
   terms : Terms
   source : String
 }
@@ -79,6 +81,9 @@ fn Place::matches(self : Place, needle : String, names_only : Bool) -> String? {
   }
   if self.name.to_lower().contains(needle) {
     return Some("name " + self.name)
+  }
+  if self.batch_name.to_lower().contains(needle) {
+    return Some("batch " + self.batch_name)
   }
   if self.terms.title.to_lower().contains(needle) {
     return Some("purpose " + self.terms.title)
@@ -137,7 +142,7 @@ pub fn Project::locate(
   style? : Json,
 ) -> Json raise {
   let q = obj(
-    request, "locate", "text id under children in offset limit material",
+    request, "locate", "text id under children in offset limit material batch",
   )
   let material = if q.contains("material") {
     Some(str(q, "material", "locate"))
@@ -152,6 +157,7 @@ pub fn Project::locate(
   let limit = page_number(q, "limit", 5, 1, 100)
   let offset = page_number(q, "offset", 0, 0, 20000)
   let text = if q.contains("text") { str(q, "text", "locate") } else { "" }
+  let batch = if q.contains("batch") { str(q, "batch", "locate") } else { "" }
   let exact = if q.contains("id") { str(q, "id", "locate") } else { "" }
   if (q.contains("under") && q.contains("children")) ||
     (exact != "" && text != "") {
@@ -197,6 +203,7 @@ pub fn Project::locate(
     }
   }
   let places : Map[String, Place] = Map([])
+  let live_batches : Map[String, Bool] = Map([])
   let children : Map[String, Int32] = Map([])
   for n in scene.nodes {
     let source = scene.node_source(n)
@@ -227,13 +234,27 @@ pub fn Project::locate(
       }
     }
     name = human.get_or_default(n.id, name)
-    places[n.id] = { node: n, name, terms: meta, source, }
+    let group = scene.batches.get_or_default(n.id, "")
+    let batch_name = if group == "" {
+      ""
+    } else {
+      live_batches[group] = true
+      human.get_or_default(group, "")
+    }
+    places[n.id] = {
+      node: n,
+      name,
+      batch: group,
+      batch_name,
+      terms: meta,
+      source,
+    }
   }
   let stale = []
   let mut stale_count = 0
   let mut uncertain = false
   for id, label in human {
-    if !places.contains(id) {
+    if !places.contains(id) && !live_batches.contains(id) {
       stale_count += 1
       if stale.length() < 5 {
         stale.push(prefix + id)
@@ -255,6 +276,9 @@ pub fn Project::locate(
     let mut external = 0
     for id, place in places {
       if branch is Some(m) && (!m.contains(id) || id == root) {
+        continue
+      }
+      if !narrowing && batch != "" && place.batch != batch {
         continue
       }
       if !narrowing && q.contains("children") && place.node.parent != Some(root) {
@@ -281,6 +305,8 @@ pub fn Project::locate(
         if id == exact {
           hits.push((place, "id"))
         }
+      } else if !narrowing && batch != "" && needle == "" {
+        hits.push((place, "batch " + batch))
       } else if place.matches(needle, narrowing) is Some(reason) {
         hits.push((place, reason))
       }
@@ -292,11 +318,18 @@ pub fn Project::locate(
       continue
     }
     let total = hits.length()
+    // A text hit on a batch label is unsafe to save as a whole if some
+    // hits belong to another call (or to no call). Check before paging.
+    let mixed = !narrowing &&
+      needle != "" &&
+      total > 1 &&
+      hits.any(pair => pair.0.batch_name.to_lower().contains(needle)) &&
+      hits.any(pair => pair.0.batch != hits[0].0.batch)
     let status = if total == 0 {
       "none"
     } else if offset >= total {
       "past-end"
-    } else if narrowing {
+    } else if narrowing || mixed {
       "ambiguous"
     } else if external > 0 && (members || total == 1) {
       "external"
@@ -328,6 +361,12 @@ pub fn Project::locate(
               m[field] = v
             }
           }
+        }
+        if place.batch_name != "" || (batch != "" && !narrowing) {
+          m["batch"] = Json::string(place.batch)
+        }
+        if place.batch_name != "" {
+          m["batchName"] = Json::string(place.batch_name)
         }
         if place.name != "" {
           m["name"] = Json::string(place.name)
@@ -365,6 +404,11 @@ pub fn Project::locate(
       "hits": page,
     }
     if result is Object(m) {
+      if mixed {
+        m["hint"] = Json::string(
+          "命中不同来源。用 --batch 规则路径 限定一批，或 --id 选择单件。",
+        )
+      }
       if external > 0 {
         m["externalMatches"] = Json::number(external.to_double())
       }

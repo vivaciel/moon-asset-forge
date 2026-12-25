@@ -107,7 +107,7 @@ fn register_trail(book : @f.Catalog) -> Unit raise {
   @f.register(book, {
     id: "studio/along@1",
     purpose: "沿折线等弧长排布",
-    tags: ["路径", "折线", "航标"],
+    tags: ["路径", "折线", "航标", "沿路", "沿线", "等距"],
     contract: "points 折线，朝向切线。间距至少为直径或纵深，不检查弯道相交",
     fields: {
       "start": @f.field(Numeric(0, 10000), 0, "起始距离（米）"),

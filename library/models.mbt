@@ -128,7 +128,7 @@ fn register_models(book : @forge.Catalog) -> Unit raise {
   @forge.register(book, {
     id: "forge/grass@1.0.0",
     purpose: "五片双面草叶",
-    tags: ["草", "grass"],
+    tags: ["草", "grass", "草地"],
     contract: "根部中心，圆形占地覆盖叶尖",
     fields: {
       "length": @forge.field(

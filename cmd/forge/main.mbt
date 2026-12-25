@@ -23,6 +23,10 @@ fn execute(args : Array[String]) -> Unit raise {
   let book = @project.catalog()
   match args {
     [_, "help"] | [_, "--help"] | [_, "locate", "--help"] => locate_help()
+    [_, "search", text] if !text.has_prefix("--") => search(book, text, 0)
+    [_, "search", text, "--offset", n] if !text.has_prefix("--") =>
+      search(book, text, shelf_offset(n))
+    [_, "search", ..] => raise @core.Invalid("search TEXT [--offset N]")
     [_, "shelf"] => shelf(book, "", 0)
     [_, "shelf", query] => shelf(book, query, 0)
     [_, "shelf", "--offset", n] => shelf(book, "", shelf_offset(n))
@@ -46,9 +50,14 @@ fn execute(args : Array[String]) -> Unit raise {
       check_edit(book, work, pack, Some(style), Some(copy))
     [_, "locate", file, .. flags] => locate(book, file, flags)
     [_, "show", id, "--example"] => {
-      guard discover().show(id, book) is Object(m) &&
-        m.get("example") is Some(doc) else {
-        raise @core.Invalid("expected project preset or group")
+      let doc = if id.contains(":") {
+        guard discover().show(id, book) is Object(m) &&
+          m.get("example") is Some(doc) else {
+          raise @core.Invalid("missing project example")
+        }
+        doc
+      } else {
+        @recipe.code_example(id, book)
       }
       println(doc.stringify(escape_slash=false))
     }

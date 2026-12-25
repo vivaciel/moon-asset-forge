@@ -1,14 +1,14 @@
 ///|
 fn locate_help() -> Unit {
   println(
-    "接手项目先用 forge shelf [关键词或名称@版本] [--offset N] 查精修成果与标准件",
+    "接手先用 forge search 关键词 [--offset N] 查资产、规则与精修成果，按 next 取用例或查看 shelf 版本",
   )
   println("keep PICK或INTENT 名称@版本 [--style FILE] [--about JSON]")
   println(
     "place 名称@版本 FILE或- NEW [摆位JSON] [--style FILE] | borrow 名称@版本 FILE NEW [--style FILE] [--edit] (--to PICK... | --ids ID... | --set SET)",
   )
   println(
-    "forge locate FILE [TEXT] [--zone Z] [--labels STORY] [--in NAME]... [--under ID | --children ID] [--id ID] [--material KEY --style FILE] [--offset N] [--limit N] [--save PICK.json | --save-set SET]",
+    "forge locate FILE [TEXT] [--zone Z] [--labels STORY] [--batch RULE_PATH] [--in NAME]... [--under ID | --children ID] [--id ID] [--material KEY --style FILE] [--offset N] [--limit N] [--save PICK.json | --save-set SET]",
   )
   println(
     "--in 逐级按名称限域，--id 精查。--save 只存唯一命中，--save-set 存全部命中。",
@@ -192,8 +192,12 @@ fn locate(
     match flag {
       "--zone" | "--labels" | "--save" | "--save-set" => ()
       "--in" => names.push(value)
-      "--under" | "--children" | "--id" | "--material" | "--style" =>
-        q[flag[2:].to_owned()] = Json::string(value)
+      "--under"
+      | "--children"
+      | "--batch"
+      | "--id"
+      | "--material"
+      | "--style" => q[flag[2:].to_owned()] = Json::string(value)
       "--limit" | "--offset" => q[flag[2:].to_owned()] = @json.parse(value)
       _ => raise @core.Invalid("unknown option " + flag)
     }

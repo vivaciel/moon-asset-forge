@@ -135,58 +135,46 @@ fn shelf(book : @core.Catalog, query : String, offset : Int32) -> Unit raise {
     words.iter().all(w => text.contains(w))
   }
   let mut kept = 0
-  if @fs.path_exists("shelf") {
-    if @fs.kind("shelf", follow_symlink=false) != @fs.Directory {
-      raise @core.Invalid("expected shelf directory")
+  for info in shelf_index() {
+    guard info.get("id") is Some(String(key)) else {
+      raise @core.Invalid("invalid shelf id")
     }
-    let files = @fs.read_dir("shelf").to_owned()
-    files.sort()
-    for file in files {
-      guard file.strip_suffix(".json") is Some(base) else { continue }
-      let key = base.to_owned()
-      guard shelf_record(key) is Object(m) &&
-        m.get("info") is Some(Object(info)) else {
-        raise @core.Invalid(file)
-      }
-      if !matches(Json::object(info)) {
-        continue
-      }
-      let row = info.copy()
-      if info.get("requires") is Some(Array(codes)) {
-        let missing = codes.filter(v => {
-          v is String(name) && !book.contains(name)
-        })
-        if !missing.is_empty() {
-          row["missingCode"] = Json::array(missing)
-        }
-      }
-      row["place"] = ["place", key, "-", "NEW"]
-      if info.get("materials") is Some(Array(names)) &&
-        names.iter().any(v => v != Json::string("default")) {
-        row["materials"] = Json::array(names[:names.length().min(6)].to_owned())
-        if query != key && names.length() > 6 {
-          row["moreMaterials"] = Json::number((names.length() - 6).to_double())
-        }
-        if query == key {
-          row["materials"] = Json::array(names)
-          row["parts"] = "locate FILE --under ID --material KEY --style STYLE"
-        }
-      } else if query != key {
-        row.remove("materials")
-      }
-      if query != key {
-        for
-          field in [
-            "registeredAs", "requires", "source", "footprint", "editMode", "note",
-          ] {
-          row.remove(field)
-        }
-      } else {
-        row["borrow"] = ["borrow", key, "FILE", "NEW", "--to", "PICK"]
-      }
-      hits.push(Json::object(row))
-      kept += 1
+    if !matches(Json::object(info)) {
+      continue
     }
+    let row = info.copy()
+    if info.get("requires") is Some(Array(codes)) {
+      let missing = codes.filter(v => v is String(name) && !book.contains(name))
+      if !missing.is_empty() {
+        row["missingCode"] = Json::array(missing)
+      }
+    }
+    row["place"] = ["place", key, "-", "NEW"]
+    if info.get("materials") is Some(Array(names)) &&
+      names.iter().any(v => v != Json::string("default")) {
+      row["materials"] = Json::array(names[:names.length().min(6)].to_owned())
+      if query != key && names.length() > 6 {
+        row["moreMaterials"] = Json::number((names.length() - 6).to_double())
+      }
+      if query == key {
+        row["materials"] = Json::array(names)
+        row["parts"] = "locate FILE --under ID --material KEY --style STYLE"
+      }
+    } else if query != key {
+      row.remove("materials")
+    }
+    if query != key {
+      for
+        field in [
+          "registeredAs", "requires", "source", "footprint", "editMode", "note",
+        ] {
+        row.remove(field)
+      }
+    } else {
+      row["borrow"] = ["borrow", key, "FILE", "NEW", "--to", "PICK"]
+    }
+    hits.push(Json::object(row))
+    kept += 1
   }
   let missing = []
   let project = discover(missing~)
@@ -324,4 +312,47 @@ fn shelf_offset(n : String) -> Int32 raise {
     raise @core.Invalid("expected integer offset")
   }
   num.to_int()
+}
+
+///|
+fn shelf_index() -> Array[@core.Params] raise {
+  let entries = []
+  if @fs.path_exists("shelf") {
+    if @fs.kind("shelf", follow_symlink=false) != @fs.Directory {
+      raise @core.Invalid("expected shelf directory")
+    }
+    let files = @fs.read_dir("shelf").to_owned()
+    files.sort()
+    for file in files {
+      guard file.strip_suffix(".json") is Some(base) else { continue }
+      let key = base.to_owned()
+      guard shelf_record(key) is Object(m) &&
+        m.get("info") is Some(Object(info)) else {
+        raise @core.Invalid(file)
+      }
+      entries.push(info)
+    }
+  }
+  entries
+}
+
+///|
+fn search(book : @core.Catalog, text : String, offset : Int32) -> Unit raise {
+  let missing = []
+  let result = discover(missing~).discover(
+    text,
+    book,
+    kept=shelf_index(),
+    offset~,
+  )
+  if result is Object(data) {
+    data["locate"] = ["locate", "FILE", text]
+    if !missing.is_empty() {
+      data["missing"] = Json::array(
+        missing[:missing.length().min(3)].map(s => Json::string(s)),
+      )
+      data["missingCount"] = Json::number(missing.length().to_double())
+    }
+  }
+  println(result.stringify(escape_slash=false))
 }

@@ -114,9 +114,28 @@ forge=_build/native/debug/build/cmd/forge/forge.exe
 - `edited` 表示存在独立 edits 条目。唯一命中附 `params` 生效值、`edit` 实例覆盖、可选 `placement` 摆位覆盖和 `source`。例如东区 4 块招牌中只有一块有独立配色 [31,88,80]。还需查看源码、路径或替换范围时，用原有 `find FILE --id ID` 或 `world-find WORLD ZONE --id ID`。
 - 仅 `status=unique` 可用 `--save PICK.json` 新建选择记录。无命中 none、多项 multiple、范围歧义 ambiguous、过期同名 stale、翻页越界 past-end 均不写。检查 `unresolved` 确认停在哪一级。失效的精确父件会报错。使用新路径，避免误读上次的选择。
 
-可选的 `--labels STORY` 读取 `{"labels":{"实例路径":"地点名称"}}`，用于世界时键写为 `区键/区内路径`。只使用存在的实例。`staleCount` 和最多五项 `staleLabels` 提示无对应实例的名称，包括排布规则名。与搜索词或范围名重合的过期标签会拦下唯一命中的保存。可核实实际路径后改用 `--id`。其他区或无区前缀的标签记入 `ignoredLabels`。工具无法验证仍存在的路径是否保持原来的业务含义。
+可选的 `--labels STORY` 读取 `{"labels":{"实例路径":"地点名称","规则摆位路径":"批次名称"}}`。世界中键写为 `区键/区内路径`。其他区或无区前缀的标签记入 `ignoredLabels`。没有对应实例或当前未生成任何成员的标签列入 `staleCount`，最多展示五项 `staleLabels`。过期标签与搜索词或范围名重合时不会保存。工具无法验证仍存在的路径是否保持原来的业务含义。
 
 项目可以在 [forge.labels.json](../forge.labels.json) 的 roles 下按组合完整登记 ID 给直接子件命名，例如 `{"roles":{"cafe:window@1":{"left":"左椅","right":"右椅"}}}`。这是项目提供的称呼，旋转相机不会改变它。实例标签优先，部件用途和别名可写入项目的 about 和 tags。不做自动翻译或方位推断。SDK 用 `project.locate(scene, raw, book, request)`，传原始配方及其展开后构建的布局。可选传入 `zone~`、`labels~` 和 `roles~` 两张映射表，示例见[SDK 测试](../tests/project_test.mbt)。运行 `python3 scripts/locate_test.py` 可复测。
+
+### 按摆位名称查一批
+
+手记 `{"labels":{"planters":"路口花坛","planters/mark1":"转角那盆"}}` 可同时命名一批与其中一件。配方执行布局规则时记下每个根的实际来源。查“路口花坛”会找到这条摆位直接生成的成员，根下的装饰不会继承批次名。回包 `batch` 是规则摆位路径，`batchName` 是批次名，`name` 保留更具体的单件名。需要在单件内继续查后代时用 `--under 实例ID`。
+
+以下用现有莓铃湾第四稿。尚未生成时运行 `python3 studies/tide/make.py`，会更新 out/tide。先按上文构建原生 CLI。
+
+```sh
+d=$(mktemp -d out/batch.XXXXXX)
+"$forge" locate out/tide/s4/recipe.json 路口花坛 --labels out/tide/story.json --limit 1 --save-set "$d/beds.json"
+"$forge" locate out/tide/s4/recipe.json --check-set "$d/beds.json"
+"$forge" locate out/tide/s4/recipe.json --batch planters
+"$forge" locate out/tide/s4/recipe.json --id planters/mark1 --save "$d/one.json"
+"$forge" locate worlds/district/world.json --zone east0 --batch lights/mark1/light
+```
+
+- 在 `e72cf8b` 搜“路口花坛”命中 0，按路径子串搜 planters 命中 252 个节点。现在按名返回 3 个根，默认一页共 687 字节（UTF-8，含换行）。`--limit 1` 仅缩短显示，[集合](sets.md)仍保存三个根。含后代的作用范围为 252 个节点。分区继续支持单选，`--save-set` 只用于独立配方。
+- 名称查询也匹配其他字段。批次名与其他来源混中时返回 `ambiguous`，不会保存。用 `--batch` 精确过滤摆位，无需手记。组合内的规则路径包含实际父实例，例如 `lights/mark1/light`。SDK 的 `Project::locate` 传 `{"batch":"planters"}`。只有配方调用的规则记录来源，部件算法内部自行生成的子件继续按实例查。
+- 旧手记格式照用。选择仍会重新校验。若升级后查询结果、命中依据或单件记录变化，请重新选择。运行 `python3 scripts/batch_test.py --tide out/tide` 可复测。省略 `--tide out/tide` 只测独立样例和分区。
 
 ## 四步改色
 

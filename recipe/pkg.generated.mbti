@@ -11,6 +11,8 @@ pub fn bounds(@moon_asset_forge.Mesh) -> @json.Json
 
 pub fn build(@json.Json, Map[String, @moon_asset_forge.Entry], draft? : Bool) -> Scene raise
 
+pub fn code_example(String, Map[String, @moon_asset_forge.Entry]) -> @json.Json raise
+
 pub fn export_obj(@moon_asset_forge.Mesh) -> String raise
 
 pub fn legacy_parts(@moon_asset_forge.Call, @json.Json, frame? : @moon_asset_forge.Transform) -> Array[@moon_asset_forge.Part] raise
@@ -41,6 +43,7 @@ pub struct Pack {
 type Project
 pub fn Project::add(Self, @json.Json, String, String) -> Unit raise
 pub fn Project::collect(Self, @json.Json, String, Array[String], Map[String, @moon_asset_forge.Entry]) -> @json.Json raise
+pub fn Project::discover(Self, String, Map[String, @moon_asset_forge.Entry], kept? : Array[Map[String, @json.Json]], offset? : Int32) -> @json.Json raise
 pub fn Project::expand(Self, @json.Json) -> @json.Json raise
 pub fn Project::keep(Self, Scene, @json.Json, @json.Json, String, Map[String, @moon_asset_forge.Entry], style? : @json.Json, edit? : @json.Json) -> @json.Json raise
 pub fn Project::locate(Self, Scene, @json.Json, Map[String, @moon_asset_forge.Entry], @json.Json, zone? : Zone, labels? : @json.Json, roles? : @json.Json, members? : Bool, style? : @json.Json) -> @json.Json raise

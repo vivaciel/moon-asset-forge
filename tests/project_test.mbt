@@ -406,5 +406,38 @@ test "locate joins labels and project tags without drawing and keeps ambiguity a
     hit["id"] == "a" &&
     hit["material"] == "tile",
   )
+  let row : Json = {
+    "format": 1,
+    "seed": 74,
+    "assets": [{ "id": "one", "ref": "kit:unit@1" }],
+    "scene": [
+      {
+        "id": "line",
+        "asset": "one",
+        "rule": "forge/pave@1.0.0",
+        "width": 2,
+        "depth": 1,
+        "reserve": [1, 1, 1],
+      },
+    ],
+  }
+  let paving = @recipe.build(project.expand(row), book)
+  let named = project.locate(
+    paving,
+    row,
+    book,
+    { "text": "前排", "limit": 1 },
+    labels={ "line": "前排", "line/r0c0": "起点" },
+    members=true,
+  )
+  assert_true(
+    named is Object(r) &&
+    r["members"] == ["line/r0c0", "line/r0c1"] &&
+    r["hits"] is Array([Object(hit)]) &&
+    hit["name"] == "起点" &&
+    hit["batch"] == "line",
+  )
+  let exact = project.locate(paving, row, book, { "batch": "line" })
+  assert_true(exact is Object(r) && r["total"] == 2)
   assert_eq(draws, 0)
 }
