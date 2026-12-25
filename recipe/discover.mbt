@@ -53,6 +53,7 @@ pub fn Project::discover(
   query : String,
   book : @forge.Catalog,
   kept~ : Array[@forge.Params] = [],
+  methods~ : Array[@forge.Params] = [],
   offset~ : Int32 = 0,
 ) -> Json raise {
   let words = query
@@ -90,13 +91,18 @@ pub fn Project::discover(
       } else {
         label + "…"
       },
-      "next": if priority == 0 {
+      "next": if row.get("kind") == Some("method") {
+        ["method", id]
+      } else if priority == 0 {
         ["shelf", id]
       } else {
         ["show", id, "--example"]
       },
     }
     hits.push((cost, priority, id, source, item))
+  }
+  for row in methods {
+    consider(row, "methods/" + str(row, "id", "search") + ".json", 0)
   }
   for row in kept {
     guard row.get("kind") == Some("kept") else {

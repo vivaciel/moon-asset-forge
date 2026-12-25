@@ -60,7 +60,7 @@ pub fn Project::capture_recipe(Self, @json.Json, @json.Json, Map[String, @moon_a
 pub fn Project::capture_world(Self, @json.Json, World, World, (String) -> @json.Json raise, (String) -> @json.Json raise, Map[String, @moon_asset_forge.Entry]) -> @json.Json raise
 pub fn Project::collect(Self, @json.Json, String, Array[String], Map[String, @moon_asset_forge.Entry]) -> @json.Json raise
 pub fn Project::diff_plans(Self, @json.Json, @json.Json, Map[String, @moon_asset_forge.Entry]) -> @json.Json raise
-pub fn Project::discover(Self, String, Map[String, @moon_asset_forge.Entry], kept? : Array[Map[String, @json.Json]], offset? : Int32) -> @json.Json raise
+pub fn Project::discover(Self, String, Map[String, @moon_asset_forge.Entry], kept? : Array[Map[String, @json.Json]], methods? : Array[Map[String, @json.Json]], offset? : Int32) -> @json.Json raise
 pub fn Project::expand(Self, @json.Json) -> @json.Json raise
 pub fn Project::expand_land(Self, @json.Json, Map[String, @moon_asset_forge.Entry]) -> @json.Json raise
 pub fn Project::ground_facts(Self, Array[@json.Json], @json.Json, Map[String, @moon_asset_forge.Entry]) -> @json.Json raise
@@ -76,9 +76,11 @@ pub fn Project::preserve_world(Self, @json.Json, @json.Json, Map[String, @moon_a
 pub fn Project::query_land(Self, @json.Json, @json.Json, Map[String, @moon_asset_forge.Entry]) -> @json.Json raise
 pub fn Project::query_space(Self, @json.Json, @json.Json, Map[String, @moon_asset_forge.Entry]) -> @json.Json raise
 pub fn Project::replay_edits(Self, Array[@json.Json], @json.Json, Map[String, @moon_asset_forge.Entry], world~ : Bool) -> (@json.Json, WorldPlan?, Map[String, @json.Json]) raise
+pub fn Project::save_method(Self, @json.Json, String, Map[String, @moon_asset_forge.Entry], about? : @json.Json, freeze? : Bool) -> @json.Json raise
 pub fn Project::search(Self, String, Map[String, @moon_asset_forge.Entry]) -> Array[@json.Json]
 pub fn Project::show(Self, String, Map[String, @moon_asset_forge.Entry]) -> @json.Json raise
 pub fn Project::trace_plan(Self, @json.Json, String, Map[String, @moon_asset_forge.Entry]) -> @json.Json raise
+pub fn Project::use_method(Self, @json.Json, @json.Json, Map[String, @moon_asset_forge.Entry]) -> (@json.Json, WorldPlan) raise
 pub fn Project::verify_retained(Self, Array[@json.Json], @json.Json, Map[String, @moon_asset_forge.Entry], plan? : WorldPlan) -> @json.Json raise
 pub fn Project::world_impact(Self, World, String, String, @json.Json, Map[String, @moon_asset_forge.Entry], (String, String) -> (@json.Json, Bool) raise, geometry? : Bool, all? : Bool) -> @json.Json raise
 pub fn Project::world_plan(Self, @json.Json, Map[String, @moon_asset_forge.Entry]) -> WorldPlan raise

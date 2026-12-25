@@ -7,7 +7,7 @@ fn locate_help() -> Unit {
     "locate WORLD [TEXT | --id ID] 默认跨区分页。按 --zone KEY 限域、查子件、材质或存整批。",
   )
   println(
-    "接手先用 forge search 关键词 [--offset N] 查资产、规则与精修成果，按 next 取用例或查看 shelf 版本",
+    "接手先用 forge search 关键词 [--offset N] 查资产、规则、区域方法与精修成果。method-save PLAN 名称@版本 收录，method-use 名称@版本 NEW [@PATCH] 重算",
   )
   println(
     "adopt 名称@版本 FILE NEW --rule 摆位ID [--style FILE] 让新增位置沿用这一版",

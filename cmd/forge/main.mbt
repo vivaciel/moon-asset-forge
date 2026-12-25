@@ -58,6 +58,30 @@ fn dispatch(args : Array[String], details : ReplyFile?) -> Unit raise {
       rebuild_record(book, record, input, dir, follow_ground=true)
     [_, "rebuild", record, input, dir] =>
       rebuild_record(book, record, input, dir)
+    [_, "method-save", file, key, .. flags] =>
+      method_save(book, file, key, flags)
+    [_, "method-use", key, dir, .. flags] => method_use(book, key, dir, flags)
+    [_, "method", key, "--plan"] =>
+      println(read_method(key)["plan"].stringify(escape_slash=false))
+    [_, "method", key, "--batch", name] => {
+      guard read_method(key)["plan"] is Object(doc) &&
+        doc.get("scene") is Some(Array(rows)) else {
+        raise @core.Invalid("missing scene")
+      }
+      for row in rows {
+        if row is Object(m) && m.get("id") == Some(Json::string(name)) {
+          println(row.stringify(escape_slash=false))
+          return
+        }
+      }
+      raise @core.Invalid(key + ": missing batch " + name)
+    }
+    [_, "method", key] => {
+      guard read_method(key)["info"] is Object(m) else {
+        raise @core.Invalid("missing method info")
+      }
+      show_method(m, book)
+    }
     [_, "guide"] => guide(book, None)
     [_, "guide", file] => guide(book, Some(file))
     [_, "trace", file, id] => {

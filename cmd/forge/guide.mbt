@@ -105,7 +105,7 @@ fn guide(book : @core.Catalog, file : String?) -> Unit raise {
   }
   let missing = []
   let project = discover(missing~)
-  let sources = ["project", "examples", INDEX, "shelf"].filter(path => {
+  let sources = ["project", "examples", INDEX, "shelf", "methods"].filter(path => {
     @fs.path_exists(path)
   })
   let report : @core.Params = {
@@ -113,6 +113,8 @@ fn guide(book : @core.Catalog, file : String?) -> Unit raise {
     "sources": sources,
     "compiled": book.length(),
     "assets": project.asset_count(),
+    "methods": method_index().length(),
+    "reusePlan": "method-save PLAN NAME@VERSION [--freeze] | method NAME@VERSION | method-use NAME@VERSION NEW [@PATCH]",
     "kept": shelf_index().length(),
     "discover": ["search 关键词", "show ID --brief", "show ID --example"],
     "build": [

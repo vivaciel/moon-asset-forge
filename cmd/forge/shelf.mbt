@@ -392,6 +392,7 @@ fn search(book : @core.Catalog, text : String, offset : Int32) -> Unit raise {
     text,
     book,
     kept=shelf_index(),
+    methods=method_index(),
     offset~,
   )
   if result is Object(data) {
