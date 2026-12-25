@@ -41,7 +41,24 @@ def space(d):
     assert [r["point"] for r in page["results"]]==[[x,1.5] for x in range(1,5)]
     assert cli("land",src,"--space",json.dumps(dict(search,rect=[0,0,1,1])))["samples"]==0
     assert cli("land",src,"--space",json.dumps(dict(search,rect=[0,6,18,9])))["results"]==[]
+    for separate in (False,True):
+        request=dict(search,size=[4,3],gap=.25,separate=separate)
+        lots=cli("land",src,"--space",json.dumps(request))["results"]
+        assert [r["point"][0] for r in lots]==([2,7,12,17] if separate else [2,3,4,5])
+        trial=deepcopy(data)
+        trial["zones"].update(rows=1,columns=1)
+        trial["land"]["gap"]=.25
+        trial["assets"].append(dict(id="lot",source="forge/block@1",params=dict(size=[4,3,3])))
+        trial["scene"].append(dict(id="row",asset="lot",slots=[
+            dict(key=f"p{i}",position=r["slotPosition"]) for i,r in enumerate(lots)]))
+        save(d/"lots.json",trial)
+        dst=d/str(separate)
+        cli("world-plan",d/"lots.json",dst)
+        pack=cli("world-pack",dst/"world.json",d/("pack"+str(separate)),"r0c0")
+        assert [r["position"] for r in read(Path(pack["pack"]))["instances"]
+                if r["id"].startswith("row/")]==[r["position"] for r in lots[:4 if separate else 1]]
     for bad,reason in [
+        (dict(search,separate=1),"boolean"),(dict(ask,separate=True),"rect"),
         (dict(search,step=.0001),"65536"),(dict(search,step=0),"step"),
         (dict(search,limit=33),"limit"),(dict(ask,size=[0,1]),"width"),
         (dict(ask,points=[[0,1]]*65),"64"),(dict(ask,points=[[1,2,3]]),"[x,z]"),

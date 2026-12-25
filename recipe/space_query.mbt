@@ -18,7 +18,7 @@ fn Grid::boundary(self : Grid) -> Occupied {
 }
 
 ///|
-/// Ask about alternatives, never reserve them against one another. For
+/// Optionally reserve selected hits against later samples. For
 /// explicit zones require the entire rectangle inside one quarter-turn zone.
 pub fn Project::query_space(
   self : Project,
@@ -26,7 +26,12 @@ pub fn Project::query_space(
   request : Json,
   book : @forge.Catalog,
 ) -> Json raise {
-  let q = obj(request, "space", "size points rect step limit gap")
+  let q = obj(request, "space", "size points rect step limit gap separate")
+  guard q.get_or_default("separate", false) is (true | false) else {
+    raise @forge.Invalid("space.separate: expected boolean")
+  }
+  let separate = q.get("separate") == Some(true)
+  let chosen : Array[Occupied] = []
   guard q.get("size") is Some(Array([w, d])) else {
     raise @forge.Invalid("space.size: expected [width,depth]")
   }
@@ -108,6 +113,9 @@ pub fn Project::query_space(
       back: z - depth / 2,
       front: z + depth / 2,
     }
+    if separate && chosen.any(prev => box.overlaps(prev, gap)) {
+      return
+    }
     work += areas.length()
     if work > 32000000 {
       raise @forge.Invalid("space: work budget exceeded, narrow search")
@@ -133,6 +141,9 @@ pub fn Project::query_space(
     let fits = region is Some(_) && obstacle is None
     if fits {
       free += 1
+      if separate {
+        chosen.push(box)
+      }
     } else if search {
       return
     }
@@ -175,9 +186,10 @@ pub fn Project::query_space(
       points.length() <= 64 &&
       !q.contains("rect") &&
       !q.contains("step") &&
-      !q.contains("limit") else {
+      !q.contains("limit") &&
+      !q.contains("separate") else {
       raise @forge.Invalid(
-        "space: use 1..64 points or rect with step and limit",
+        "space: use 1..64 points or rect with step, limit and optional separate",
       )
     }
     count = points.length()
@@ -229,7 +241,11 @@ pub fn Project::query_space(
     "freeTested": free,
     "gap": gap,
     "results": hits,
-    "scope": "independent XZ alternatives",
+    "scope": if separate {
+      Json::string("greedy disjoint XZ, not maximum")
+    } else {
+      Json::string("independent XZ alternatives")
+    },
     "unchecked": ["partition replay", "edits", "mesh"],
     "next": "world-plan PLAN NEW",
   }
