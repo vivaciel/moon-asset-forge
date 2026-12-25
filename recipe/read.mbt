@@ -119,7 +119,7 @@ fn read_asset(
 ) -> Asset raise {
   let raw = obj(j, path, "")
   if raw.contains("source") {
-    let m = obj(j, path, "id source params")
+    let m = obj(j, path, "id source params childDefaults")
     let entry = @forge.lookup(book, str(m, "source", path), path + ".source")
     if entry.algorithm is Component(_, _) {
       let p = entry.resolve(params(m, "params", path), path + ".params")
@@ -167,7 +167,9 @@ fn read_asset(
     }
     return { kind: External(key, str(m, "version", path)), bounds, path, }
   }
-  let m = obj(j, path, "id children size radius anchor params spaces")
+  let m = obj(
+    j, path, "id children size radius anchor params spaces childDefaults",
+  )
   let spaces = read_spaces(m, path)
   let children : Array[Child] = []
   let names : Map[String, Bool] = Map([])

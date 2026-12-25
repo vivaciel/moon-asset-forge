@@ -161,6 +161,8 @@ pub fn Scene::focus(
   let root = self.node(id)
   let owner = self.focus_owner(id)
   let call = owner.invocation.unwrap()
+  let branch = self.branch(owner.id)
+  let (patch, inherited) = self.project_defaults(owner, branch, call.patch)
   let needed : Map[String, Bool] = Map([])
   fn visit_asset(key : String) -> Unit raise {
     if needed.contains(key) {
@@ -181,11 +183,21 @@ pub fn Scene::focus(
     if item is Object(m) &&
       m.get("id") is Some(String(key)) &&
       needed.contains(key) {
-      defs.push(item)
+      if key == owner.asset && !inherited.is_empty() {
+        let copy = m.copy()
+        let defaults = params(m, "childDefaults", key).copy()
+        for rel, edit in inherited {
+          put_default(defaults, rel, edit.asset, edit.params)
+        }
+        copy["childDefaults"] = Json::object(defaults)
+        defs.push(Json::object(copy))
+      } else {
+        defs.push(item)
+      }
     }
   }
   let edits : Array[Json] = []
-  for key, n in self.branch(owner.id) {
+  for key, n in branch {
     if self.overrides.get(key) is Some(patch) {
       edits.push({ "id": key, "asset": n.asset, "params": Json::object(patch) })
     }
@@ -220,7 +232,7 @@ pub fn Scene::focus(
     "owner": owner.id,
     "asset": owner.asset,
     "seed": call.branch,
-    "patch": Json::object(call.patch),
+    "patch": Json::object(patch),
     "reserve": reservation,
     "assets": defs,
     "edits": edits,

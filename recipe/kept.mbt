@@ -200,53 +200,7 @@ pub fn Kept::place(
   let original = build(project.expand(raw), book)
   let doc = obj(raw, "recipe", "").copy()
   let saved = obj(self.recipe, "item", "")
-  let defs = arr(doc, "assets", "recipe").copy()
-  let known : Obj = Map([])
-  for def in defs {
-    known[identifier(obj(def, "asset", ""), "asset")] = def
-  }
-  let metadata = params(doc, "about", "recipe").copy()
-  let about = params(saved, "about", "item")
-  let unit = obj(arr(saved, "scene", "item")[0], "unit", "")
-  let old = str(unit, "asset", "unit")
-  let kept_name = if self.info.get("id") is Some(String(key)) {
-    "kept:" + key
-  } else {
-    old
-  }
-  for original_def in arr(saved, "assets", "item") {
-    let definition = obj(original_def, "asset", "").copy()
-    let name = identifier(definition, "asset")
-    if name == kept_name && old != kept_name {
-      raise @forge.Invalid(kept_name + ": name conflicts with dependency")
-    }
-    let key = if name == old { kept_name } else { name }
-    definition["id"] = Json::string(key)
-    let def = Json::object(definition)
-    match known.get(key) {
-      Some(old) =>
-        if old != def {
-          raise @forge.Invalid(
-            key + ": different local definition, rename first",
-          )
-        }
-      None => {
-        defs.push(def)
-        if name == old && self.info.get("purpose") is Some(String(purpose)) {
-          metadata[key] = {
-            "purpose": purpose,
-            "tags": self.info.get_or_default("tags", []),
-          }
-        } else if about.get(key) is Some(v) {
-          metadata[key] = v
-        }
-      }
-    }
-  }
-  doc["assets"] = Json::array(defs)
-  if !metadata.is_empty() {
-    doc["about"] = Json::object(metadata)
-  }
+  let (kept_name, unit) = self.import_definitions(doc, saved, false)
   call["asset"] = Json::string(kept_name)
   call["override"] = unit.get_or_default("override", {})
   let placements = arr(doc, "scene", "recipe").copy()
@@ -309,4 +263,65 @@ pub fn Kept::place(
     r["moreMaterials"] = Json::number((names.length() - 6).max(0).to_double())
   }
   { report, copy: Some(result), pack: Some(after.pack), style: revised, }
+}
+
+///|
+/// Share dependency and name conflict checks across one-off and rule imports.
+fn Kept::import_definitions(
+  self : Kept,
+  doc : Obj,
+  saved : Obj,
+  persistent : Bool,
+) -> (String, Obj) raise {
+  let defs = arr(doc, "assets", "recipe").copy()
+  let known : Obj = Map([])
+  for def in defs {
+    known[identifier(obj(def, "asset", ""), "asset")] = def
+  }
+  let metadata = params(doc, "about", "recipe").copy()
+  let about = params(saved, "about", "item")
+  let unit = obj(arr(saved, "scene", "item")[0], "unit", "")
+  let old = str(unit, "asset", "unit")
+  let kept_name = if self.info.get("id") is Some(String(key)) {
+    (if persistent { "adopted:" } else { "kept:" }) + key
+  } else {
+    old
+  }
+  for original_def in arr(saved, "assets", "item") {
+    let definition = obj(original_def, "asset", "").copy()
+    let name = identifier(definition, "asset")
+    if name == kept_name && old != kept_name {
+      raise @forge.Invalid(kept_name + ": name conflicts with dependency")
+    }
+    let key = if name == old { kept_name } else { name }
+    definition["id"] = Json::string(key)
+    if persistent && name == old {
+      promote_defaults(definition, saved, unit)
+    }
+    let def = Json::object(definition)
+    match known.get(key) {
+      Some(old) =>
+        if old != def {
+          raise @forge.Invalid(
+            key + ": different local definition, rename first",
+          )
+        }
+      None => {
+        defs.push(def)
+        if name == old && self.info.get("purpose") is Some(String(purpose)) {
+          metadata[key] = {
+            "purpose": purpose,
+            "tags": self.info.get_or_default("tags", []),
+          }
+        } else if about.get(key) is Some(v) {
+          metadata[key] = v
+        }
+      }
+    }
+  }
+  doc["assets"] = Json::array(defs)
+  if !metadata.is_empty() {
+    doc["about"] = Json::object(metadata)
+  }
+  (kept_name, unit)
 }

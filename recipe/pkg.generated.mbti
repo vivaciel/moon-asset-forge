@@ -30,6 +30,7 @@ pub struct Kept {
   edit : @json.Json
   // private fields
 }
+pub fn Kept::adopt(Self, Project, @json.Json, String, Map[String, @moon_asset_forge.Entry], style? : @json.Json) -> Reuse raise
 pub fn Kept::open(@json.Json, Map[String, @moon_asset_forge.Entry]) -> Self raise
 pub fn Kept::place(Self, Project, @json.Json, @json.Json, Map[String, @moon_asset_forge.Entry], style? : @json.Json) -> Reuse raise
 

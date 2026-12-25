@@ -171,6 +171,7 @@ fn shelf(book : @core.Catalog, query : String, offset : Int32) -> Unit raise {
         row.remove(field)
       }
     } else {
+      row["adopt"] = ["adopt", key, "FILE", "NEW", "--rule", "ID"]
       row["borrow"] = ["borrow", key, "FILE", "NEW", "--to", "PICK"]
     }
     hits.push(Json::object(row))

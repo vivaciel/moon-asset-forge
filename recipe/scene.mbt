@@ -28,6 +28,7 @@ pub struct Scene {
   priv seen : Map[String, Bool]
   priv batches : Map[String, String]
   priv edits : Map[String, Edit]
+  priv defaults : Map[String, Map[String, Edit]]
   priv overrides : Map[String, Obj]
   priv refinements : Refinements
   warnings : Array[String]
@@ -63,6 +64,7 @@ fn Scene::place_asset(
   }
   self.seen[id] = true
   let a = asset_at(self.assets, name, path)
+  self.begin_defaults(id, name)
   let invocation : Invocation = { branch, patch, reserve, }
   let (input, at) = match self.edits.get(id) {
     Some(edit) => {
@@ -94,6 +96,7 @@ fn Scene::place_asset(
       part.bounds.check_slot(a.bounds, id, reserve?)
     }
     self.insert_part(part.place(t), name, parent, invocation~)
+    self.end_defaults(id, name)
     return
   }
   let (config, bounds) = match a.kind {
@@ -137,6 +140,7 @@ fn Scene::place_asset(
       )
     }
   }
+  self.end_defaults(id, name)
 }
 
 ///|
@@ -168,10 +172,15 @@ fn assemble(
     edits.remove(id)
     edit.params
   })
+  let defaults : Map[String, Map[String, Edit]] = Map([])
   let assets : Map[String, Asset] = Map([])
   for i, j in arr(root, "assets", "recipe") {
     let path = "assets[\{i}]"
-    let name = identifier(obj(j, path, ""), path)
+    let definition = obj(j, path, "")
+    let name = identifier(definition, path)
+    if definition.contains("childDefaults") {
+      defaults[name] = read_defaults(definition, path)
+    }
     if assets.contains(name) {
       raise @forge.Invalid(path + ".id: duplicate " + name)
     }
@@ -204,6 +213,7 @@ fn assemble(
     seen: Map([]),
     batches: Map([]),
     edits,
+    defaults,
     overrides: Map([]),
     refinements: refinements(root, assets),
     runtime,

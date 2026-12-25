@@ -32,6 +32,20 @@ fn execute(args : Array[String]) -> Unit raise {
     [_, "shelf", "--offset", n] => shelf(book, "", shelf_offset(n))
     [_, "shelf", query, "--offset", n] => shelf(book, query, shelf_offset(n))
     [_, "keep", input, key, .. flags] => keep_item(book, input, key, flags)
+    [_, "adopt", key, file, dir, "--rule", id, .. flags] => {
+      ensure_new(dir)
+      let style = match flags {
+        [] => Json::empty_object()
+        ["--style", path] => read(path)
+        _ =>
+          raise @core.Invalid(
+            "adopt NAME@VERSION FILE NEW --rule ID [--style FILE]",
+          )
+      }
+      let kept = @recipe.Kept::open(shelf_record(key), book)
+      let batch = kept.adopt(discover(missing=[]), read(file), id, book, style~)
+      write_reuse(batch, key, dir, true)
+    }
     [_, "place" | "borrow" as op, key, file, dir, .. flags] =>
       use_item(book, op, key, file, dir, flags)
     [_, "take", pick, dest, "--look"] =>

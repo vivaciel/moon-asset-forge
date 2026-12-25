@@ -3,6 +3,9 @@ fn locate_help() -> Unit {
   println(
     "接手先用 forge search 关键词 [--offset N] 查资产、规则与精修成果，按 next 取用例或查看 shelf 版本",
   )
+  println(
+    "adopt 名称@版本 FILE NEW --rule 摆位ID [--style FILE] 让新增位置沿用这一版",
+  )
   println("keep PICK或INTENT 名称@版本 [--style FILE] [--about JSON]")
   println(
     "place 名称@版本 FILE或- NEW [摆位JSON] [--style FILE] | borrow 名称@版本 FILE NEW [--style FILE] [--edit] (--to PICK... | --ids ID... | --set SET)",

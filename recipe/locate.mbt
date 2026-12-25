@@ -376,6 +376,24 @@ pub fn Project::locate(
           m["edit"] = Json::object(
             scene.overrides.get_or_default(n.id, Map([])).copy(),
           )
+          if !scene.defaults.is_empty() {
+            let mut cursor = n
+            let layers : Array[Json] = []
+            while cursor.parent is Some(parent) {
+              cursor = places[parent].node
+              if cursor.invocation is Some(_) &&
+                scene.defaults.get(cursor.asset) is Some(items) &&
+                items.get(relative_key(cursor.id, n.id)) is Some(value) {
+                layers.push({
+                  "asset": cursor.asset,
+                  "params": Json::object(value.params.copy()),
+                })
+              }
+            }
+            if !layers.is_empty() {
+              m["childDefaults"] = Json::array(layers)
+            }
+          }
           m["source"] = Json::string(place.source)
           m["parent"] = n.parent.map(Json::string).unwrap_or(Json::null())
           if n.invocation is Some(call) && !call.patch.is_empty() {
