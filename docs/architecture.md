@@ -1,6 +1,6 @@
 # MoonAssetForge 结构与改稿入口
 
-先确定下一次重建从哪份输入开始。脚本生成的林地、手写的小物件和跨区道路可以共用同一批资产与编辑工具，修改需要留在各自的创作源里。
+先按[接手速查](quick.md)确定下一次重建从哪份输入开始。脚本生成的林地、手写的小物件和跨区道路可以共用同一批资产与编辑工具，修改需要留在各自的创作源里。
 
 ## 选择最小入口
 
@@ -32,6 +32,11 @@ flowchart TD
   Pack --> View["观察器与宿主"]
   View --> Edit["选择、预览、核对和改稿副本"]
   Layout --> Edit
+  Edit -->|明确采用| Accepted["已采用的完整世界清单"]
+  Accepted --> Preserve["world-preserve 按字段合并"]
+  Accepted -->|脚本重建前| Snapshot["world-preserve --snapshot"]
+  Snapshot -->|--from| Preserve
+  Preserve -->|核验通过| Next["下一版计划 plan.json"]
 ```
 
 普通场景可以直接放单件。全局计划的顶层接受 `rule`、`slots` 和 `follow`，单件可用只有一个位置的 `slots`。[follow](layers.md) 引用同级中已定义的一批位置，继承位置键，独立设置资产和局部变换。分区时主层和跟随层归同一区，实际占地仍须通过边界检查。
@@ -48,7 +53,12 @@ flowchart TD
 | `slots.json` | 查询位置键、资产、种子与所属区 | 仅供追溯。给下一轮脚本输入点位时按 slots 的输入格式编写 |
 | 布局、网格、资源包和观察结果 | 用于检查、预览和宿主渲染 | 规划新稿时写到新目录。保留原稿、输入和需要对照的机位 |
 
-举例，作者在某区把椅子 `chairs/landing107/seat` 的坐垫改色。若下一稿仍从同一份全局计划重建，应先核对 `focus-apply` 返回的编辑、目标资产和覆盖字段，按全局实例路径合并到源计划的 `edits`，保留同一件上的其他字段。重跑规划，核对所属区、位置和生效外观。该方法适用于能在原计划中定位的普通参数编辑。模板替换、样式绑定和算法变化需要到对应的源文件处理。
+例如，给坐垫 `chairs/landing107/seat` 改色后，保留基线和**已采用的完整世界清单**。`focus-apply` 返回的 `edits` 只有本轮增量，直接替换整条编辑会丢掉前轮倒角。
+
+- 手写的 `world-plan` 计划用 [`forge world-preserve BASE ADOPTED NEXT-PLAN NEW`](preserve.md) 合并普通 `edits`。
+- 脚本每次从零生成时，采用时先用 `forge world-preserve BASE ADOPTED --snapshot FILE` 保存快照。脚本生成新计划后，用 `forge world-preserve --from FILE NEXT-PLAN NEW` 按轮次重放，每轮以上一轮输出的计划为输入。
+
+重建命令成功且 `ok`、`complete` 都为真后，再从 `NEW/plan.json` 继续。冲突查 `NEW/report.json`。换件、模板和独立样式需另核。要把这把椅子带到其他项目，见[世界实物收录](world-keep.md)。
 
 ## 换区和改稿时先看什么
 

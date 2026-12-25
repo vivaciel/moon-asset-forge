@@ -2,6 +2,8 @@
 
 改道路、分区线、父件或模板后，在采用新稿前运行 `forge world-audit BEFORE.json AFTER.json`。两份输入都用原有的 [world 清单](world.md)，各自的模板路径相对所属清单。检查读取所有区，包含模板和分区上的普通 `edits`。只需布局，不需要相机、网格、手记、旧选择或 `refine.at`。原文件始终只读。
 
+`world-audit` 只检查两稿间的编辑漂移，若要将已采用的普通编辑带入下一版全局计划，用 [world-preserve](preserve.md)。
+
 ## 先复现一个会误改的例子
 
 从仓库根执行，给测试脚本一个未使用的输出目录。
