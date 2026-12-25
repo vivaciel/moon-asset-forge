@@ -12,15 +12,17 @@ from tempfile import TemporaryDirectory
 import time
 
 if __package__:
+    from .atlas_pack import produce_packs
     from .atlas_cache import carry, clone, destination, digest, encode, inspect, runtime, seal, staging, stamp
 else:
+    from atlas_pack import produce_packs
     from atlas_cache import carry, clone, destination, digest, encode, inspect, runtime, seal, staging, stamp
 
 FORGE = Path(__file__).resolve().parents[1]/"_build/native/debug/build/cmd/forge/forge.exe"
 
 
-def forge(*args):
-    p = subprocess.run([FORGE,*args], text=True, capture_output=True)
+def forge(*args,cwd=None):
+    p = subprocess.run([FORGE,*args], cwd=cwd, text=True, capture_output=True)
     if p.returncode:
         raise ValueError((p.stdout or p.stderr).strip())
     return json.loads(p.stdout)
@@ -642,6 +644,31 @@ def brief(data):
     return {k:dict(total=len(v),examples=v[:4]) if isinstance(v,list) else v for k,v in data.items()}
 
 
+def pack(index,dest,old=None):
+    with staging(dest,index.base,*([old] if old else [])) as base:
+        implementation=runtime(FORGE)
+        for name in ("root","manifest","stamps"):
+            stamp(index.base/"atlas"/name)
+        if index.get("overview").get("reviewRequired"):
+            raise ValueError("review edit conflicts and re-index an approved plan first")
+        draft="draft" in index.hashes
+        if draft:
+            checked_draft(index)
+        elif "draftRounds" in index.get("overview"):
+            raise ValueError("missing draft history")
+        report=produce_packs(index,base,old,implementation,forge)
+        if runtime(FORGE)!=implementation:
+            raise ValueError("Forge changed during pack")
+        result=dict(ok=True,zones=index.get("overview")["zones"],draft=draft,
+                    work=report["work"],reasons=Counter(report["actions"].values()),
+                    details=str(dest/"report.json"),evidence=str(dest/"atlas-pack.json"),
+                    scope="draft preview only; verify required" if draft else "snapshot packs only; no adoption")
+        if draft:
+            result["next"]=["verify",str(index.base),"FULL"]
+        (base/"report.json").write_bytes(encode(dict(report,read=index.cost(),**result)))
+        return dict(result,**brief({k:report[k] for k in ("rebuilt","reused","removed")}))
+
+
 def overview(index,args):
     result=index.get("overview").copy()
     if isinstance(result["issues"],list):
@@ -884,9 +911,10 @@ def main():
     make.add_argument("plan",type=Path)
     make.add_argument("dest",type=Path)
     make.add_argument("--notes",type=Path)
-    for op in ("overview","query","impact","diff","check","edit","verify","update"):
+    for op in ("overview","query","impact","diff","check","edit","verify","update","pack"):
         sub=commands.add_parser(op,help={
             "edit":"unique query to independent local draft, --full for full adoption",
+            "pack":"build independent pack v1 files, optionally reuse a checked pack set",
             "verify":"replay a draft chain with full planning and accept",
             "diff":"full comparison, --local only for ancestor to later draft",
             "update":"plan globally, reuse unchanged layout shards or --full",
@@ -908,8 +936,10 @@ def main():
             sub.add_argument("plan",type=Path)
             sub.add_argument("--notes",type=Path)
             sub.add_argument("--full",action="store_true")
-        if op in ("edit","verify","update"):
+        if op in ("edit","verify","update","pack"):
             sub.add_argument("dest",type=Path)
+        if op=="pack":
+            sub.add_argument("--reuse",type=Path,metavar="OLD")
         if op=="edit":
             sub.add_argument("--full",action="store_true")
             sub.add_argument("--params",required=True)
@@ -938,7 +968,9 @@ def main():
         filters={k:v for k,v in vars(a).items() if k in ("batch","region","zone","id","near","under","name","status") and v is not None}
         if a.cmd in ("edit","verify","update") and index.get("overview").get("reviewRequired"):
             raise ValueError("review edit conflicts and re-index an approved plan first")
-        if a.cmd=="update":
+        if a.cmd=="pack":
+            result=pack(index,a.dest,a.reuse)
+        elif a.cmd=="update":
             result=update(index,a.plan,a.dest,selector(a),load(a.notes) if a.notes else None,a.full)
         elif a.cmd=="overview":
             result=overview(index,a)

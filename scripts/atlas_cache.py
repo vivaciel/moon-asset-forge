@@ -48,7 +48,7 @@ def seal(base,hashes,implementation):
                                           stamps=digest(stamps),runtime=implementation)))
 
 
-def inspect(index,implementation,full=False):
+def inspect(index,implementation,full=False,*,visit=None):
     if index.top.get("runtime")!=implementation or "stamps" not in index.top:
         raise ValueError("old index or changed Forge runtime, run index again from plan.json")
     for path in (index.base/"zones",index.base/"atlas"):
@@ -65,9 +65,12 @@ def inspect(index,implementation,full=False):
         path=location(index.base,k)
         s=stamp(path)
         index.stats+=1
-        if full or s!=stamps[k]:
-            if digest(index.read(path))!=h:
+        if full or visit is not None or s!=stamps[k]:
+            raw=index.read(path)
+            if digest(raw)!=h:
                 raise ValueError("snapshot changed, rebuild index: "+k)
+            if visit is not None:
+                visit(k,raw)
         checked[k]=s
     return checked
 

@@ -74,3 +74,32 @@ python3 "$A" diff large shifted --road westEast --details changes.json
 - 始终重新全局采样、选路、避让、分区并完成每区的绝对与局部回验。随后只对输入变化的区再次导出布局。运行实现、区配方（含全部定义与地表）、区域描述、种子、世界槽位及状态均相同才复制旧分片。未用的资产定义变化也可能保守地触发重建。自写脚本可独立使用 `forge world WORLD DIR --zones LIST.json`，LIST 是非空不重复的区名数组，写 subset.json 和各区 layout.json。
 - 默认按分片摘要跳过相同内容，读取有变化的区核对物件。sources 变化时读取全部分片。有精修时仍运行全局 world-audit。检查 ok、edits 和 forecast，特别是预测外的间接挤占。规划失败时不输出。精修冲突留下 ok 为假的待审候选，禁止直接在该索引上续改。纯换区按全局键列 zoneOnly，旧 world-audit 按区判定，带精修的换区需要通过 rebuild 复核。--full 强制重导全部布局，另跑两份 world-diff 规划及完整审计。详细键仍从 diff --details 取得。
 - work.planningZones 是完整原生规划区数，layoutsRebuilt 与 layoutsReused 只计其后布局导出阶段。auditZones 为审计两侧区数，worldDiffPlans 为额外重算次数。read 与 afterRead 分别记录两份快照的实际读取，新快照还包含建索引时全读的模板、槽位等。layoutExportBytes 单列临时布局量。测试将道路端点从 z=258 改到 238，更新约 0.95 秒，全量约 2.69 秒。128 区中复用 96 区。605 件退出、637 件新增均在直接依赖预测之外。自动回归逐区比较了两种更新的清单和原型共 384 个文件。日常 update 不生成实包。
+
+## 整图出包时复用未变区
+
+`python3 scripts/atlas.py pack INDEX NEW [--reuse OLD]` 读取完整 Atlas 快照。第一次省略 `--reuse`，以后显式给出上次的包目录。NEW 必须是输入和旧包以外的新目录。直接用 [观察器](observation.md) 读 `NEW/pack-区键.json`。区清单共用 NEW 下的 meshes，整个目录可独立搬走。
+
+在仓库根目录运行下面的复验。只测三区、增删区、换定义和损坏输入用第一条。其余命令接上上文的 128 区用例。
+
+```sh
+python3 scripts/atlas_pack_test.py
+mkdir -p out
+python3 scripts/atlas_test.py --keep out/index-check
+A=scripts/atlas.py
+python3 "$A" pack out/index-check/large out/packs
+python3 "$A" pack out/index-check/large out/second --reuse out/packs
+python3 "$A" pack out/index-check/draft out/test --reuse out/packs
+python3 "$A" pack out/index-check/draft out/reference
+diff -r -x report.json out/test out/reference
+python3 "$A" pack out/index-check/shifted out/after-road --reuse out/packs
+python3 "$A" pack out/index-check/shifted out/reference-road
+diff -r -x report.json out/after-road out/reference-road
+```
+
+- 成功仅说明整套 [pack v1](pack.md) 已写出。草稿的 stdout、atlas-pack.json 和 report.json 都有 `draft:true`，仅供预览，正式采用仍走 `verify`。普通索引出包也不产生采用记录。待复核冲突的索引拒绝出包。
+- 每次全读核验索引。按区比对已展开模板原始字节（含子依赖、槽位和地表）、全局种子及区描述（含变换、种子输入和有序精修）。其他区和备注不参与本区判断，模板中未使用的定义变动也可能触发重建。用当前快照的实际输入判断，不依赖改动预判。
+- 仅支持默认样式、同一运行环境中只依赖快照与编译实现的确定性部件。原生程序摘要变化须重新建索引，旧包实现不同时全区重打。出包在隔离工作目录运行。外部资源仍只交付键与版本，宿主实际文件、联网或依赖环境状态的代码不在保证内。其他样式使用原来的 `world-pack`。
+- atlas-pack.json 存版本、实现、输入及文件摘要。给 OLD 时检查旧证据、每份登记清单和全部引用网格，包括退出区。损坏时拒绝，去掉 `--reuse` 可从有效索引重打。仅复制仍需的字节，不共享可写链接。沿用可信本地文件和无并发修改的前提，摘要无法鉴别恶意重写整套证据。
+- 重建、复用和退出各举最多四区。report.json 的 actions 对每区记下 fresh（未给旧包）、new（新增）、input（区输入变化）、runtime（实现变化）、reused 或 removed。generated 只列实际调用的原生计数及警告。该报告不参与复用。work.worldPackCalls、instances、encoded 和 reusedEncodings 只统计重新打包的工作。oldBytesRead 包含旧证据、区清单和网格，copiedBytes 与 generatedBytes 只计新目录中的区清单及网格，每个共用网格一次。nativeInputBytes 按调用累计世界与对应模板大小。read 沿用上文快照统计。
+
+一次本机 native debug 实测，128 区共 23,967 件。首包调用 128 次 world-pack，原样重放 0 次，单件改色只重打 r4c8，改路重打 32 区。两次 diff 均无差异，包括单改的 128 份清单与 133 个网格。单改时读了全部 128 区快照和 40,492,644 字节旧包，复制 40,140,607 字节、生成 324,760 字节。命令主体约 235 毫秒，同稿全量约 1,777 毫秒。未计建索引、全局复核与宿主加载。
