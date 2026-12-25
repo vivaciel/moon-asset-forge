@@ -296,7 +296,15 @@ fn dispatch(args : Array[String], details : ReplyFile?) -> Unit raise {
         book,
       )
       let report = write_plan(result, input, dir)
+      guard result.index is Some(index) else {
+        raise @core.Invalid("missing world plan index")
+      }
       save_new(dir + "/routes.json", Json::array(routes))
+      let path = dir + "/topology.json"
+      save_new(path, index)
+      if report is Object(m) {
+        m["topology"] = Json::string(path)
+      }
       println(report.stringify(escape_slash=false))
     }
     [_, "world-plan", file, dir] => world_plan(book, file, dir)

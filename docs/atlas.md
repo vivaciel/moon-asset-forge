@@ -1,5 +1,23 @@
 # 按需读取世界索引
 
+## 无 Python 读取规划结果
+
+从仓库根目录运行。输出名须未被占用。单用 MoonBit 时可直接检查分区、铺路接触与批次来源。
+
+```sh
+mkdir -p out
+moon run cmd/forge --target native -- land --example > out/plan.json
+moon run cmd/forge --target native -- world-plan out/plan.json out/snapshot --snapshot
+cat out/snapshot/topology.json
+```
+
+`topology.json` 的 format 为 1。zones 给出世界 XZ 矩形和共边邻区，角点接触不算邻区。roads 给出实际铺路宽度、端点、保守外包矩形涉及的分区和直接接触的道路。共享铺路格或共边即计入 contacts，超过 100 万格次或 400 万配对时返回 null，空数组表示已算完且无接触。两种结果都不能证明角色可通行。batches 给出规则、嵌套资产、混排候选、跟随关系和依赖道路，不计内部地形。SDK 从 `Project::plan_snapshot` 返回的 WorldPlan.index 读取，普通 world_plan 跳过索引。
+
+下文 Atlas 使用这些数据，再加入作者标注、查询分片、编辑记录和缓存校验。旧索引可只读查询。换了可执行文件要用原计划重新 index，再做编辑或增量复用。原有 world.json、slots.json、routes.json 和各区配方格式不变。
+
+## 使用 Atlas 分片查询
+
+
 在工具仓库先运行 `moon build --target native --debug`。接下来在任意项目根目录工作，A 指向工具仓库的 scripts/atlas.py。只用 Python 标准库。以下命令用 scripts/atlas_test.py 的 128 区输入。
 
 ```sh

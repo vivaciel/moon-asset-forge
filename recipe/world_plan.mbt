@@ -9,6 +9,8 @@ pub struct WorldPlan {
   instances : Int32
   warnings : Array[String]
   land : Json?
+  // Only plan_snapshot requests the spatial and dependency index.
+  index : Json?
 }
 
 ///|
@@ -219,7 +221,18 @@ fn Project::plan_with_capture(
     "seed": seed(raw, "plan"),
     "zones": rows,
   }
-  let world = World::new(manifest)
+  let rectangles = routes.map(_ => [])
+  let world = read_world(manifest, index?=rectangles)
+  // Capture author batches before injecting synthetic terrain calls.
+  let index = if routes is Some(paths) && rectangles is Some(boxes) {
+    let contacts = match land {
+      Some(field) => field.surface.road_contacts()
+      None => Some(Map([]))
+    }
+    Some(snapshot_index(sample, boxes, paths, contacts))
+  } else {
+    None
+  }
   let parts : Array[Partition] = []
   let tiles : Map[String, Json] = Map([])
   for i, zone in world.zones {
@@ -398,6 +411,7 @@ fn Project::plan_with_capture(
     raise @forge.Invalid(id + ": missing from zone replay")
   }
   {
+    index,
     world: manifest,
     recipes,
     slots,
@@ -414,6 +428,7 @@ priv struct PlanSample {
   grid : Grid?
   explicit : Array[Json]
   calls : Map[String, Obj]
+  downstream : Map[String, String]?
   edits : Array[Json]
   items : Array[RoutedSlot]
   warnings : Array[String]
@@ -531,6 +546,7 @@ fn Project::sample_plan(
     raw,
     grid,
     explicit,
+    downstream: roads.map(pass => pass.downstream),
     calls,
     edits,
     items: inputs,

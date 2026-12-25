@@ -40,15 +40,6 @@ def root(key):
     return "/".join(key.split("/")[:2])
 
 
-def bounds(zone):
-    x,_,z=zone.get("position",[0,0,0])
-    w,h=zone["width"],zone["depth"]
-    for _ in range(round(zone.get("yaw",0)/90)%4):
-        w,h=h,-w
-    a,b=x+w*zone.get("scale",1),z+h*zone.get("scale",1)
-    return [min(x,a),min(z,b),max(x,a),max(z,b)]
-
-
 def inside(rect,x,z):
     return rect[0]<=x<=rect[2] and rect[1]<=z<=rect[3]
 
@@ -73,84 +64,6 @@ def annotations(doc, batches):
         if name not in batches or not isinstance(meta,dict):
             raise ValueError("unknown batch or invalid notes: "+name)
     return regions
-
-
-def network(routes,zones):
-    # Paved cell contacts, independent of rendering or traversal assumptions.
-    result={}
-    cells=defaultdict(set)
-    work=0
-    for road in routes:
-        name=road["id"]
-        dx,dz=road["cell"]
-        rx,rz=[round((v/s-1)/2) for v,s in zip(road["pavedXZ"],(dx,dz))]
-        pts=road["points"]
-        x,z=zip(*pts)
-        box=[min(x)-dx*(rx+.5),min(z)-dz*(rz+.5),max(x)+dx*(rx+.5),max(z)+dz*(rz+.5)]
-        result[name]=dict(ends=[pts[0],pts[-1]],points=len(pts),rect=box,pavedXZ=road["pavedXZ"],
-                          zones=[k for k,v in zones.items() if touches(v["rect"],box)],contacts=set())
-        work+=len(pts)*(2*rx+1)*(2*rz+1)
-    if work>1000000:
-        for road in result.values():
-            road["contacts"]=None
-        return result
-    if not routes:
-        return result
-    ox,oz=routes[0]["points"][0]
-    for road in routes:
-        dx,dz=road["cell"]
-        rx,rz=[round((v/s-1)/2) for v,s in zip(road["pavedXZ"],(dx,dz))]
-        for x,z in road["points"]:
-            for i in range(-rx,rx+1):
-                for j in range(-rz,rz+1):
-                    cells[round((x-ox)/dx)+i,round((z-oz)/dz)+j].add(road["id"])
-    pairs=0
-    for (x,z),names in cells.items():
-        near=names|cells.get((x+1,z),set())|cells.get((x,z+1),set())
-        pairs+=len(near)*len(names)
-        if pairs>4000000:
-            for road in result.values():
-                road["contacts"]=None
-            return result
-        for a in names:
-            for b in near-{a}:
-                result[a]["contacts"].add(b)
-                result[b]["contacts"].add(a)
-    for row in result.values():
-        row["contacts"]=sorted(row["contacts"])
-    return result
-
-
-def dependencies(plan, roads, notes):
-    spaces={k:k for k in roads}
-    spaces.update({s["id"]:s.get("road") for s in plan.get("spaces",[])})
-    land=plan.get("land",{})
-    defs={a["id"]:a for a in plan["assets"]}
-    batches={}
-    for call in plan["scene"]:
-        name=call["id"]
-        leader=call.get("follow")
-        linked={b["road"] for b in land.get("bands",{}).get(name,[]) if "road" in b}
-        if spaces.get(call.get("space")):
-            linked.add(spaces[call["space"]])
-        if leader:
-            linked.update(batches[leader]["roads"])
-        rules,assets=set(),set()
-        def visit(row):
-            if "rule" in row:
-                rules.add(row["rule"])
-            for option in row.get("mix",[row]):
-                k=option["asset"]
-                if k not in assets:
-                    assets.add(k)
-                    for child in defs[k].get("children",[]):
-                        visit(child)
-        visit(call)
-        meta=notes.get("batches",{}).get(name,{})
-        batches[name]=dict(rule=call.get("rule"),rules=sorted(rules),assets=sorted(assets),
-                           follow=leader,roads=sorted(linked),purpose=meta.get("purpose"),
-                           status=meta.get("status"),tags=meta.get("tags",[]),zones=[],count=0,edits=[])
-    return batches
 
 
 def statuses(row,meta):
@@ -237,12 +150,17 @@ def compile_index(base,source,notes,previous=None,work=None,reader=None):
     manifest=snapshot("world.json")
     land=plan.get("land",{})
     report=snapshot("land.json") if "land" in plan else {}
-    zones={v["id"]:dict(rect=bounds(v),count=0,batches=[]) for v in manifest["zones"]}
-    for name,z in zones.items():
-        z["neighbors"]=[k for k,r in zones.items() if k!=name and touches(z["rect"],r["rect"])]
-    roads=network(snapshot("routes.json"),zones)
-    batches=dependencies(plan,roads,notes)
+    topology=snapshot("topology.json")
+    if topology["format"]!=1:
+        raise ValueError("unsupported snapshot topology")
+    zones,roads,batches=(topology[k] for k in ("zones","roads","batches"))
     regions=annotations(notes,batches)
+    for zone in zones.values():
+        zone.update(count=0,batches=[])
+    for name,batch in batches.items():
+        meta=notes.get("batches",{}).get(name,{})
+        batch.update(purpose=meta.get("purpose"),status=meta.get("status"),tags=meta.get("tags",[]),
+                     zones=[],count=0,edits=[])
     edits=defaultdict(list)
     for e in plan.get("edits",[]):
         edits[root(e["id"])].append(e["id"])

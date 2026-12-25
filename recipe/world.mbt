@@ -28,6 +28,11 @@ fn inside(p : @forge.Vec, a : @forge.Area) -> Bool {
 /// Rectangular zones use a common ground plane. Quarter turns keep
 /// boundaries axis aligned and avoid ambiguous ownership at shared edges.
 pub fn World::new(data : Json) -> World raise {
+  read_world(data)
+}
+
+///|
+fn read_world(data : Json, index? : Array[ZoneRect]) -> World raise {
   let m = obj(data, "world", "format seed zones")
   ignore(@forge.number(value(m, "format"), "world.format", 1, 1))
   let root = seed(m, "world")
@@ -83,14 +88,31 @@ pub fn World::new(data : Json) -> World raise {
         path + ": require quarter turns and positive zone extent",
       )
     }
-    let other = frame.apply(@forge.vec(a.width, 0, a.depth))
+    // Use exact signed extents for quarter turns. Tiny trigonometric
+    // errors at a boundary must not exclude a zero-radius index query.
+    let w = a.width * frame.scale
+    let d = a.depth * frame.scale
+    let (dx, dz) = match (turns.to_int() + 4) % 4 {
+      0 => (w, d)
+      1 => (d, -w)
+      2 => (-w, -d)
+      _ => (-d, w)
+    }
     let p = frame.position
-    let lo = @forge.vec(p.x.min(other.x), 0, p.z.min(other.z))
-    let hi = @forge.vec(p.x.max(other.x), 0, p.z.max(other.z))
+    let lo = @forge.vec(p.x + dx.min(0), 0, p.z + dz.min(0))
+    let hi = @forge.vec(p.x + dx.max(0), 0, p.z + dz.max(0))
+    if index is Some(rows) {
+      rows.push({ id, lo, hi, neighbors: [], })
+    }
     for j, b in boxes {
-      if hi.x.min(b.1.x) - lo.x.max(b.0.x) > 1.0e-8 &&
-        hi.z.min(b.1.z) - lo.z.max(b.0.z) > 1.0e-8 {
+      let x = hi.x.min(b.1.x) - lo.x.max(b.0.x)
+      let z = hi.z.min(b.1.z) - lo.z.max(b.0.z)
+      if x > 1.0e-8 && z > 1.0e-8 {
         raise @forge.Invalid(id + ": zone overlap with " + zones[j].id)
+      }
+      if index is Some(rows) && shared_edge(x, z) {
+        rows[j].neighbors.push(id)
+        rows[i].neighbors.push(zones[j].id)
       }
     }
     boxes.push((lo, hi))

@@ -205,6 +205,7 @@ pub struct WorldPlan {
   instances : Int32
   warnings : Array[String]
   land : @json.Json?
+  index : @json.Json?
 }
 
 pub struct Zone {
