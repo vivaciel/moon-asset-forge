@@ -2,7 +2,7 @@
 
 MoonAssetForge 是给 Coding Agent 用的 MoonBit 三维建造工具。先从项目里找到可复用的部件，按地基和规则布置，把布置结果封装成新单元，再按稳定 ID 精修其中一个物体。可按区生成布局、带顶点色的 OBJ，或给实时宿主的共享网格、实例和材质清单。
 
-接手已有场景时，先看[项目结构与改稿入口](docs/architecture.md)，确认下一次重建从哪份文件开始、局部精修应保存在哪里。
+运行 `moon run cmd/forge --target native -- guide` 看当前项目。给 `guide` 追加文件名可区分配方、计划和世界，按[接手速查](docs/quick.md)选下一步。接手已有场景时，另看[项目结构与改稿入口](docs/architecture.md)，确认下一次重建从哪份文件开始、局部精修应保存在哪里。
 
 **第一次接手项目**　先用 [search](docs/search.md) 查项目、规则和作者收录的版本。运行 `moon run cmd/forge --target native -- search 沿路`，按返回的 `next` 取可运行配方。搜 `search 海蓝坐垫` 可以找到上一位作者调过的餐椅。用 `place` 放入新场景，用 `borrow` 改当前选择，用 [adopt](docs/adopt.md) 让整条规则今后也用这一版。多层资产要一起移动，在后续摆位写 [follow](docs/layers.md) 共用前一条规则的位置。详见[跨场景使用](docs/handoff.md)。
 
@@ -10,7 +10,9 @@ MoonAssetForge 是给 Coding Agent 用的 MoonBit 三维建造工具。先从项
 
 **跨区连续排布**　用 `forge world-plan --example` 取带 zones 的全路配方，`forge world-plan PLAN.json NEW` 输出[可独立构建的分区](docs/world-plan.md)。
 
-**改稿前后核验**　运行 [world-audit](docs/drift.md) 检查普通编辑是否移位、失效或换了对象。用 [observe 或 sightline](docs/observation.md#判断是否漏载了可能挡住目标的区) 看分区时传 `--world WORLD.json`，确认潜在遮挡区已加载。
+**带走已采用的改动**　用 [world-preserve](docs/preserve.md) 保存采用时的字段、绑定与位置，脚本下一轮从零生成后也能重放。若想把实物带到新项目，用 [keep](docs/world-keep.md) 从生效世界直接收录。
+
+**改稿前后核验**　运行 [world-audit](docs/drift.md) 检查普通编辑是否移位、失效或换了对象。用 [observe 或 sightline](docs/observation.md#判断是否漏载了可能挡住目标的区) 看分区时传 `--brief --world WORLD.json`，确认潜在遮挡区已加载。
 
 ![同一间咖啡馆。左图用白盒确定桌椅、吧台和过道，右图替换成实物并单独改变窗边坐垫的颜色](docs/cafe-pair.png)
 
@@ -116,7 +118,7 @@ forge=_build/native/debug/build/cmd/forge/forge.exe
 
 ## 找到并复用已有能力
 
-用 `"$forge" locate worlds/district/world.json 招牌 --zone east0` 看现场的四块招牌及其编辑状态。按人类名称逐级查找、翻页或精查，见[定位实例](docs/discovery.md#先查现场)。从一个中文地点名定位、试改、采用和核对带样式的包，见[四步改色](docs/discovery.md#四步改色)。
+不知道区键时先用 `"$forge" locate worlds/district/world.json 招牌 --limit 2` 跨区分页。用 `"$forge" locate worlds/district/world.json 招牌 --zone east0` 看现场的四块招牌及其编辑状态。按人类名称逐级查找、翻页或精查，见[定位实例](docs/discovery.md#先查现场)。从一个中文地点名定位、试改、采用和核对带样式的包，见[四步改色](docs/discovery.md#四步改色)。
 
 以下命令接着上一步运行。先看组合和预设，再查看生成器或规则。查询结果与实际校验共用参数定义。
 
@@ -155,13 +157,16 @@ python3 scripts/acceptance.py
 python3 scripts/discovery.py
 python3 scripts/search_test.py
 python3 scripts/locate_test.py
+python3 scripts/guide_test.py
 python3 scripts/edit_test.py
 python3 scripts/reuse_test.py
 python3 scripts/handoff_test.py
+python3 scripts/world_keep_test.py
 python3 scripts/adopt_test.py
 python3 scripts/slots_test.py
 python3 scripts/world_plan_test.py
 python3 scripts/drift_test.py
+python3 scripts/preserve_test.py
 python3 scripts/refinement.py
 python3 scripts/focus.py
 python3 scripts/scope_test.py

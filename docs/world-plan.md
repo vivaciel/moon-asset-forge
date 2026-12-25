@@ -21,7 +21,7 @@ d=$(mktemp -d)
 - `plan.json` 保存输入的 JSON 内容。要修改道路、分区、种子或让精修随全局键一起重新分区，改这份输入的副本，再对新目录运行 world-plan。全局 edits 填完整路径和资产，例子在 lights/mark2 上改色。
 - `slots.json` 的 slots 按主层及跟随层记录每个根的区键、完整 id、batch、key、实际资产、派生种子、世界姿态和 rule 或 follow。按 batch 在原稿 scene 查空间和参数。命令的 positions 只计主槽，roots 包含跟随层，instances 再计子件。stdout 只显示前三条规划警告。
 - `world.json` 保存区变换、实际模板路径和按区分配的普通 edits。`zones/区键.json` 将主层规则的结果保存成[局部 slots](slots.md)，保留原有 mix、follow、override、资产与项目 ref。用原有 world、world-pack、locate、world-focus 操作。单区导出只需本区模板及相关依赖。要跨项目独立重放，仍需冻结所用模板和保留实现版本。
-- 生成的新世界可继续局部改稿。后续在分区副本上的编辑不会自动回写原计划，重新分区前应确认要带走的编辑并按全局 ID 写回计划。输出只写到新目录。输入和回验失败时不会生成候选目录，磁盘中断可能留下不完整文件，以最后写入的 world.json 为入口。
+- 生成的新世界可继续局部改稿。后续在分区副本上的编辑不会自动回写原计划，采用时可用 [world-preserve](preserve.md) 留下可重放记录，在重新分区后的计划上按全局键和世界姿态回验。输出只写到新目录。输入和回验失败时不会生成候选目录，磁盘中断可能留下不完整文件，以最后写入的 world.json 为入口。
 
 ## 坐标与稳定性
 

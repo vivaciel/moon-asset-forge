@@ -15,7 +15,7 @@ forge check-edit trial ORIGINAL_PACK
 ```
 
 5. **核验与重建**　`check-edit` 有样式时追加同一 STYLE。普通配方可 `reapply OLD NEW COPY`。世界用 [world-preserve](preserve.md) 将已采用的修改带入下一版计划，运行 `world-preserve BASE ADOPTED NEXT-PLAN NEW`，检查 `ok` 和 `complete`。另用 [world-audit](drift.md) 查漂移。
-6. **复用**　`keep PICK NAME@VERSION` 收录实物，`place NAME@VERSION - NEW` 独立放置。仅带走本轮变化用 `take PICK INTENT --work WORK`。
+6. **复用**　`keep PICK NAME@VERSION` 收录实物，`place NAME@VERSION - NEW` 独立放置。世界中按区批选与样式见[世界收录](world-keep.md)。仅带走本轮变化用 `take PICK INTENT --work WORK`。
 
 ## 成本和边界
 

@@ -5,7 +5,11 @@ description: 在 MoonAssetForge 中查找、编写和复用 MoonBit 部件与布
 
 ## 先看项目已有成果
 
-在项目根目录运行 `moon build --target native --debug`。以下 forge 指 `_build/native/debug/build/cmd/forge/forge.exe`。用 `forge help` 看短用法。
+在项目根目录运行 `moon build --target native --debug`。以下 forge 指 `_build/native/debug/build/cmd/forge/forge.exe`。先用 `forge guide [FILE]` 查看项目目录、输入类型和下一步。按任务找命令看[接手速查](docs/quick.md)。
+
+- 未知区键时用 `forge locate WORLD 关键词` 或 `forge locate WORLD --id ID --save PICK`。跨区默认返回前五项与总数，重名加 `--zone KEY`。全局摆位追溯用 `forge trace PLAN ID`。观察脚本加 `--brief --no-image -o NEW` 留明细，长路线先查 counts、reasonCounts。
+- 用 `forge world-preserve BASE ADOPTED --snapshot FILE` 留存已采用的编辑，再用 `forge world-preserve --from FILE NEXT-PLAN NEW`。检查 ok 和 complete 后从 NEW/plan.json 接着改。见[保留精修](docs/preserve.md)。
+- [世界收录](docs/world-keep.md)直接用采用稿的 PICK。世界批选用 `locate WORLD 关键词 --zone KEY --save-set SET`，同区 `reuse INTENT NEW --set SET`，跨区用 `borrow NAME@VERSION WORLD NEW --zone KEY --set SET`。
 
 - 先用 [统一检索](docs/search.md) `forge search 沿路` 或 `forge search 海蓝坐垫`，按 `next` 取示例或查版本。用 `--offset N` 翻页。看 `kept`、来源和用途，拿命中的完整版本名查 `forge shelf sea-seat@1`。标准件仍用 `show ID --example` 和 ref。
 - `forge place sea-seat@1 - NEW` 新建一件可改的实例，换成已有配方路径可追加。已有目标用 `forge borrow sea-seat@1 FILE NEW --to PICK`，只借参数加 `--edit`。继续用 NEW/result.json 和输出的 style.json。作者用 `forge keep PICK 名称@版本` 显式收录，样式另传 `--style FILE`。见[跨场景接手](docs/handoff.md)。
@@ -93,7 +97,7 @@ forge=_build/native/debug/build/cmd/forge/forge.exe
 
 ## 单件精修
 
-先用 `find FILE 关键词` 或 `world-find WORLD ZONE 关键词` 选 ID。想同时改几个子件就选它们的共同父件。以下从两只旅行箱中只取第二只，独立预览后生成场景副本。
+先用 `locate FILE 关键词` 或 `locate WORLD 关键词 --zone ZONE` 分页选 ID。想同时改几个子件就选它们的共同父件。以下从两只旅行箱中只取第二只，独立预览后生成场景副本。
 
 ```sh
 mkdir -p out
