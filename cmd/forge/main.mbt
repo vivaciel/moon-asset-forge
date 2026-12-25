@@ -98,6 +98,10 @@ fn dispatch(args : Array[String], details : ReplyFile?) -> Unit raise {
       }
       show_method(m, book, saved)
     }
+    [_, "guide", "--short"] =>
+      println(guide_short(None).stringify(escape_slash=false))
+    [_, "guide", "--short", path] =>
+      println(guide_short(Some(path)).stringify(escape_slash=false))
     [_, "guide"] => guide(book, None)
     [_, "guide", file] => guide(book, Some(file))
     [_, "trace", file, id] => {

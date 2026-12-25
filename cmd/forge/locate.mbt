@@ -1,7 +1,7 @@
 ///|
 fn locate_help() -> Unit {
   println(
-    "forge guide [FILE] 查看当前项目、输入类型和下一步。trace PLAN ID 追查全局摆位。",
+    "forge guide --short [PATH] 只看下一步，guide [FILE] 详查项目及输入。trace PLAN ID 追查全局摆位。",
   )
   println(
     "locate WORLD [TEXT | --id ID] 默认跨区分页。按 --zone KEY 限域、查子件、材质或存整批。",

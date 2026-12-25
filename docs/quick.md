@@ -1,5 +1,20 @@
 # 接手速查
 
+在目标项目目录运行 `forge guide --short`。找能力用 `forge search 挂接`。手头有文件或目录就用 `forge guide --short PATH`，例如 `forge guide --short examples/weave.json`。
+
+按 `provide` 替换作者需提供的值，再把 `next` 数组逐项传给 forge。以 `python3` 开头的数组直接运行。先看 `scope` 和 `unchecked`，按需读 `more`。路径含空格也保留为一个参数。
+
+## 接手哪份稿
+
+- **从零开始**　在空项目可将 `forge mount --example` 或 `forge land --example` 的标准输出存为 JSON，交给短入口。配方先查三项，手工世界先查首区三项，全局计划推荐 `land PLAN --preflight`。预检在执行下一步时才发生。
+- **试改目录**　先改 edit.json 和复看预览。带预览的参数试稿按提示给原包并采用。手工世界或换件走副本与核包。
+- **采用目录或记录**　`currentInput` 指记录中仍能打开的当前路径。普通配方用 result.json，计划用 plan.json。仅有记录、输入路径已失效时返回 null，可给 `rebuild` 新输入。路径相同不保证内容相同。只在 `ok`、`complete` 同为 true 且有 `record` 时续接。
+- **Atlas 目录**　索引走 overview，草稿走 verify。目录里的 world.json 和 plan.json 沿用同一提示。当前计划是快照，草稿还需全量复核。找不到工具脚本时将 ATLAS_PY 换成工具仓库内 scripts/atlas.py 的路径。
+
+短入口只读指定 JSON 和必要的同目录标记。采用记录核对摘要、轮次和相邻采用报告，Atlas 只读 root 和 overview 并核对概览摘要。它不会发现整个项目、重演规划、布局或绘制，也无法推断外部脚本。缺依赖、同名路径内容变化或分区损坏仍可能在下一步报错。常规短路径测试每条上限 1,024 UTF-8 字节，长路径完整返回。
+
+## 按需详查
+
 在目标项目目录运行 `forge guide [FILE]`。检查 `cwd`、已发现的 `sources`、项目资产数 `assets`、收录数 `kept` 和编译登记数 `compiled`。换工作目录会换库。下列命令中的大写词换成实际值，输出用新路径。Python 脚本路径相对于工具仓库。
 
 [大地图分层读取](atlas.md)用 `python3 scripts/atlas.py index PLAN NEW`，再用 overview NEW 或 query NEW --near X Z R，从 pick 进入单件。改前用 impact，改后用 diff。
