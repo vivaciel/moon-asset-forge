@@ -54,6 +54,7 @@ pub struct PreservedWorld {
 type Project
 pub fn Project::add(Self, @json.Json, String, String) -> Unit raise
 pub fn Project::asset_count(Self) -> Int32
+pub fn Project::capture_recipe(Self, @json.Json, @json.Json, Map[String, @moon_asset_forge.Entry]) -> @json.Json raise
 pub fn Project::capture_world(Self, @json.Json, World, World, (String) -> @json.Json raise, (String) -> @json.Json raise, Map[String, @moon_asset_forge.Entry]) -> @json.Json raise
 pub fn Project::collect(Self, @json.Json, String, Array[String], Map[String, @moon_asset_forge.Entry]) -> @json.Json raise
 pub fn Project::discover(Self, String, Map[String, @moon_asset_forge.Entry], kept? : Array[Map[String, @json.Json]], offset? : Int32) -> @json.Json raise
@@ -62,10 +63,12 @@ pub fn Project::keep(Self, Scene, @json.Json, @json.Json, String, Map[String, @m
 pub fn Project::locate(Self, Scene, @json.Json, Map[String, @moon_asset_forge.Entry], @json.Json, zone? : Zone, labels? : @json.Json, roles? : @json.Json, members? : Bool, style? : @json.Json) -> @json.Json raise
 pub fn Project::locate_world(Self, World, Map[String, @moon_asset_forge.Entry], @json.Json, (String) -> @json.Json raise, labels? : @json.Json, roles? : @json.Json) -> @json.Json raise
 pub fn Project::new() -> Self
+pub fn Project::preserve_recipe(Self, @json.Json, @json.Json, Map[String, @moon_asset_forge.Entry]) -> (@json.Json, @json.Json) raise
 pub fn Project::preserve_world(Self, @json.Json, @json.Json, Map[String, @moon_asset_forge.Entry]) -> PreservedWorld raise
 pub fn Project::search(Self, String, Map[String, @moon_asset_forge.Entry]) -> Array[@json.Json]
 pub fn Project::show(Self, String, Map[String, @moon_asset_forge.Entry]) -> @json.Json raise
 pub fn Project::trace_plan(Self, @json.Json, String, Map[String, @moon_asset_forge.Entry]) -> @json.Json raise
+pub fn Project::verify_retained(Self, Array[@json.Json], @json.Json, Map[String, @moon_asset_forge.Entry], plan? : WorldPlan) -> @json.Json raise
 pub fn Project::world_impact(Self, World, String, String, @json.Json, Map[String, @moon_asset_forge.Entry], (String, String) -> (@json.Json, Bool) raise, geometry? : Bool, all? : Bool) -> @json.Json raise
 pub fn Project::world_plan(Self, @json.Json, Map[String, @moon_asset_forge.Entry]) -> WorldPlan raise
 

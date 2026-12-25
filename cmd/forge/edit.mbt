@@ -32,7 +32,7 @@ fn try_edit(
     report is Object(r) {
     r["checkStyle"] = style
   }
-  save_trial(book, { original, report, }, work, None, true, details?)
+  save_trial(book, { original, report, }, work, None, true, details?, picked~)
 }
 
 ///|

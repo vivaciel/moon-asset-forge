@@ -139,6 +139,7 @@ fn save_trial(
   intent : Json?,
   summary : Bool,
   details? : ReplyFile,
+  picked? : Json,
 ) -> Unit raise {
   let { original, report, } = proposal
   guard report is Object(r) &&
@@ -170,6 +171,9 @@ fn save_trial(
     save_new(dir + "/intent.json", v)
   }
   focus_output(preview, dir + "/preview", dir, None, silent=summary)
+  if picked is Some(p) {
+    save_new(dir + "/selection.json", p)
+  }
   if summary {
     if r.get("owner") == r.get("target") {
       r.remove("owner")

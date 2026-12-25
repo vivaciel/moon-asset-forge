@@ -22,7 +22,7 @@ fn preservation_sources(input : Json) -> Obj raise {
 }
 
 ///|
-fn AuditZone::witness(self : AuditZone, n : Node, sources : Obj) -> Obj raise {
+fn Evidence::witness(self : Evidence, n : Node, sources : Obj) -> Obj raise {
   let chain = self.identity(n)
   let poses : Array[Json] = []
   for link in chain {
@@ -33,11 +33,7 @@ fn AuditZone::witness(self : AuditZone, n : Node, sources : Obj) -> Obj raise {
       m.remove("shape")
     }
     m["seed"] = Json::number(node.seed.to_double())
-    let pose = obj(
-      transform_json(self.zone.frame.compose(node.world)),
-      "pose",
-      "",
-    )
+    let pose = obj(transform_json(self.frame.compose(node.world)), "pose", "")
     pose["key"] = Json::string(poses.length().to_string())
     poses.push(Json::object(pose))
   }
@@ -146,42 +142,15 @@ pub fn Project::capture_world(
     if unedited(raw) != unedited(copy) {
       issues.push({ "kind": "template", "zone": zone.id })
     }
-    let ids : Map[String, Bool] = Map([])
-    for id, _ in a.scene.overrides {
-      ids[id] = true
-    }
-    for id, _ in b.scene.overrides {
-      ids[id] = true
-    }
-    for id, _ in ids {
-      if a.scene.overrides.get(id) == b.scene.overrides.get(id) {
-        continue
-      }
-      if seen.contains(id) {
-        raise @forge.Invalid(id + ": ambiguous adopted key")
-      }
-      seen[id] = true
-      guard a.nodes.get(id) is Some(n) && b.nodes.get(id) is Some(t) else {
-        issues.push({ "zone": zone.id, "kind": "missing", "id": id })
-        continue
-      }
-      let old = a.witness(n, sources)
-      let next = b.witness(t, sources)
-      if witness_change(old, next) is Some(kind) {
-        issues.push({ "zone": zone.id, "kind": kind, "id": id })
-        continue
-      }
-      changes.push({
-        "zone": zone.id,
-        "id": id,
-        "asset": n.asset,
-        "before": Json::object(old),
-        "adopted": {
-          "params": value(next, "params"),
-          "edit": value(next, "edit"),
-        },
-      })
-    }
+    capture_changes(
+      a.evidence(),
+      b.evidence(),
+      zone.id,
+      sources,
+      seen,
+      issues,
+      changes,
+    )
   }
   let record : Obj = {
     "format": "world-preserve@1",
@@ -355,8 +324,7 @@ fn validate_preservation(record : Obj) -> Array[Json] raise {
     guard old.get("origin") is Some(Object(_)) &&
       chain.length() == poses.length() &&
       chain is [Object(leaf), ..] &&
-      leaf.get("asset") == Some(Json::string(name)) &&
-      id.split("/").take(2).collect() is [batch, key] else {
+      leaf.get("asset") == Some(Json::string(name)) else {
       raise @forge.Invalid(id + ": incomplete snapshot binding")
     }
     let mut previous = id
@@ -379,7 +347,9 @@ fn validate_preservation(record : Obj) -> Array[Json] raise {
       }
       previous = path
     }
-    if previous != batch.to_owned() + "/" + key.to_owned() {
+    if record.get("format") == Some("world-preserve@1") &&
+      !(id.split("/").take(2).collect() is [batch, key] &&
+      previous == batch.to_owned() + "/" + key.to_owned()) {
       raise @forge.Invalid(id + ": missing snapshot root")
     }
     ignore(read_slots(poses, "snapshot.poses"))
@@ -470,172 +440,24 @@ pub fn Project::preserve_world(
     guard work.get(zone.id) is Some(items) else { continue }
     let fresh = audit_zone(zone, cache, load, book)
     let proposed = edit_index(zone.edits)
-    let checks : Array[PreserveCheck] = []
-    let results : Array[Json] = []
-    for row in items {
-      let id = str(row, "id", "change")
-      let old = params(row, "before", id)
-      let accepted = params(row, "adopted", id)
-      guard fresh.nodes.get(id) is Some(n) &&
-        row.get("asset") == Some(Json::string(n.asset)) else {
-        conflict(
-          row,
-          if fresh.nodes.contains(id) {
-            "binding"
-          } else {
-            "missing"
-          },
-          Some(zone.id),
-        )
-        continue
-      }
-      let actual = fresh.witness(n, sources)
-      if witness_change(old, actual) is Some(kind) {
-        conflict(row, kind, Some(zone.id))
-        continue
-      }
-      let patch = params(actual, "edit", id).copy()
-      let target = params(accepted, "edit", id)
-      let kept = []
-      let fields = changed_fields(params(old, "edit", id), target)
-      for field in fields {
-        let a = field.state(old)
-        let b = field.state(accepted)
-        let c = field.state(actual)
-        let detail : Obj = {
-          "zone": zone.id,
-          "from": value(row, "zone"),
-          "id": id,
-          "field": field.key,
-          "child": field.child,
-          "base": a,
-          "adopted": b,
-          "next": c,
-        }
-        if c == b {
-          detail["status"] = "already"
-        } else if c == a {
-          field.put(patch, target)
-          detail["status"] = if field.patch(target).contains(field.key) {
-            "applied"
-          } else {
-            "removed"
-          }
-        } else {
-          detail["kind"] = "field"
-          issues.push(Json::object(detail))
-          continue
-        }
-        kept.push((field, detail))
-      }
-      if !kept.is_empty() {
-        checks.push({ id, before: old, fields: kept, })
-        if patch.is_empty() {
-          proposed.remove(id)
-        } else {
-          proposed[id] = {
-            "id": id,
-            "asset": n.asset,
-            "params": Json::object(patch),
-          }
-        }
-      }
-    }
-    if checks.is_empty() {
-      continue
-    }
-    // A removed override can expose an unexpected inherited value.
-    // Restore only the affected fields, then recheck the whole combination.
-    try {
-      for pass in 0..<2 {
-        let trial = { ..zone, edits: proposed.values().collect(), }
-        let verified = audit_zone(trial, cache, load, book)
-        let mut retry = false
-        for check in checks {
-          let id = check.id
-          guard verified.nodes.get(id) is Some(n) else {
-            raise @forge.Invalid(id + ": missing after merge")
-          }
-          let checked = verified.witness(n, sources)
-          if witness_change(check.before, checked) is Some(kind) {
-            raise @forge.Invalid(id + ": " + kind)
-          }
-          let patch = params(checked, "edit", id).copy()
-          let original = fresh.scene.overrides.get_or_default(id, Map([]))
-          for (field, detail) in check.fields {
-            let state = field.state(checked)
-            if detail.contains("kind") {
-              if state != detail["next"] {
-                raise @forge.Invalid(id + ": rollback changed again")
-              }
-              continue
-            }
-            if detail["adopted"] != state {
-              if pass > 0 {
-                raise @forge.Invalid(
-                  id + ": dependent field changed after rollback",
-                )
-              }
-              field.put(patch, original)
-              detail.remove("status")
-              detail["kind"] = "rollback"
-              detail["observed"] = state
-              issues.push(Json::object(detail))
-              retry = true
-            } else {
-              detail["verified"] = state
-            }
-          }
-          if patch.is_empty() {
-            proposed.remove(id)
-          } else {
-            proposed[id] = {
-              "id": id,
-              "asset": n.asset,
-              "params": Json::object(patch),
-            }
-          }
-        }
-        if !retry {
-          break
-        }
-      }
-    } catch {
-      @forge.Invalid(msg) => {
-        issues.push({
-          "kind": "rollback",
-          "zone": zone.id,
-          "message": msg,
-          "unchecked": checks.map(check => check.id),
-        })
-        continue
-      }
-      e => raise e
-    }
-    for check in checks {
-      let mut crosses = false
-      for (_, detail) in check.fields {
-        if detail.contains("kind") {
-          continue
-        }
-        if detail["status"] == "already" {
-          same += 1
-        } else {
-          applied += 1
-        }
-        crosses = detail["from"] != detail["zone"]
-        results.push(Json::object(detail))
-      }
-      if crosses {
-        migrated += 1
-      }
-      if proposed.get(check.id) is Some(change) {
-        edits[check.id] = change
-      } else {
-        edits.remove(check.id)
-      }
-    }
-    details.append(results)
+    let (writes, matches, crossings) = merge_changes(
+      fresh.evidence(),
+      zone.id,
+      items,
+      sources,
+      edits,
+      proposed,
+      issues,
+      details,
+      conflict,
+      rows => {
+        let trial = { ..zone, edits: rows.values().collect(), }
+        audit_zone(trial, cache, load, book).evidence()
+      },
+    )
+    applied += writes
+    same += matches
+    migrated += crossings
   }
   if !sites.is_empty() {
     for zone in world.zones {
@@ -669,4 +491,239 @@ pub fn Project::preserve_world(
     "style": false,
   }
   { input: merged, plan: result, report, }
+}
+
+///|
+fn capture_changes(
+  a : Evidence,
+  b : Evidence,
+  region : String,
+  sources : Obj,
+  seen : Map[String, Bool],
+  issues : Array[Json],
+  changes : Array[Json],
+) -> Unit raise {
+  let ids : Map[String, Bool] = Map([])
+  for id, _ in a.scene.overrides {
+    ids[id] = true
+  }
+  for id, _ in b.scene.overrides {
+    ids[id] = true
+  }
+  for id, _ in ids {
+    if a.scene.overrides.get(id) == b.scene.overrides.get(id) {
+      continue
+    }
+    if seen.contains(id) {
+      raise @forge.Invalid(id + ": ambiguous adopted key")
+    }
+    seen[id] = true
+    guard a.nodes.get(id) is Some(n) && b.nodes.get(id) is Some(t) else {
+      issues.push({ "zone": region, "kind": "missing", "id": id })
+      continue
+    }
+    let old = a.witness(n, sources)
+    let next = b.witness(t, sources)
+    if witness_change(old, next) is Some(kind) {
+      issues.push({ "zone": region, "kind": kind, "id": id })
+      continue
+    }
+    changes.push({
+      "zone": region,
+      "id": id,
+      "asset": n.asset,
+      "before": Json::object(old),
+      "adopted": {
+        "params": value(next, "params"),
+        "edit": value(next, "edit"),
+      },
+    })
+  }
+}
+
+///|
+/// Field policy and the second build are identical for both kinds of input.
+/// Only the host's dispatch and the way edits reach the scene differ.
+fn merge_changes(
+  fresh : Evidence,
+  region : String,
+  items : Array[Obj],
+  sources : Obj,
+  edits : Obj,
+  proposed : Obj,
+  issues : Array[Json],
+  details : Array[Json],
+  conflict : (Obj, String, String?) -> Unit raise,
+  rebuild : (Obj) -> Evidence raise,
+) -> (Int32, Int32, Int32) raise {
+  let mut applied = 0
+  let mut same = 0
+  let mut migrated = 0
+  let checks : Array[PreserveCheck] = []
+  let results : Array[Json] = []
+  for row in items {
+    let id = str(row, "id", "change")
+    let old = params(row, "before", id)
+    let accepted = params(row, "adopted", id)
+    guard fresh.nodes.get(id) is Some(n) &&
+      row.get("asset") == Some(Json::string(n.asset)) else {
+      conflict(
+        row,
+        if fresh.nodes.contains(id) {
+          "binding"
+        } else {
+          "missing"
+        },
+        Some(region),
+      )
+      continue
+    }
+    let actual = fresh.witness(n, sources)
+    if witness_change(old, actual) is Some(kind) {
+      conflict(row, kind, Some(region))
+      continue
+    }
+    let patch = params(actual, "edit", id).copy()
+    let target = params(accepted, "edit", id)
+    let kept = []
+    let fields = changed_fields(params(old, "edit", id), target)
+    for field in fields {
+      let a = field.state(old)
+      let b = field.state(accepted)
+      let c = field.state(actual)
+      let detail : Obj = {
+        "zone": region,
+        "from": value(row, "zone"),
+        "id": id,
+        "field": field.key,
+        "child": field.child,
+        "base": a,
+        "adopted": b,
+        "next": c,
+      }
+      if c == b {
+        detail["status"] = "already"
+      } else if c == a {
+        field.put(patch, target)
+        detail["status"] = if field.patch(target).contains(field.key) {
+          "applied"
+        } else {
+          "removed"
+        }
+      } else {
+        detail["kind"] = "field"
+        issues.push(Json::object(detail))
+        continue
+      }
+      kept.push((field, detail))
+    }
+    if !kept.is_empty() {
+      checks.push({ id, before: old, fields: kept, })
+      if patch.is_empty() {
+        proposed.remove(id)
+      } else {
+        proposed[id] = {
+          "id": id,
+          "asset": n.asset,
+          "params": Json::object(patch),
+        }
+      }
+    }
+  }
+  if checks.is_empty() {
+    return (0, 0, 0)
+  }
+  // A removed override can expose an unexpected inherited value.
+  // Restore only the affected fields, then recheck the whole combination.
+  try {
+    for pass in 0..<2 {
+      let verified = rebuild(proposed)
+      let mut retry = false
+      for check in checks {
+        let id = check.id
+        guard verified.nodes.get(id) is Some(n) else {
+          raise @forge.Invalid(id + ": missing after merge")
+        }
+        let checked = verified.witness(n, sources)
+        if witness_change(check.before, checked) is Some(kind) {
+          raise @forge.Invalid(id + ": " + kind)
+        }
+        let patch = params(checked, "edit", id).copy()
+        let original = fresh.scene.overrides.get_or_default(id, Map([]))
+        for (field, detail) in check.fields {
+          let state = field.state(checked)
+          if detail.contains("kind") {
+            if state != detail["next"] {
+              raise @forge.Invalid(id + ": rollback changed again")
+            }
+            continue
+          }
+          if detail["adopted"] != state {
+            if pass > 0 {
+              raise @forge.Invalid(
+                id + ": dependent field changed after rollback",
+              )
+            }
+            field.put(patch, original)
+            detail.remove("status")
+            detail["kind"] = "rollback"
+            detail["observed"] = state
+            issues.push(Json::object(detail))
+            retry = true
+          } else {
+            detail["verified"] = state
+          }
+        }
+        if patch.is_empty() {
+          proposed.remove(id)
+        } else {
+          proposed[id] = {
+            "id": id,
+            "asset": n.asset,
+            "params": Json::object(patch),
+          }
+        }
+      }
+      if !retry {
+        break
+      }
+    }
+  } catch {
+    @forge.Invalid(msg) => {
+      issues.push({
+        "kind": "rollback",
+        "zone": region,
+        "message": msg,
+        "unchecked": checks.map(check => check.id),
+      })
+      return (0, 0, 0)
+    }
+    e => raise e
+  }
+  for check in checks {
+    let mut crosses = false
+    for (_, detail) in check.fields {
+      if detail.contains("kind") {
+        continue
+      }
+      if detail["status"] == "already" {
+        same += 1
+      } else {
+        applied += 1
+      }
+      crosses = detail["from"] != detail["zone"]
+      results.push(Json::object(detail))
+    }
+    if crosses {
+      migrated += 1
+    }
+    if proposed.get(check.id) is Some(change) {
+      edits[check.id] = change
+    } else {
+      edits.remove(check.id)
+    }
+  }
+
+  details.append(results)
+  (applied, same, migrated)
 }

@@ -38,6 +38,43 @@ fn plan_report(
 
 ///|
 fn guide(book : @core.Catalog, file : String?) -> Unit raise {
+  let mut initial = None
+  if file is Some(path) {
+    let entry = if @fs.is_dir(path) {
+      if @fs.path_exists(path + "/record.json") {
+        path + "/record.json"
+      } else if @fs.path_exists(path + "/context.json") {
+        guard read(path + "/context.json") is Object(c) &&
+          c.get("file") is Some(String(source)) &&
+          c.get("focus") is Some(Object(focus)) &&
+          focus.get("id") is Some(String(target)) else {
+          raise @core.Invalid("invalid trial context")
+        }
+        let hint : Json = {
+          "kind": "trial",
+          "source": source,
+          "scope": target,
+          "zone": c.get_or_default("zone", Json::null()),
+          "status": "workspace",
+          "next": ["accept", path, "ORIGINAL_PACK", "NEW"],
+          "more": "docs/accept.md",
+        }
+        println(hint.stringify(escape_slash=false))
+        return
+      } else {
+        raise @core.Invalid(
+          "expected a record, trial directory, plan, recipe or world",
+        )
+      }
+    } else {
+      path
+    }
+    let doc = read(entry)
+    if doc is Object(m) && m.get("format") == Some("forge-record@1") {
+      return guide_record(entry, doc)
+    }
+    initial = Some(doc)
+  }
   let missing = []
   let project = discover(missing~)
   let sources = ["project", "examples", INDEX, "shelf"].filter(path => {
@@ -57,7 +94,10 @@ fn guide(book : @core.Catalog, file : String?) -> Unit raise {
       "python3 scripts/observe.py PACK --camera CAM --watch ID --brief", "locate FILE 关键词",
       "locate FILE --id ID --save PICK",
     ],
-    "edit": ["try-edit PICK JSON WORK", "focus-apply WORK"],
+    "edit": [
+      "try-edit PICK @PATCH WORK", "accept WORK PACK NEW [--style STYLE]", "guide NEW/record.json",
+      "rebuild RECORD NEXT_INPUT NEW",
+    ],
     "verify": [
       "check-edit WORK ORIGINAL_PACK", "world-audit BEFORE AFTER", "world-preserve BASE ADOPTED NEXT-PLAN NEW",
     ],
@@ -70,8 +110,7 @@ fn guide(book : @core.Catalog, file : String?) -> Unit raise {
       missing[:missing.length().min(3)].map(Json::string),
     )
   }
-  if file is Some(path) {
-    let data = read(path)
+  if file is Some(path) && initial is Some(data) {
     if is_plan(data) {
       report["kind"] = "plan"
       let summary = plan_report(book, path, data, false, project~)

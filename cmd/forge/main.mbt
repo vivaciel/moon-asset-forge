@@ -52,6 +52,10 @@ fn dispatch(args : Array[String], details : ReplyFile?) -> Unit raise {
   }
   let book = @project.catalog()
   match args {
+    [_, "accept", work, pack, dir, .. flags] =>
+      accept_work(book, work, pack, dir, flags)
+    [_, "rebuild", record, input, dir] =>
+      rebuild_record(book, record, input, dir)
     [_, "guide"] => guide(book, None)
     [_, "guide", file] => guide(book, Some(file))
     [_, "trace", file, id] => {

@@ -79,6 +79,29 @@ fn AuditZone::differs(self : AuditZone, other : AuditZone) -> Bool {
 /// Local aliases can hide a replacement even when the leaf code and
 /// coordinates agree. Compare bindings all the way to the placement.
 fn AuditZone::identity(self : AuditZone, target : Node) -> Array[Json] {
+  self.evidence().identity(target)
+}
+
+///|
+priv struct Evidence {
+  scene : Scene
+  nodes : Map[String, Node]
+  refs : Obj
+  frame : @forge.Transform
+}
+
+///|
+fn AuditZone::evidence(self : AuditZone) -> Evidence {
+  {
+    scene: self.scene,
+    nodes: self.nodes,
+    refs: self.template.refs,
+    frame: self.zone.frame,
+  }
+}
+
+///|
+fn Evidence::identity(self : Evidence, target : Node) -> Array[Json] {
   let chain : Array[Json] = []
   let mut n = target
   while true {
@@ -88,7 +111,7 @@ fn AuditZone::identity(self : AuditZone, target : Node) -> Array[Json] {
       "source": self.scene.node_source(n),
     }
     if n.invocation is Some(_) {
-      if self.template.refs.get(n.asset) is Some(link) {
+      if self.refs.get(n.asset) is Some(link) {
         row["ref"] = link
       }
       let a = self.scene.assets[n.asset]

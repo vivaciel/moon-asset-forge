@@ -26,7 +26,15 @@ fn take_basis(
   let writes = match work {
     Null => None
     String(dir) => {
-      let job = load_workspace(book, dir, Some(file), false)
+      // accept materializes the complete world in a new directory. Recreate
+      // the parameter delta against its old source without writing beside it.
+      let target = if selection.region is Some(_) &&
+        @fs.path_exists(folder(file) + "record.json") {
+        None
+      } else {
+        Some(file)
+      }
+      let job = load_workspace(book, dir, target, false)
       guard job.swap is None && job.zone == selection.region.map(z => z.id) else {
         raise @core.Invalid(
           "expected parameter edits in the same recipe or zone",

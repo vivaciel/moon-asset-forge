@@ -152,12 +152,21 @@ fn locate_request(
     None => None
     _ => raise @core.Invalid("expected style file")
   }
+  // A verified adoption pins the pack style even for a group without a
+  // material of its own. It is evidence for reuse, not a material filter.
+  let mut criteria = style
+  if filter.get("pin") == Some(true) &&
+    filter.contains("id") &&
+    style is Some(_) {
+    filter.remove("pin")
+    criteria = None
+  }
   let result = project.locate(
     scene,
     raw,
     book,
     Json::object(filter),
-    style?,
+    style?=criteria,
     zone?=region,
     labels=names,
     roles~,
