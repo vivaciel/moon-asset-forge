@@ -92,6 +92,7 @@ priv struct Child {
   pose : @forge.Transform
   patch : Obj
   layout : Layout?
+  slot_defaults : Obj
   slots : Array[@forge.Placement]?
   follow : String?
   mix : Array[(String, Double)]

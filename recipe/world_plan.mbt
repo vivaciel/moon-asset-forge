@@ -16,6 +16,7 @@ priv struct Partition {
   zone : Zone
   inverse : @forge.Transform
   groups : Map[String, Array[@forge.Placement]]
+  styles : Obj
   edits : Array[Json]
 }
 
@@ -72,9 +73,27 @@ fn Partition::materialize(
     }
     let name = identifier(m, "scene")
     guard self.groups.get(name) is Some(items) else { continue }
+    let spec = m.copy()
+    if !self.styles.is_empty() || spec.contains("slotDefaults") {
+      let defaults = params(spec, "slotDefaults", name)
+      spec.remove("slotDefaults")
+      let changes : Obj = Map([])
+      for item in items {
+        if self.styles.get(name + "/" + item.key) is Some(style) {
+          changes[item.key] = Json::object(
+            overlay(obj(style, name, ""), params(defaults, item.key, name)),
+          )
+        } else if defaults.get(item.key) is Some(style) {
+          changes[item.key] = style
+        }
+      }
+      if !changes.is_empty() {
+        spec["slotDefaults"] = Json::object(changes)
+      }
+    }
     scene.push(
       slot_call(
-        m,
+        spec,
         if global {
           items
         } else {
@@ -224,6 +243,7 @@ fn Project::plan_with_capture(
       zone,
       inverse: zone.frame.inverse(),
       groups: Map([]),
+      styles: Map([]),
       edits: [],
     })
   }
@@ -251,6 +271,9 @@ fn Project::plan_with_capture(
       let items = part.groups.get_or_default(batch, [])
       items.push(item)
       part.groups[batch] = items
+      if land is Some(field) && field.styles.get(id) is Some(style) {
+        part.styles[id] = style
+      }
       positions += 1
       part
     }
@@ -479,17 +502,18 @@ fn Project::sample_plan(
         "land: provide zones as a grid with width, depth, rows and columns",
       )
     }
-    if routed is Some(field) {
+    let landscape_data = if routed is Some(field) {
       let boxes = region.envelopes(inputs, calls)
-      Some({
+      {
         ..field,
         boxes,
         moves,
         intents: read_intents(field.options, calls, boxes),
-      })
+      }
     } else {
-      Some(landscape(original, region, inputs, calls, moves))
+      landscape(original, region, inputs, calls, moves)
     }
+    Some(landscape_data.apply_bands(inputs, calls, region))
   } else {
     None
   }

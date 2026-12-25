@@ -45,11 +45,26 @@ pub fn Project::query_land(
   book : @forge.Catalog,
 ) -> Json raise {
   let q = obj(
-    request, "land query", "point id batch near skipped status offset limit",
+    request, "land query", "road point id batch near skipped status offset limit",
   )
   let sample = self.sample_plan(input, book)
   guard sample.land is Some(field) else {
     raise @forge.Invalid("expected land in source plan")
+  }
+  if q.contains("road") {
+    guard q.length() == 1 else {
+      raise @forge.Invalid("land: use --road ID alone")
+    }
+    let result = obj(field.surface.road(str(q, "road", "land")), "road", "")
+    result["gap"] = Json::number(
+      @forge.number(
+        field.options.get_or_default("gap", 0),
+        "land.gap",
+        0,
+        10000,
+      ),
+    )
+    return Json::object(result)
   }
   if q.contains("point") {
     guard q.length() == 1 && q["point"] is Array([x, z]) else {

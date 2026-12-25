@@ -102,6 +102,8 @@ fn Landscape::settle(
       let blocker = if omit.contains(id) {
         omit.remove(id)
         Some({ ..b, id: "omit", })
+      } else if self.filtered.get(id) is Some(filter) {
+        Some({ ..b, id: filter, })
       } else if policy == "off" {
         None
       } else if intent is Some(_) && !b.within(self.boundary) {
@@ -114,6 +116,7 @@ fn Landscape::settle(
         if !priority &&
           !self.moves.contains(id) &&
           by.id != "omit" &&
+          !self.filtered.contains(id) &&
           intent is Some(rule) &&
           !rule.steps.is_empty() {
           retry[id] = [input]
@@ -125,6 +128,7 @@ fn Landscape::settle(
     raise @forge.Invalid("land.omit: missing leader " + name)
   }
   let mut work = 0
+  let mut checks = 0
   for id, family in retry {
     let head = family[0]
     let origin = head.item.pose.position
@@ -151,6 +155,23 @@ fn Landscape::settle(
       if !box.within(self.boundary) {
         reasons.push("boundary")
         continue
+      }
+      if self.groups.get(head.batch) is Some(bands) {
+        let mut rejected = false
+        for n, band in bands {
+          checks += band.cost
+          if checks > 32000000 {
+            raise @forge.Invalid("land.bands: retry distance budget exceeded")
+          }
+          if !band.permits((band.measure)(position)) {
+            reasons.push("band/" + head.batch + "/" + n.to_string())
+            rejected = true
+            break
+          }
+        }
+        if rejected {
+          continue
+        }
       }
       if index.conflict(box) is Some(by) {
         reasons.push(by.id)

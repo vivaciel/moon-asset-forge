@@ -306,3 +306,21 @@ pub fn Surface::road_path(
   }
   path.with_clearance(half, gap)
 }
+
+///|
+/// Return only one resolved path and its actual cell coverage.
+pub fn Surface::road(self : Surface, id : String) -> Json raise {
+  for v in self.routes {
+    if v is Object(row) && row.get("id") == Some(Json::string(id)) {
+      let m = row.copy()
+      let (x, z) = self.road_radii(@forge.num(m, "width"))
+      m["pavedXZ"] = [
+        (2 * x + 1).to_double() * self.dx,
+        (2 * z + 1).to_double() * self.dz,
+      ]
+      m["cell"] = [self.dx, self.dz]
+      return Json::object(m)
+    }
+  }
+  raise @forge.Invalid("missing road " + id)
+}

@@ -113,6 +113,61 @@ def frontage(d):
     print("OK  both sides, entrance, target, locked pose and colour, changed road, unrelated pack identical, lost key")
 
 
+def bands(d):
+    data=get("land","--example")
+    data["scene"]=[dict(id="patch",asset="pine",slots=[
+        dict(key=f"k{i}",position=[x,0,z]) for i,(x,z) in enumerate([(3,3),(6,5),(10,9),(14,11),(19,3)])]),
+        dict(id="hand",asset="pine",slots=[dict(key="fixed",position=[24,0,3])])]
+    data["land"]=dict(step=1,terrain="hills",roads=[dict(id="main",points=[[1,1],[31,1]])])
+    plan(d,"plain",data)
+    data["land"]["bands"]={"patch":[
+        dict(metric="height",range=[0,5]),dict(metric="slope",range=[0,2]),
+        dict(polygon=[[1,1],[18,1],[18,14],[1,14]],inside=True),
+        dict(point=[14,11],range=[1,80]),dict(metric="boundary",density=[[0,1],[4,1]]),
+        dict(road="main",scale=[[1.5,.5],[3.5,1],[7.5,1.2]],
+             color=dict(field="crownColor",stops=[[1.5,[0,20,0]],[5.5,[100,100,80]]]))]}
+    data["edits"]=[dict(id="patch/k2",asset="pine",params=dict(crownColor=[11,22,33]))]
+    reply=plan(d,"bands",data)
+    src=d/"bands.json"
+    assert reply["skipped"]==2
+    before,after=live(d/"plain"),live(d/"bands")
+    assert before["hand/fixed"]==after["hand/fixed"]
+    assert [after[f"patch/k{i}"]["world"]["scale"] for i in range(3)]==[.5,1,1.2]
+    pack=get("world-pack",d/"bands/world.json",d/"band-pack","r0c0")
+    colors={r["id"]:r["params"].get("crownColor") for r in read(Path(pack["pack"]))["instances"]}
+    assert colors["patch/k0"]==[0,20,0] and colors["patch/k1"]==[50,60,40]
+    second=get("world-pack",d/"bands/world.json",d/"band-pack","r1c0")
+    assert next(r for r in read(Path(second["pack"]))["instances"] if r["id"]=="patch/k2")["params"]["crownColor"]==[11,22,33]
+    road=get("land",src,"--road","main")
+    assert road["points"]==get("land",src,"--expand")["land"]["roads"][0]["points"]
+    assert road["cell"]==road["pavedXZ"]==[1,1] and "terrain" not in road
+    row=get("land",src,"--id","patch/k1")["candidates"][0]
+    assert row["bands"][-1]==3.5 and row["bandDefaults"]["crownColor"]==[50,60,40]
+    assert {r["blockedBy"] for r in get("land",src,"--skipped")["candidates"]}=={"band/patch/2","band/patch/3"}
+    for name in ("protected","pinned","override"):
+        rev=deepcopy(data)
+        rev["land"]["bands"]["patch"][4]["density"]=[[0,0]]
+        rev["land"]["protect"]=["patch/k2"]
+        if name=="protected":
+            rev["land"]["protect"].append("patch/k1")
+        else:
+            rev["moves"]=[row["pin"]]
+        if name=="override":
+            rev["edits"].append(dict(id="patch/k1",asset="pine",params=dict(crownColor=[1,2,3])))
+        plan(d,name,rev)
+        current=get("world-pack",d/name/"world.json",d/(name+"-colors"),"r0c0")
+        color=next(r["params"]["crownColor"] for r in read(Path(current["pack"]))["instances"] if r["id"]=="patch/k1")
+        assert color==([1,2,3] if name=="override" else [50,60,40])
+    run("land",src,"--road","absent",error="missing road")
+    for bad in [dict(metric="slope",density=[[0,2]]),dict(road="lost",range=[0,1]),
+                dict(metric="height",scale=[[1,1],[0,2]]),dict(polygon=[[1,1]],inside=False)]:
+        broken=deepcopy(data)
+        broken["land"]["bands"]["patch"]=[bad]
+        save(d/"bad.json",broken)
+        assert not get("land",d/"bad.json","--preflight")["ok"]
+    print("OK  road-only query, combined bands, stable hand slot, actual pack scale, tint and single edit")
+
+
 if __name__=="__main__":
     args=argparse.ArgumentParser()
     args.add_argument("--keep",type=Path)
@@ -125,3 +180,4 @@ if __name__=="__main__":
         routing(dest)
         frontage(dest)
         defaults(dest)
+        bands(dest)

@@ -93,7 +93,7 @@ fn read_child(
     if has_rule {
       common + " rule params width depth space reserve mix"
     } else if has_slots {
-      common + " slots reserve mix"
+      common + " slots reserve mix slotDefaults"
     } else if follow is Some(_) {
       common + " follow reserve mix"
     } else {
@@ -179,6 +179,7 @@ fn read_child(
   {
     name,
     follow,
+    slot_defaults: params(m, "slotDefaults", path),
     slots: if has_slots {
       Some(read_slots(arr(m, "slots", path), path + ".slots"))
     } else {
@@ -341,6 +342,7 @@ fn Scene::expand_child(
   if child.follow is Some(_) && plan.slots.is_empty() {
     self.warnings.push(id + ": no units fit")
   }
+  let patches = child.slot_defaults.copy()
   for item in plan.slots {
     let frame = plan.frame.compose(item.pose)
     let pose = if child.follow is Some(_) {
@@ -370,6 +372,7 @@ fn Scene::expand_child(
     // Descendants do not inherit the label of the batch.
     let member_id = id + "/" + item.key
     if route is Some(emit) {
+      patches.remove(item.key)
       emit({
         batch: id,
         item: { key: item.key, pose, },
@@ -378,6 +381,14 @@ fn Scene::expand_child(
         bounds: slot,
       })
       continue
+    }
+    let patch = if patches.get(item.key) is Some(value) {
+      patches.remove(item.key)
+      let delta = obj(value, member_id, "")
+      validate_patch(self.assets, chosen, delta, member_id, Map([]), reserve?)
+      overlay(patch, delta)
+    } else {
+      patch
     }
     self.batches[member_id] = id
     self.place(
@@ -430,6 +441,9 @@ fn Scene::expand_child(
         }
       }
     }
+  }
+  for key, _ in patches {
+    raise @forge.Invalid(id + ".slotDefaults: stale key " + key)
   }
 }
 

@@ -1,6 +1,10 @@
 ///|
 priv struct Landscape {
   surface : @land.Surface
+  groups : Map[String, Array[Band]]
+  filtered : Map[String, String]
+  styles : Obj
+  readings : Obj
   boundary : Occupied
   options : Obj
   boxes : Map[String, Occupied]
@@ -21,7 +25,7 @@ fn landscape(
   let m = obj(
     value(raw, "land"),
     "land",
-    "terrain step relief roads maxGrade blocks gap avoid protect omit absolute color roadColor intent",
+    "terrain step relief roads maxGrade blocks gap avoid protect omit absolute color roadColor intent bands",
   )
   let terrain = m.get_or_default("terrain", "flat")
   if terrain is Array(_) && (m.contains("step") || m.contains("relief")) {
@@ -44,6 +48,10 @@ fn landscape(
   let boxes = grid.envelopes(inputs, calls)
   let result : Landscape = {
     surface,
+    groups: Map([]),
+    filtered: Map([]),
+    styles: Map([]),
+    readings: Map([]),
     boundary: grid.boundary(),
     options: m,
     boxes,
@@ -341,6 +349,12 @@ fn Landscape::place(
               "id": id,
               "pose": transform_json(actual.item.pose),
             }
+          }
+          if self.readings.get(id) is Some(values) {
+            candidate["bands"] = values
+          }
+          if self.styles.get(id) is Some(style) {
+            candidate["bandDefaults"] = style
           }
           candidate["manual"] = Json::boolean(manual)
           if intent is Some(_) {
