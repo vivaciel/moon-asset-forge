@@ -47,6 +47,54 @@ def routing(d):
     print("OK  18 routed cells, 11 path samples equal explicit path, alias and slots, unchanged upstream, cycle and missing road")
 
 
+def frontage(d):
+    data=get("land","--example")
+    data.update(zones=dict(width=64,depth=32,columns=2,rows=1))
+    data["land"]=dict(terrain="hills",step=1,roads=[dict(id="main",points=[[6,14],[26,14]])])
+    data["assets"].append(dict(id="post",source="studio/marker@1"))
+    data["scene"]=[
+        dict(id="left",asset="post",space="main",rule="studio/frontage@1",params=dict(side=-3,gaps=[[4,5]])),
+        dict(id="right",asset="pine",space="main",rule="studio/frontage@1"),
+        dict(id="park",asset="pine",rule="forge/field@1",position=[36,0,0],width=24,depth=32)]
+    key="left/mark0"
+    data["edits"]=[dict(id=key,asset="post",params=dict(color=[41,51,61]))]
+    plan(d,"short",data)
+    a=live(d/"short")
+    assert "left/mark1" not in a and "left/mark2" in a
+    assert a[key]["world"]["position"][2]==11.5
+    assert a["right/mark0"]["world"]["position"][2]==17.5
+    assert abs(a[key]["world"]["rotation"][3])<1e-7
+    assert abs(a["right/mark0"]["world"]["rotation"][3]-1)<1e-7
+    original=get("land",d/"short.json","--id",key)["candidates"][0]
+    changed=deepcopy(data)
+    changed["land"]["roads"][0]["points"]=[[6,14],[6,21],[21,21],[26,14]]
+    changed["moves"]=[original["pin"]]
+    plan(d,"bent",changed)
+    b=live(d/"bent")
+    assert b[key]==a[key] and b["right/mark0"]["world"]!=a["right/mark0"]["world"]
+    assert {k:r for k,r in a.items() if k.startswith("park/")}=={k:r for k,r in b.items() if k.startswith("park/")}
+    pair=[]
+    for name in ("short","bent"):
+        w=d/name/"world.json"
+        remote=get("world-pack",w,d/(name+"-pack"),"r0c1")
+        path=Path(remote["pack"])
+        pair.append([path.read_bytes()]+[(path.parent/f).read_bytes() for f in read(path)["meshes"].values()])
+        nearby=get("world-pack",w,d/(name+"-pack"),"r0c0")
+        row=next(r for r in read(Path(nearby["pack"]))["instances"] if r["id"]==key)
+        assert row["params"]["color"]==[41,51,61]
+    assert pair[0]==pair[1]
+    changed["scene"][1]["params"]=dict(face=[28,31])
+    plan(d,"aim",changed)
+    aimed=live(d/"aim")
+    assert all(aimed[k]==v for k,v in b.items() if not k.startswith("right/"))
+    assert aimed["right/mark0"]["world"]["rotation"]!=b["right/mark0"]["world"]["rotation"]
+    changed["scene"][0]["params"]["gaps"]=[[0,2]]
+    save(d/"lost.json",changed)
+    run("world-plan",d/"lost.json",d/"invalid",error="missing leader "+key)
+    assert get("search","临街")["hits"][0]["id"]=="studio/frontage@1"
+    print("OK  both sides, entrance, target, locked pose and colour, changed road, unrelated pack identical, lost key")
+
+
 if __name__=="__main__":
     args=argparse.ArgumentParser()
     args.add_argument("--keep",type=Path)
@@ -57,3 +105,4 @@ if __name__=="__main__":
         if keep:
             dest.mkdir()
         routing(dest)
+        frontage(dest)

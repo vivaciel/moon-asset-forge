@@ -336,6 +336,12 @@ fn Landscape::place(
           } else {
             Json::string("skip")
           }
+          if page is Some(q) && q.id is Some(_) && blocker is None {
+            candidate["pin"] = {
+              "id": id,
+              "pose": transform_json(actual.item.pose),
+            }
+          }
           candidate["manual"] = Json::boolean(manual)
           if intent is Some(_) {
             candidate["intent"] = Json::string(
