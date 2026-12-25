@@ -170,9 +170,12 @@ def zones(d):
     save(d/"across.json", dict(camera, eye=[58,1.25,4.17], fov=45))
     across = ["--camera", d/"across.json", "--watch", "b02/lights/mark1", "--source", world]
     blocked = cli(*files, *across, "-o", d/"across")["targets"][0]
-    alone = cli(files[1], *across, "--no-image")["targets"][0]
+    part = cli(files[1], *across, "--no-image")
+    alone = part["targets"][0]
     assert blocked["status"] == "occluded" and alone["visiblePixels"] > 0
     assert alone["projectedPixels"] == blocked["projectedPixels"]
+    assert read(d/"across/report.json")["coverage"]["status"] == "covered"
+    assert part["coverage"]["missingZones"] == ["b01"]
     blocker = blocked["occluders"][0]
     assert blocker["zone"] == "b01" and blocker["id"] == "lights/mark7/glass"
     assert json.loads(run(*blocker["find"]))["zone"] == "b01"
@@ -340,10 +343,109 @@ def route(d):
     print("OK  route improves entrance, loses steps, preserves aisle, rejects misleading changes")
 
 
+
+def zone_coverage(d):
+    # Reproduce a misleading 5,886/5,886 reading from the far pack alone.
+    home = d / "coverage"
+    home.mkdir()
+    world, camera, views = (home / f"{name}.json" for name in ("world", "camera", "views"))
+    spec = dict(eye=[1, 1.6, 4], target=[15, 2, 4], fov=52, width=640, height=360, near=.05)
+    save(camera, spec)
+    save(views, dict(views=[dict(spec, name="gate"), dict(spec, name="past", near=12)]))
+    entries = []
+
+    def add_box(name, x, z, width, size, local, yaw=0, scale=1, depth=8):
+        save(home / (name+".json"), dict(
+            format=1, seed=44, assets=[dict(id="wall", source="forge/block@1", params=dict(size=size))],
+            scene=[dict(id="item", asset="wall", position=local)]))
+        entries.append(dict(id=name, width=width, depth=depth, recipe=name+".json",
+                            position=[x, 0, z], yaw=yaw, scale=scale))
+
+    add_box("near", 0, 0, 10, [1, 4, 4], [6, 0, 4])
+    add_box("far", 10, 0, 10, [1, 4, 2], [5, 0, 4])
+    save(world, dict(format=1, seed=2, zones=entries))
+    far = Path(json.loads(run("world-pack", world, home/"rt", "far"))["pack"])
+    args = ["--camera", camera, "--watch", "far/item"]
+    local = cli(far, *args, "--no-image")
+    assert local["coverage"] == {"status": "unknown", "reason": "worldNotProvided"}
+    alone = cli(far, *args, "--source", world, "-o", home/"one")
+    assert alone["targets"][0]["visiblePixels"] == alone["targets"][0]["projectedPixels"] == 5886
+    assert alone["complete"] and alone["coverage"]["status"] == "missing"
+    assert alone["coverage"]["missingZones"] == ["near"]
+    assert alone == cli(far, *args, "--world", world, "--no-image")
+    cmd = [home/"rt" if a == "NEW" else a for a in alone["coverage"]["load"]]
+    near = Path(json.loads(run(*cmd))["pack"])
+    both = cli(far, near, *args, "--world", world, "-o", home/"two")
+    assert both["complete"] and both["coverage"]["status"] == "covered"
+    target = both["targets"][0]
+    assert target["visiblePixels"] == 0 and target["projectedPixels"] == 5886
+    hit = target["occluders"][0]
+    assert (hit["zone"], hit["id"], hit["pixels"]) == ("near", "item", 5886)
+    assert json.loads(run(*hit["find"]))["zone"] == "near"
+
+    route_args = ["--before", far, "--after", far, "--watch", "far/item", "--views", views]
+    report = cli(*route_args, "--world", world, script="sightline.py")
+    save(home/"route.json", report)
+    assert report["uncertain"] == ["gate"] and report["unchanged"] == ["past"]
+    assert report["views"][0]["reasons"] == ["before:missingZones", "after:missingZones"]
+    assert report["views"][1]["after"]["coverage"]["status"] == "covered"
+    cli(*route_args, "--before-world", world, script="sightline.py", error="supply both")
+
+    # No loaded models from the zone beyond the target, or outside its
+    # small projected box, are needed. A rotated and scaled near zone
+    # contains a real wall off the target sight line.
+    entries.pop(0)
+    entries += [dict(entries[0], id="distant", position=[20,0,0]),
+                dict(entries[0], id="side", position=[0,0,8])]
+    add_box("offside", 0, 8, 4, [.5, 2, .5], [3.5, 0, 3], yaw=90, scale=2, depth=5)
+    entries[-1]["id"] = "near"
+    clear = home/"clear.json"
+    save(clear, dict(format=1, seed=2, zones=entries))
+    off = Path(json.loads(run("world-pack", clear, home/"off", "near"))["pack"])
+    free, _ = observe([far, off], spec, ["far/item"], image=False, world=clear)
+    assert free["coverage"]["status"] == "covered" and free["targets"][0]["visiblePixels"] == 5886
+    save(home/"clear-report.json", free)
+    skipped, _ = observe([far], spec, ["far/item"], image=False, world=clear)
+    assert skipped["coverage"]["missingZones"] == ["near"]
+    # A missing model is distinct from missing zone coverage.
+    damaged = read(off)
+    damaged["meshes"] = {key: "meshes/missing.json" for key in damaged["meshes"]}
+    save(home/"damaged.json", damaged)
+    partial, _ = observe([far, home/"damaged.json"], spec, ["far/item"], image=False, world=clear)
+    assert not partial["complete"] and partial["coverage"]["status"] == "covered"
+    route = compare([far, home/"damaged.json"], [far, off], "far/item", [dict(spec, name="gate")], world=clear)
+    assert route["uncertain"] == ["gate"] and "before:missingModels" in route["views"][0]["reasons"]
+    change = compare([far, near], [far, off], "far/item", [dict(spec, name="gate")],
+                     before_world=world, after_world=clear)
+    assert change["improved"] == ["gate"]
+    stale = compare([far, near], [far, off], "far/item", [dict(spec, name="gate")], world=world)
+    assert stale["uncertain"] == ["gate"]
+    assert stale["views"][0]["after"]["coverage"]["reason"] == "zoneMismatch"
+
+    # The centre ray misses this thin zone. Some target pixels still cross it.
+    entries[-1] = dict(id="strip", width=10, depth=.2, recipe="strip.json", position=[0,0,4.3])
+    strip = home/"strip.json"
+    save(strip, dict(format=1, seed=2, zones=entries))
+    edge, _ = observe([far], spec, ["far/item"], image=False, world=strip)
+    assert edge["coverage"]["missingZones"] == ["strip"]
+    outside, _ = observe([far], dict(spec, target=[0,1.6,4]), ["far/item"], image=False, world=strip)
+    assert outside["coverage"]["status"] == "unknown"
+    bad = home/"bad.json"
+    for extra, message in [(entries[0], "duplicate zone"), (dict(entries[0], id="dup"), "zone overlap"),
+                           (dict(entries[0], yaw=10), "invalid zone bounds")]:
+        save(bad, dict(format=1, seed=2, zones=[entries[0], extra]))
+        cli(far, *args, "--world", bad, "--no-image", error=message)
+    bad.write_text('{"zones":[],"zones":[]}')
+    cli(far, *args, "--source", bad, "--no-image", error="duplicate field")
+    print("OK  missing near zone flagged at 5886/5886, loaded 0/5886, clear 5886/5886, "
+          "route uncertainty, partial rays, near clip, rotated scale, mismatched world")
+
+
 def verify(d):
     optical_bench(d)
     parent_chain(d)
     zones(d)
+    zone_coverage(d)
     entrance(d)
     route(d)
 

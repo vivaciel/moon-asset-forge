@@ -7,13 +7,11 @@ from pathlib import Path
 import numpy as np
 
 if __package__:
+    from .zone_coverage import WorldBounds, read
     from .perspective import Frame, transform, unit, vector
 else:
+    from zone_coverage import WorldBounds, read
     from perspective import Frame, transform, unit, vector
-
-
-def read(path):
-    return json.loads(path.read_bytes())
 
 
 @dataclass
@@ -61,7 +59,8 @@ class Scene:
     """Reusable snapshot. Reload explicitly when packs change."""
     def __init__(self, packs):
         self.packs = [Path(p) for p in packs]
-        self.table, self.zones = _load(self.packs)
+        self.table, self.zone_records = _load(self.packs)
+        self.zones = set(self.zone_records)
 
 
 def load(packs):
@@ -71,7 +70,7 @@ def load(packs):
 def _load(packs):
     if not packs:
         raise ValueError("expected at least one pack")
-    nodes, zones, cache = {}, set(), {}
+    nodes, zones, cache = {}, {}, {}
     for file in packs:
         pack = read(file)
         if (pack["packVersion"], pack["unit"], pack["rotation"], pack["up"],
@@ -81,7 +80,7 @@ def _load(packs):
         name = zone["id"] if zone else None
         if name in zones or (len(packs) > 1 and not name):
             raise ValueError(f"{file}: expected distinct world zones")
-        zones.add(name)
+        zones[name] = zone
         base = transform(zone) if zone else np.eye(4)
         rows = {r["id"]: r for r in pack["instances"]}
         if len(rows) != len(pack["instances"]):
@@ -123,7 +122,7 @@ def _load(packs):
     return dict(sorted(nodes.items())), zones
 
 
-def render(frame, nodes):
+def render(frame, nodes, farthest=None):
     light = unit(np.array([-.45, .84, .32]))
     pending, owners = [], []
     size = count = 0
@@ -134,6 +133,8 @@ def render(frame, nodes):
         rotation = node.pose[:3, :3]
         xyz = np.einsum("ij,kj->ik", pos, rotation) + (node.pose[:3, 3] - frame.eye)
         xyz = np.einsum("ij,kj->ik", xyz, frame.axes)
+        if farthest is not None:
+            farthest[index] = xyz[:, 2].max()
         if frame.rgb is not None:
             # Pack v1 allows positive uniform scale.
             sun = np.einsum("ij,kj,k->i", normal, rotation, light) / np.linalg.norm(rotation[:, 0])
@@ -153,7 +154,7 @@ def render(frame, nodes):
     return count
 
 
-def observe(packs, spec, watch=(), picks=(), regions=(), source=None, image=True, *, projections=None):
+def observe(packs, spec, watch=(), picks=(), regions=(), source=None, image=True, *, projections=None, world=None):
     """Accept paths or Scene. Optionally collect exact projected masks by watch key."""
     scene = packs if isinstance(packs, Scene) else Scene(packs)
     table = scene.table
@@ -167,7 +168,14 @@ def observe(packs, spec, watch=(), picks=(), regions=(), source=None, image=True
     for x, y, dx, dy in [(*p, 1, 1) for p in picks] + list(regions):
         if min(x, y) < 0 or min(dx, dy) < 1 or x+dx > w or y+dy > h:
             raise ValueError("pick or region outside camera")
-    count = render(frame, nodes)
+    if world is None and source and None not in scene.zones and Path(source).is_file():
+        world = source
+    if world is not None and None in scene.zones:
+        raise ValueError("--world requires world zone packs")
+    if world is not None and not isinstance(world, WorldBounds):
+        world = WorldBounds(world)
+    farthest = np.zeros(len(nodes)) if world is not None else None
+    count = render(frame, nodes, farthest)
     owner = frame.owner.reshape(h, w)
 
     def top(ids):
@@ -222,6 +230,10 @@ def observe(packs, spec, watch=(), picks=(), regions=(), source=None, image=True
     for x, y, dx, dy in regions:
         ids = owner[y:y+dy, x:x+dx]
         report["regions"].append(dict(box=[x, y, dx, dy], background=int((ids < 0).sum()), hits=top(ids)))
+    if world is not None:
+        report["coverage"] = world.coverage(scene, frame, report["targets"], farthest)
+    elif None not in scene.zones:
+        report["coverage"] = dict(status="unknown", reason="worldNotProvided")
     return report, frame.rgb.reshape(h, w, 3) if image else None
 
 
@@ -233,17 +245,20 @@ def main():
     p.add_argument("--pick", type=int, nargs=2, action="append", default=[], metavar=("X", "Y"))
     p.add_argument("--region", type=int, nargs=4, action="append", default=[], metavar=("X", "Y", "W", "H"))
     p.add_argument("--source", type=Path, help="recipe or world path for find/focus arguments")
+    p.add_argument("--world", type=Path, help="world.json for coverage of --watch targets (also inferred from a world --source)")
     p.add_argument("--no-image", action="store_true", help="skip Pillow and PNG")
     p.add_argument("-o", "--output", type=Path, help="new directory for view.png and report.json")
     args = p.parse_args()
     if not args.output and not args.no_image:
         p.error("supply -o DIR or --no-image")
     try:
+        if args.source and args.world and args.source.resolve() != args.world.resolve():
+            raise ValueError("use the same world for --source and --world")
         if args.output and args.output.exists():
             raise ValueError(f"{args.output} already exists")
         with np.errstate(over="raise", invalid="raise", divide="raise"):
             report, rgb = observe(args.packs, read(args.camera), args.watch, args.pick,
-                                  args.region, args.source, not args.no_image)
+                                  args.region, args.source or args.world, not args.no_image, world=args.world)
         data = json.dumps(report, ensure_ascii=False, allow_nan=False)
         if args.output:
             args.output.mkdir(parents=True)

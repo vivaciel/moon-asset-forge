@@ -8,7 +8,7 @@ MoonAssetForge 是给 Coding Agent 用的 MoonBit 三维建造工具。先从项
 
 **跨区连续排布**　用 `forge world-plan --example` 取带 zones 的全路配方，`forge world-plan PLAN.json NEW` 输出[可独立构建的分区](docs/world-plan.md)。
 
-**改稿前后核验**　运行 [world-audit](docs/drift.md) 检查普通编辑是否移位、失效或换了对象。
+**改稿前后核验**　运行 [world-audit](docs/drift.md) 检查普通编辑是否移位、失效或换了对象。用 [observe 或 sightline](docs/observation.md#判断是否漏载了可能挡住目标的区) 看分区时传 `--world WORLD.json`，确认潜在遮挡区已加载。
 
 ![同一间咖啡馆。左图用白盒确定桌椅、吧台和过道，右图替换成实物并单独改变窗边坐垫的颜色](docs/cafe-pair.png)
 

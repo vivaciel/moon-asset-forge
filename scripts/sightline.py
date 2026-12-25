@@ -6,10 +6,10 @@ from pathlib import Path
 import numpy as np
 
 if __package__:
-    from .observe import Scene, observe, read
+    from .observe import Scene, WorldBounds, observe, read
     from .perspective import camera
 else:
-    from observe import Scene, observe, read
+    from observe import Scene, WorldBounds, observe, read
     from perspective import camera
 
 
@@ -26,14 +26,18 @@ def same_target(before, after, key):
         for k, n in a.items())
 
 
-def measure(scene, key, spec, image):
+def measure(scene, key, spec, image, world):
     masks = {}
     watch = [key] if key in scene.table else []
-    report, rgb = observe(scene, spec, watch, image=image, projections=masks)
+    report, rgb = observe(scene, spec, watch, image=image, projections=masks, world=world)
     target = report["targets"][0] if watch else dict(
         status="missingTarget", visiblePixels=None, projectedPixels=None, visibleRatio=None, occluders=[])
     target["complete"] = report["complete"]
     reasons = []
+    if "coverage" in report:
+        coverage = target["coverage"] = report["coverage"]
+        if world is not None and coverage["status"] != "covered":
+            reasons.append("missingZones" if coverage["status"] == "missing" else "coverageUnknown")
     if not report["complete"]:
         reasons.append("missingModels")
     if not target["projectedPixels"] or target["status"] == "unknown":
@@ -43,7 +47,7 @@ def measure(scene, key, spec, image):
     return report, target, masks.get(key), rgb, reasons
 
 
-def compare(before, after, watch, views, output=None):
+def compare(before, after, watch, views, output=None, *, world=None, before_world=None, after_world=None):
     """Accept path lists or prepared Scenes. views is an ordered list of named cameras."""
     names = set()
     if not isinstance(views, list) or not views:
@@ -55,6 +59,14 @@ def compare(before, after, watch, views, output=None):
             raise ValueError("each camera needs a unique nonempty name")
         names.add(name)
 
+    if world is not None:
+        if before_world is not None or after_world is not None:
+            raise ValueError("use --world or a before/after pair")
+        before_world = after_world = WorldBounds(world)
+    elif before_world is not None or after_world is not None:
+        if before_world is None or after_world is None:
+            raise ValueError("supply both --before-world and --after-world")
+        before_world, after_world = WorldBounds(before_world), WorldBounds(after_world)
     scenes = [p if isinstance(p, Scene) else Scene(p) for p in (before, after)]
     old, new = scenes
     if watch not in old.table and watch not in new.table:
@@ -74,8 +86,8 @@ def compare(before, after, watch, views, output=None):
         name = spec["name"]
         row = dict(name=name, reasons=shared.copy())
         masks = []
-        for side, scene in zip(("before", "after"), scenes):
-            report, item, mask, rgb, reasons = measure(scene, watch, spec, output is not None)
+        for side, scene, bounds in (("before", old, before_world), ("after", new, after_world)):
+            report, item, mask, rgb, reasons = measure(scene, watch, spec, output is not None, bounds)
             if i == 1:
                 fields = ("packs", "instances", "triangles", "missingCount", "missing")
                 result[side] = {k: report[k] for k in fields}
@@ -105,13 +117,17 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--before", nargs="+", type=Path, required=True)
     p.add_argument("--after", nargs="+", type=Path, required=True)
+    p.add_argument("--world", type=Path, help="world.json shared by both versions for zone coverage")
+    p.add_argument("--before-world", type=Path, help="before world.json, requires --after-world")
+    p.add_argument("--after-world", type=Path, help="after world.json, requires --before-world")
     p.add_argument("--watch", required=True, help="id or zone/id, includes children")
     p.add_argument("--views", type=Path, required=True, help="JSON object with a views array")
     p.add_argument("-o", "--output", type=Path, help="new directory for per-view PNGs and report.json")
     args = p.parse_args()
     try:
         with np.errstate(over="raise", invalid="raise", divide="raise"):
-            result = compare(args.before, args.after, args.watch, read(args.views)["views"], args.output)
+            result = compare(args.before, args.after, args.watch, read(args.views)["views"], args.output,
+                             world=args.world, before_world=args.before_world, after_world=args.after_world)
         print(json.dumps(result, ensure_ascii=False, allow_nan=False))
     except (OSError, ValueError, KeyError, TypeError, ArithmeticError, ImportError, AttributeError) as exc:
         p.error(str(exc))

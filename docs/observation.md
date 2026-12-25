@@ -66,7 +66,37 @@ cat "$d/run/selection.json"
 "$forge" world-find worlds/avenue.json b02 --id lights/mark1/shaft
 ```
 
-多个输入要求不同区键。观察键为 `区键/区内路径`，结果拆成 zone 和 id，普通配方 zone 为 null。两区的灯编号相同，中心拾取的是旋转 180° 的 b02 区灯柱。整灯的内部遮挡不扣分，单看灯柱会列出挡住它的套环。复查时只需重建修改过的区，再同时传入原来的周边包。调用方负责选择影响视线的所有分区。
+多个输入要求不同区键。观察键为 `区键/区内路径`，结果拆成 zone 和 id，普通配方 zone 为 null。两区的灯编号相同，中心拾取的是旋转 180° 的 b02 区灯柱。整灯的内部遮挡不扣分，单看灯柱会列出挡住它的套环。复查时只需重建修改过的区，再同时传入原来的周边包。要预检是否漏载遮挡物，请检查下面的 coverage。
+
+## 判断是否漏载了可能挡住目标的区
+
+给分区包传入源世界清单 `--world WORLD.json` 和 `--watch 区键/路径`。已有 `--source WORLD.json` 若指向本地世界文件，也会自动做同样的检查。使用原始 world.json，不能用导出的 index.json 或某一个区的索引。以下接着上面的 observation_test.py 输出。
+
+```sh
+c="$d/run/coverage"
+"$py" scripts/observe.py "$c/rt/pack-far.json" --source "$c/world.json" \
+  --watch far/item --camera "$c/camera.json" --no-image
+"$forge" world-pack "$c/world.json" "$d/extra" near
+"$py" scripts/observe.py "$c/rt/pack-far.json" "$d/extra/pack-near.json" \
+  --world "$c/world.json" --watch far/item --camera "$c/camera.json" --no-image
+"$py" scripts/sightline.py --before "$c/rt/pack-far.json" --after "$c/rt/pack-far.json" \
+  --world "$c/world.json" --watch far/item --views "$c/views.json"
+"$py" scripts/sightline.py --before "$c/rt/pack-far.json" "$c/rt/pack-near.json" \
+  --after "$c/rt/pack-far.json" "$c/off/pack-near.json" --watch far/item \
+  --before-world "$c/world.json" --after-world "$c/clear.json" --views "$c/views.json"
+```
+
+| 同一机位 gate | complete | coverage.status | 可见 / 投影 |
+| --- | --- | --- | --- |
+| 只加载远区 | true | missing，缺 near | 5,886 / 5,886 |
+| 补齐近区 | true | covered，遮挡者 near/item | 0 / 5,886 |
+| 近区墙移到旁边，仍只载近远两区 | true | covered | 5,886 / 5,886 |
+
+- `complete` 只表示已加载包的网格资源齐全。对分区目标，还要检查 `coverage.status`。missing 表示可能影响视线的分区未载入。missingCount 统计数量，missingZones 按名称列前五区，load 是首个区的 Forge 参数数组，替换 NEW 为输出目录，按需要追加与原包一致的样式与草稿选项。补出的包需和原包一起传入，复跑直到不再缺区。covered 只说明清单中的候选区都已提供，仍须核对资源和目标的裁切、同深等信息。
+- unknown 时看 reason。未提供清单、未指定目标、目标没有有效投影、包的区名或空间描述与清单不符时不能确认。比如缺少清单时为 worldNotProvided。普通配方没有 coverage 字段。此检查只针对被 watch 的目标，不能把它当成整张画面、拾取或其他实例的完整性证明。
+- [范围算法](../scripts/zone_coverage.py)复用实际渲染的目标子树像素外框。从近裁剪面到目标子树最远顶点的相机深度，取外框像素中心形成的视锥，投到 XZ 平面与各分区矩形相交。多个目标取并集。即使只有投影边缘经过窄区，也会提示。相交不代表真的有遮挡。该算法忽略分区高度，外框空隙和目标远端可能使提示偏多。区边界按世界清单和约定的占地计算，不处理任意越界绘制或清单之外的物体。
+- 只读分区描述，不打开未加载的模板。核对已载包的区键、配方相对名、宽深和实际变换。此验证无法判断清单是否漏写了区、同路径配方内容或种子是否更新。使用前须保证世界清单、包和样式来自同一稿。
+- 路线比较用 `--world` 指定共用清单，改区后用 `--before-world` 和 `--after-world` 分别指定。传清单后，任一侧 missing 或 unknown 都归入 uncertain。上例双方都缺 near，gate 的 reasons 同时列出 before:missingZones 和 after:missingZones。机位 past 的近裁剪面已越过近区，所以仍可比较。Python 接口用 `observe(..., world=path)` 或 `compare(..., world=path)`，清单不同时用 `before_world`、`after_world` 两个路径参数。路线中每份清单仅解析一次。
 
 ## 读数与边界
 
@@ -75,7 +105,7 @@ cat "$d/run/selection.json"
 - projectedPixels 是目标子树单独在**当前画内**覆盖的像素中心并集，重叠只计一次。projectedBox 是这些样本的外接矩形。visiblePixels 是这些位置全场最前方仍属于它的数量。visibleRatio 为两者之比，分母为零时是 null。不能据此推断出画面积。比较时同时查看分辨率、绝对像素数和相机，避免把只露一角误当全部入镜。
 - occluders 仅统计这些位置最前面的外部实例，按像素数列前五。共面或同深样本按稳定键顺序取一个实例，倒深度保留约 40 位有效二进制精度。tiedPixels 标出前沿有不同实例同深的像素数，目标项只统计该投影内的歧义。拾取的 tied 为真时应换机位或查重叠。
 - visible、partial、occluded 分别表示采样范围内全可见、部分被挡、全部被挡。outside 表示近裁剪后还有几何但在屏幕外，clipped 表示全部在近面之前或相机背后。unsampled 表示投影触及画面却没覆盖有效采样点，可提高分辨率复查。empty 表示没有可绘制几何。
-- **先看 complete**。有外部替代或原型文件缺失时为 false，missingCount 给总数，missing 只列前五。该子树或上级替代未解析时 status 为 unknown，比例为空。其他目标、拾取和图像也仅针对已加载的几何，即使显示 visible 仍可能有未知遮挡。未传入的区无法自动发现。损坏的原型、非法相机、重复区、找不到的目标或越界查询会失败。
+- **先看 complete**。有外部替代或原型文件缺失时为 false，missingCount 给总数，missing 只列前五。该子树或上级替代未解析时 status 为 unknown，比例为空。其他目标、拾取和图像也仅针对已加载的几何，即使显示 visible 仍可能有未知遮挡。提供世界清单时，另查 coverage 了解分区范围。损坏的原型、非法相机、重复区、找不到的目标或越界查询会失败。
 - 自写 Python 策略可用 `from scripts.observe import observe`，调用 `report, rgb = observe([pack], camera, watch=[key], image=False)`。此时 rgb 为 None，无需写文件。每次调用读取选中的包，每个查询目标额外保留一张布尔掩码，建议先小图少量目标定位，再在关键机位复查。
 
 ## 沿短路线复查，保留退步的机位
@@ -107,7 +137,7 @@ JSON
 1. 先读 improved、regressed、unchanged、uncertain 四个机位名数组。若要求沿途不退步，本例应保留原稿，继续试其他方案。脚本不合并机位评分，也不写回配方。
 2. 细看 `views[i].before` 和 `after` 里的 visiblePixels、projectedPixels、visibleRatio 及 occluders。台阶处挡住全部 330 个样本的是 `market/row/r0c1`。本轮入口用 320 × 180，不能与上方 640 × 360 的记录直接比较像素数。
 3. 每个机位先检查 reasons。带 before 或 after 的原因只涉及该侧。包括出画、未采样、模型缺失、单侧缺目标、同深歧义、近面裁切 nearClipped 和画幅裁切 screenClipped。目标子树中任一网格顶点被裁到近面前，或近裁剪后的顶点落在画外，都会保守地标记。两侧都找不到目标则命令失败。
-4. 两边区键集合不同会标记 zonesChanged。目标子树的网格实例键、世界变换、顶点坐标或三角索引变化会标记 targetGeometryChanged。逐像素比较目标单独投影的掩码，不一致时标记 projectionChanged，即使总面积相同。任一原因都归入 uncertain，原始读数仍保留供检查。即使两侧漏传了同一分区，工具也无法发现。
+4. 两边区键集合不同会标记 zonesChanged。目标子树的网格实例键、世界变换、顶点坐标或三角索引变化会标记 targetGeometryChanged。逐像素比较目标单独投影的掩码，不一致时标记 projectionChanged，即使总面积相同。任一原因都归入 uncertain，原始读数仍保留供检查。未传世界清单时保留原有的局部比较，无法判断双方是否漏传了同一分区。
 5. 证据足够时只按可见像素数量增减分类。unchanged 只表示数量相等，不能保证可见部位相同。微小变化可能受采样影响，重要机位应提高分辨率复查。颜色、可读性、视角之间的连续移动及审美由调用者判断。
 
 Python 可从 `scripts.observe` 导入 Scene 和 observe，从 `scripts.sightline` 导入 compare。使用 `base = Scene([pack])` 缓存已读取的包与父链变换，再调用 `observe(base, views[0], watch=[key], image=False)` 或 `compare(base, candidate, key, views)`。views 传数组，candidate 可为另一个 Scene 或路径列表。替换文件后需重新加载。每个机位都调用同一个观察器。上述两份市集包、三个机位的无图命令在本机一次用时 0.58 秒，最大常驻 60,129,280 字节。
