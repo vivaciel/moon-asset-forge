@@ -67,7 +67,7 @@ fn Scene::mount_pose(
   }
   let pose = base.compose(child.pose)
   pose.validate(id)
-  self.mounts[id] = {
+  let binding : Obj = {
     "guide": key,
     "asset": n.asset,
     "source": p.source,
@@ -76,9 +76,13 @@ fn Scene::mount_pose(
     "offset": mount.offset.to_json(),
     "lift": mount.lift,
     "adjust": transform_json(child.pose),
-    "hostPose": transform_json(n.pose),
+    "hostPose": transform_json(self.starts.get_or_default(key, n.pose)),
     "hostSeed": n.seed,
   }
+  if self.starts.contains(key) {
+    binding["align"] = "start"
+  }
+  self.mounts[id] = Json::object(binding)
   pose
 }
 

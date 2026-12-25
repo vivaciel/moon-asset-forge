@@ -227,6 +227,9 @@ def handoff(d,call):
     use=info["next"][:2]
     copy=get(*use,"changed",delta)
     print("OK  empty project (command, stdout bytes, ms)",cost,"patch bytes",len(delta.encode()))
+    assert copy["orientation"]==["mount"]
+    get(*copy["build"])
+    assert obj(blank/"NEW")[0]
     target="fin/seat"
     pick=get("locate",copy["copy"],"--id",target,"--save","selected")
     assert pick["hits"][0]["params"]["color"]==[34,55,70]
@@ -255,10 +258,62 @@ def handoff(d,call):
     print("OK  short card, independent pack, new section + path, child edit, explicit replacement and dependency guards")
 
 
+def alignment(d,call):
+    # One build, no probing and subtracting the automatic bottom anchor.
+    raw=read(d/"rib.json")
+    host=raw["scene"][0]
+    host["align"]="start"
+    path=raw["assets"][0]["params"]["path"]
+    path[:]=[[p[0]-7,p[1]+4,p[2]+11] for p in path]
+    save(d/"aligned.json",raw)
+    call("build","aligned.json","aligned")
+    points,faces=obj(d/"aligned")
+    old,prior=obj(d/"rib")
+    start=mean([v[:3] for v in points[:4]])
+    assert dist(host["position"],start)<1e-9 and prior==faces
+    delta=[x-y for x,y in zip(points[0][:3],old[0][:3])]
+    assert len(points)==len(old)
+    assert all(dist(a[:3],[x+y for x,y in zip(b,delta)])<1e-8 for a,b in zip(points,old))
+    host.update(yaw=0,pitch=0,scale=1,position=path[0])
+    save(d/"authored.json",raw)
+    call("build","authored.json","authored")
+    points,_=obj(d/"authored")
+    assert dist(path[0],mean([v[:3] for v in points[:4]]))<1e-8
+    assert dist(path[-1],mean([v[:3] for v in points[4:8]]))<1e-8
+    group=read(d/"support.json")
+    pole=group["assets"][-1]["children"][1]
+    pole.update(align="start",position=[.4,.8,.2])
+    group["assets"][-1]["anchor"]=[.4,.8,.2]
+    save(d/"align-parent.json",group)
+    call("build","align-parent.json","group")
+    points,_=obj(d/"group")
+    assert dist(mean([v[:3] for v in points[:3]]),[4,2,3])<1e-8
+    pole.update(position=[.4,.8,4])
+    save(d/"bad.json",group)
+    run("check","bad.json",cwd=d,error="aligned guide exceeds")
+    for change,err in [(dict(align="end"),"align"),(dict(asset="tip"),"provider")]:
+        bad=deepcopy(raw)
+        bad["scene"][0].update(change)
+        save(d/"bad.json",bad)
+        run("check","bad.json",cwd=d,error=err)
+    call("locate","authored.json","--id","fin","--save","aligned-pick")
+    call("pack","authored.json","raw")
+    call("try-edit","aligned-pick",'{"color":[11,22,33]}',"aligned-edit")
+    record=call("accept","aligned-edit","raw/pack.json","aligned-final")["record"]
+    path[-1][0]+=1
+    save(d/"revised.json",raw)
+    assert call("rebuild",record,"revised.json","aligned-live","--follow-mount")["complete"]
+    host["position"]=[-6,4,11]
+    save(d/"moved.json",raw)
+    assert not call("rebuild",record,"moved.json","moved","--follow-mount")["ok"]
+    print("OK  one-build start, transformed hosts, unchanged relative geometry, group anchor, bounds and replay")
+
+
 def verify(d):
     def call(*args):
         return json.loads(run(*args,cwd=d))
     geometry(d,call)
+    alignment(d,call)
     adoption(d,call)
     folder=d/"author"
     folder.mkdir()

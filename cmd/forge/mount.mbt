@@ -55,6 +55,7 @@ fn mount_help() -> Unit {
   let card : Json = {
     "start": "forge mount --example > a.json && forge build a.json model",
     "shape": "curve.params.path 四点三次曲线，折线设 bezier=false。profiles.main 逆时针截面，steps 控制采样",
+    "align": "spine 加 align=start，position 即路径起点，填首个坐标可原位造型",
     "attach": "fin.mount 引同层 spine，at 按弧长 0..1，orient 选 path 或 upright。offset 沿截面与切线，lift 沿父 Y",
     "save": "forge method-save a.json rig@1 --about '{\"tags\":[\"沿线部件\"]}'",
     "adjust": "forge method-use rig@1 b '{\"scene\":{\"fin\":{\"at\":0.7}}}'",

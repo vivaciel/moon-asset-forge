@@ -19,7 +19,7 @@ forge method-save final/result.json accent@1
 forge method-use accent@1 accent '{"scene":{"post":{"override":{"color":[4,5,6]}}}}'
 ```
 
-- construction 把整份配方和递归项目定义一起保存，按算法重算。每次输出新 result.json 和实包。用 `method KEY --inputs` 查全量资产名、扫掠和挂接，`--plan` 取源，`--batch ID` 取顶层行。改 assets.ID.params.path、profiles 或 steps，或用 assets.ID.source 和 params 换一整项。补丁可从 @文件读取。scene、assets、spaces 按 ID 匹配，复杂结构直接改副本。
+- construction 把整份配方和递归项目定义一起保存，按算法重算。每次输出新 result.json 和实包，按 build 数组把 NEW 换成新目录可导出 OBJ。orientation 给出挂接朝向的短帮助。用 `method KEY --inputs` 查全量资产名、扫掠和挂接，`--plan` 取源，`--batch ID` 取顶层行。改 assets.ID.params.path、profiles 或 steps，或用 assets.ID.source 和 params 换一整项。补丁可从 @文件读取。scene、assets、spaces 按 ID 匹配，复杂结构直接改副本。
 - 只改另一件时，优先用 scene.ID.override 改顶层调用。若该调用是批次会影响整批。改嵌套件或已有单件精修用 locate 和 try-edit。显式 edits 优先，省略它时按原绑定和字段重放，允许同名挂件跟随曲线。同字段冲突、换绑或移位超出[随动范围](mount.md)会拒绝。只有确实要重新指定时才传 edits，传入会整表替换，空数组清除。
 - `method KEY --deps` 查源 ref 和代码位置。须使用支持 forge-construction@1 的构建。代码依赖包括配方声明和本次解析出的 SDK 子件。自写算法由接手者审查后按精确版本在 project/catalog.mbt 登记并重新编译。不会携带、下载或执行外部脚本。实现路径和版本无法鉴别同名同路径下被改写的实现，未收录外部模型、材质文件和脚本环境。文件摘要检查意外改动，不能认证来源。
 - 保存时完整重算两次并比较 layout、实包清单和网格。改用时仍须全量解析普通配方，已有精修时还要核验原稿。SDK 入口是 Project::save_construction 和 Project::use_construction，CLI 负责读写和摘要。复测用 `python3 scripts/mount_test.py` 和 tests/extension_test.mbt。

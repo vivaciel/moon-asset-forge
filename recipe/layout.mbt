@@ -99,9 +99,12 @@ fn read_child(
     } else if follow is Some(_) {
       common + " follow reserve mix"
     } else {
-      common
+      common + " align"
     },
   )
+  if m.contains("align") && m.get("align") != Some("start") {
+    raise @forge.Invalid(path + ".align: expected start")
+  }
   let name = identifier(m, path)
   if names.contains(name) {
     raise @forge.Invalid(path + ".id: duplicate " + name)
@@ -180,6 +183,7 @@ fn read_child(
   }
   {
     name,
+    align_start: m.contains("align"),
     mount: if m.contains("mount") {
       Some(read_mount(m, path))
     } else {
@@ -291,10 +295,27 @@ fn Scene::expand_child(
       Some(m) => self.mount_pose(child, m, parent, id)
     }
     let first = self.nodes.length()
+    if child.align_start {
+      if parent is None &&
+        (
+          self.refinements.singles.contains(id) ||
+          self.refinements.kinds.contains(child.asset)
+        ) {
+        raise @forge.Invalid(
+          id + ": align cannot be combined with refine on this guide",
+        )
+      }
+      self.starts[id] = placement
+    }
     self.place(id, child.asset, placement, parent, branch, patch, path)
     let actual = self.nodes[first]
     if child.mount is None && actual.part is Some(p) && p.guide is Some(_) {
       self.guides[id] = actual
+    }
+    if child.align_start &&
+      parent is Some(group) &&
+      !fits_replacement(actual.pose, actual, group.bounds) {
+      raise @forge.Invalid(id + ": aligned guide exceeds group size")
     }
     if child.mount is Some(_) &&
       parent is Some(group) &&

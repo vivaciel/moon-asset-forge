@@ -199,6 +199,12 @@ fn method_use(
       "prototypes": pack.meshes.length(),
       "warnings": scene.warnings,
       "next": ["locate", copy],
+      "build": ["build", copy, "NEW"],
+    }
+    if report is Object(r) &&
+      saved.get("inputs") is Some(Object(inputs)) &&
+      inputs.get("mounts") is Some(Array([_, ..])) {
+      r["orientation"] = ["mount"]
     }
     println(report.stringify(escape_slash=false))
     return

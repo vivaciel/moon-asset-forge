@@ -1,6 +1,6 @@
 # 沿实际造型挂接部件
 
-以下命令在项目根用 native 版 forge。先运行 `moon build --target native --debug`，将工具仓库的 `_build/native/debug/build/cmd/forge` 加入 PATH 时请用可执行文件名 forge.exe，或令 forge 指向这个文件。
+先用 `forge mount` 看可运行短卡，交接用[构造方法](methods.md)。以下命令在项目根用 native 版 forge。先运行 `moon build --target native --debug`，将工具仓库的 `_build/native/debug/build/cmd/forge` 加入 PATH 时请用可执行文件名 forge.exe，或令 forge 指向这个文件。
 
 ```sh
 f=_build/native/debug/build/cmd/forge/forge.exe
@@ -22,6 +22,18 @@ d=$(mktemp -d)
 - 默认 upright 沿共同父件的 +Y 直立。path 将局部 X、Y、Z 对准截面 U、V、前进方向。offset 在这三个轴上偏移，lift 另沿共同父件 +Y 移动。两种偏移及部件尺寸都随导向件缩放。再应用挂件自身 yaw、pitch、scale。父组的旋转缩放作用于整体。放置的是部件锚点，需按需要给出偏移。
 - frames 一次查 1 到 2048 个比例。local 在导向件锚点坐标系中，已计入底面中心。u、v、tangent 同属此局部坐标系。world 包含配方父链。外部脚本可直接给 world 增加 key 写入顶层 slots。截面站点上取真实环，环间按折线插值中心，切线归一插值并平行传输。未推断任意表面的接触、碰撞或无缝连接。
 - MoonBit 可用 `part.frame(0.4)` 和 `scene.frames("spine", [0.4])`。自写组件用 `call.part(bounds, guide=fraction => ...)` 提供锚点坐标系下的 Transform。旧 start、end 插口语义不变。测试见 tests/sweep_test.mbt 和 `python3 scripts/mount_test.py`。
+
+## 一次构建对齐真实起点
+
+在示例里把 spine 改成下面这行，无需预查 frames。省略 align 仍用原来的底面锚点。
+
+```json
+{"id":"spine","asset":"curve","align":"start","position":[1,2,3],"yaw":31,"pitch":11,"scale":1.3}
+```
+
+此时 position 指定实际起点。先将局部路径相对起点旋转、等比缩放，再平移到指定位置。想按原坐标造型就把 position 填成 path 的第一点，省略旋转和缩放。组内与其他子件一样先扣除组合 anchor，再应用父链。挂件和插口随导向件移动。find 的 worldPosition 仍是模型锚点，实际起点查 `frames FILE ID 0`。
+
+只用于提供路径姿态的独立导向件。组合按最终放置核验边界，超限拒绝。该件自身不能再套用 refine 或同时使用 mount、rule、slots、follow。改导向路径可走下方随动流程，改作者指定的起点仍会报告冲突。
 
 ## 让已采用的细节跟随重新造型
 

@@ -22,6 +22,7 @@ priv struct Edit {
 ///|
 pub struct Scene {
   priv runtime : @forge.Runtime
+  priv starts : Map[String, @forge.Transform]
   priv guides : Map[String, Node]
   priv mounts : Map[String, Json]
   priv assets : Map[String, Asset]
@@ -97,9 +98,23 @@ fn Scene::place_asset(
     if strict || parent is Some(_) {
       part.bounds.check_slot(a.bounds, id, reserve?)
     }
-    self.insert_part(part.place(t), name, parent, invocation~)
+    // Only the translation changes. Keep all original anchor-relative
+    // geometry, sockets and child frames, including any local edits.
+    let actual = if self.starts.contains(id) {
+      let linear = { ..t, position: @forge.vec(0, 0, 0), }
+      let shift = linear.apply(part.frame(0).position)
+      { ..t, position: t.position.plus(shift.times(-1)), }
+    } else {
+      t
+    }
+    self.insert_part(part.place(actual), name, parent, invocation~)
     self.end_defaults(id, name)
     return
+  }
+  if self.starts.contains(id) {
+    raise @forge.Invalid(
+      id + ": align requires a component with a path frame provider",
+    )
   }
   let (config, bounds) = match a.kind {
     Built(entry, defaults) =>
@@ -217,6 +232,7 @@ fn assemble(
     }
   }
   let scene : Scene = {
+    starts: Map([]),
     guides: Map([]),
     mounts: Map([]),
     assets,
@@ -491,7 +507,8 @@ fn check_envelope(
     return
   }
   for i, child in children {
-    if child.mount is Some(_) ||
+    if child.align_start ||
+      child.mount is Some(_) ||
       child.layout is Some(_) ||
       child.slots is Some(_) ||
       child.follow is Some(_) {
@@ -551,7 +568,10 @@ pub fn Scene::find(
       hit["source"] = Json::string(self.node_source(node))
       hit["footprint"] = dimensions(node.bounds)
     }
-    if exact && node.parent is None {
+    if exact && self.starts.get(node.id) is Some(t) {
+      hit["align"] = "start"
+      hit["startInParent"] = t.position.to_json()
+    } else if exact && node.parent is None {
       hit["refine"] = {
         "id": node.id,
         "asset": original,
