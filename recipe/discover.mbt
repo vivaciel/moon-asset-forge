@@ -101,6 +101,14 @@ pub fn Project::discover(
         ["show", id, "--example"]
       },
     }
+    if item is Object(m) {
+      if row.get("kind") == Some("technique") {
+        m["help"] = ["mount"]
+      }
+      if row.get("mode") is Some(mode) {
+        m["mode"] = mode
+      }
+    }
     hits.push((cost, priority, id, source, item))
   }
   consider(
@@ -109,8 +117,8 @@ pub fn Project::discover(
       "kind": "technique",
       "purpose": "沿实际扫掠路径按比例装配命名部件。frames 取姿态，路径只写一次",
       "tags": [
-        "装配", "挂接", "枝条", "弯管", "导轨", "沿程", "沿曲线",
-        "frames",
+        "装配", "挂接", "挂件", "悬挂", "附着", "连接", "挂饰", "支撑",
+        "枝条", "弯管", "导轨", "沿程", "沿曲线", "frames",
       ],
     },
     "docs/mount.md",

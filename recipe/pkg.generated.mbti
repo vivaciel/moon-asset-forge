@@ -80,10 +80,12 @@ pub fn Project::preserve_world(Self, @json.Json, @json.Json, Map[String, @moon_a
 pub fn Project::query_land(Self, @json.Json, @json.Json, Map[String, @moon_asset_forge.Entry]) -> @json.Json raise
 pub fn Project::query_space(Self, @json.Json, @json.Json, Map[String, @moon_asset_forge.Entry]) -> @json.Json raise
 pub fn Project::replay_edits(Self, Array[@json.Json], @json.Json, Map[String, @moon_asset_forge.Entry], world~ : Bool) -> (@json.Json, WorldPlan?, Map[String, @json.Json]) raise
+pub fn Project::save_construction(Self, @json.Json, String, Map[String, @moon_asset_forge.Entry], about? : @json.Json) -> @json.Json raise
 pub fn Project::save_method(Self, @json.Json, String, Map[String, @moon_asset_forge.Entry], about? : @json.Json, freeze? : Bool) -> @json.Json raise
 pub fn Project::search(Self, String, Map[String, @moon_asset_forge.Entry]) -> Array[@json.Json]
 pub fn Project::show(Self, String, Map[String, @moon_asset_forge.Entry]) -> @json.Json raise
 pub fn Project::trace_plan(Self, @json.Json, String, Map[String, @moon_asset_forge.Entry]) -> @json.Json raise
+pub fn Project::use_construction(Self, @json.Json, @json.Json, Map[String, @moon_asset_forge.Entry]) -> (@json.Json, Scene) raise
 pub fn Project::use_method(Self, @json.Json, @json.Json, Map[String, @moon_asset_forge.Entry]) -> (@json.Json, WorldPlan) raise
 pub fn Project::verify_retained(Self, Array[@json.Json], @json.Json, Map[String, @moon_asset_forge.Entry], plan? : WorldPlan) -> @json.Json raise
 pub fn Project::world_impact(Self, World, String, String, @json.Json, Map[String, @moon_asset_forge.Entry], (String, String) -> (@json.Json, Bool) raise, geometry? : Bool, all? : Bool) -> @json.Json raise

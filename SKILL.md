@@ -9,10 +9,10 @@ description: 在 MoonAssetForge 中查找、编写和复用 MoonBit 部件与布
 
 - 建模前用 [空间试算](docs/intent.md) `land PLAN --space '{"size":[2,3],"points":[[15,7],[15,12]]}'` 或 `--space @FILE`。默认各点独立，rect 加 separate:true 可一起选。自动贴地的无变换主批次用返回的 slotPosition。
 - 全局计划先跑 `land PLAN --preflight` 看 ok、跳过和冲突。必留主件用 `land.intent` 中的 `"avenue/gate":{"onFail":"error"}`，可放弃用 skip。允许自动路绕开才加 protect。可在同一策略写 `"try":[{"offset":[0,0,2]},{"scale":0.8}]`，原位失败才按顺序试。用 `--status blocked` 查阻断，`--status resolved` 查退让结果。
-- [沿曲线挂接](docs/mount.md)用 `mount --example` 开始，`frames FILE ID 0.4 0.8` 取得和扫掠同源的姿态。
+- [沿曲线挂接](docs/mount.md)用 `mount` 看短用法，`mount --example` 开始，`frames FILE ID 0.4 0.8` 取得和扫掠同源的姿态。
 - [大地图分层读取](docs/atlas.md)用 `python3 scripts/atlas.py index PLAN NEW`，再用 overview NEW 或 query NEW --near X Z R，唯一命中可用 `edit NEW DRAFT --id ID --params @PATCH` 局部试改，`diff NEW DRAFT --local` 查同链净变化，`verify DRAFT FULL` 正式采用。改路或共享规则时用 impact 预判，`update NEW PLAN NEXT` 全局规划并复用未变分区，diff 可独立复核。
 
-- [区域方法](docs/methods.md)用 `method-save PLAN NAME@VERSION` 收录可重算计划，固定采样点加 `--freeze`。复制 methods 中对应文件到空项目，用 search 找到后 `method-use NAME@VERSION NEW [@PATCH]`。
+- 用 `method-save FILE NAME@VERSION --about '{"tags":["沿线部件"]}'` 收录[可重算配方与区域方法](docs/methods.md)，仅区域计划可用 `--freeze` 固定采样点。复制 methods 中对应文件到空项目，用 search 找到后 `method-use NAME@VERSION NEW [@PATCH]`。
 
 - [沿实际路线布置](docs/road-space.md)在规则批次直接写 `"space":"link"`，引用 land.roads 的 id。用 `search 临街` 找朝向、入口与两侧默认规则，`land PLAN --road ID` 取实际折线。land.bands 按批次做区域筛选与渐变。
 - [地形、道路和跨区避让](docs/land.md)看 `guide` 的 `land`。先用 `forge land --example` 取全局计划。给道路端点和禁区，用 `land.protect` 指定主批次或单个主槽 `BATCH/KEY`。只挪一件用计划顶层 `moves` 的 `id` 配 `position` 或 `offset`，按世界轴、贴地前计算。`forge overview PLAN` 看冲突摘要，`forge world-plan PLAN NEW` 写出各区和 NEW/land.json。只接管高度和路线用 `forge land PLAN --expand > NEW.json`。查消失主件用 `land PLAN --id BATCH/KEY`，附近用 `--near X Z R --skipped`，地面用 `--point X Z`。自写取舍先读 `forge land PLAN --candidates` 的实际占地，再用 `omit` 指定舍弃的键。大数组先存文件。

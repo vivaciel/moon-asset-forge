@@ -69,15 +69,43 @@ fn method_input(value : String) -> Json raise {
 }
 
 ///|
-fn show_method(info : @core.Params, book : @core.Catalog) -> Unit {
+fn show_method(
+  info : @core.Params,
+  book : @core.Catalog,
+  saved : @core.Params,
+) -> Unit {
   let m = info.copy()
   let key = m["id"]
   m["next"] = ["method-use", key, "NEW"]
   m["customize"] = "@PATCH: roads, assets, batches, spaces by id; land, zones, seed, edits, moves. docs/methods.md"
+  if saved.get("inputs") is Some(Object(inputs)) {
+    m["customize"] = "assets.ID.params 改定义，scene.ID.override.color 改顶层单件。已有 edits 优先，传 edits 会整表替换。method KEY --inputs | --deps | --plan"
+    for name in ["assets", "mounts", "sweeps"] {
+      if inputs.get(name) is Some(Array(items)) {
+        m[name] = Json::array(items[:items.length().min(5)].to_owned())
+        if items.length() > 5 {
+          m["moreInputs"] = true
+        }
+      }
+    }
+    if inputs.get("sweeps") is Some(Array([String(id), ..])) {
+      let example : @core.Params = Map([])
+      example[id] = { "params": { "steps": 16 } }
+      m["patch"] = { "assets": Json::object(example) }
+      m["fields"] = "path bezier profiles stations steps up bands"
+    }
+  }
   if m.get("requires") is Some(Array(items)) {
-    m["missingCode"] = Json::array(
-      items.filter(v => v is String(name) && !book.contains(name)),
-    )
+    let missing = items.filter(v => v is String(name) && !book.contains(name))
+    m["missingCode"] = Json::array(missing)
+    if saved.contains("inputs") && items.length() > 5 {
+      m["requiresCount"] = Json::number(items.length().to_double())
+      m.remove("requires")
+      m["missingCodeCount"] = Json::number(missing.length().to_double())
+      m["missingCode"] = Json::array(
+        missing[:missing.length().min(5)].to_owned(),
+      )
+    }
   }
   println(Json::object(m).stringify(escape_slash=false))
 }
@@ -103,18 +131,24 @@ fn method_save(
       }
       _ =>
         raise @core.Invalid(
-          "method-save PLAN NAME@VERSION [--about JSON] [--freeze]",
+          "method-save FILE NAME@VERSION [--about JSON] [--freeze]",
         )
     }
     i += 1
   }
-  let result = discover(missing=[]).save_method(
-    read(file),
-    key,
-    book,
-    about=meta.unwrap_or(Json::empty_object()),
-    freeze~,
-  )
+  let input = read(file)
+  let project = discover(missing=[])
+  let about = meta.unwrap_or(Json::empty_object())
+  let result = if is_plan(input) {
+    project.save_method(input, key, book, about~, freeze~)
+  } else {
+    if freeze {
+      raise @core.Invalid(
+        "--freeze fixes world plan slots only. Use keep for one instance or pack for geometry",
+      )
+    }
+    project.save_construction(input, key, book, about~)
+  }
   guard result is Object(record) && record.get("info") is Some(Object(info)) else {
     raise @core.Invalid("invalid method")
   }
@@ -147,6 +181,28 @@ fn method_use(
     _ => raise @core.Invalid("method-use NAME@VERSION NEW [@PATCH]")
   }
   let project = discover(missing=[])
+  if saved.get("format") == Some("forge-construction@1") {
+    let (input, scene) = project.use_construction(
+      Json::object(saved),
+      patch,
+      book,
+    )
+    let pack = scene.pack()
+    let (path, _) = write_pack(pack, dir, "", exclusive=true)
+    let copy = dir + "/result.json"
+    save_new(copy, input)
+    let report : Json = {
+      "method": key,
+      "copy": copy,
+      "pack": path,
+      "instances": scene.count(),
+      "prototypes": pack.meshes.length(),
+      "warnings": scene.warnings,
+      "next": ["locate", copy],
+    }
+    println(report.stringify(escape_slash=false))
+    return
+  }
   let (input, plan) = project.use_method(Json::object(saved), patch, book)
   let mut audit = None
   if saved["plan"] is Object(data) &&
@@ -185,4 +241,15 @@ fn method_warnings(report : @core.Params, issues : Array[String]) -> Unit {
       "files": issues[:issues.length().min(3)].to_owned(),
     }
   }
+}
+
+///|
+fn method_help() -> Unit {
+  let card : Json = {
+    "find": "forge search 关键词 → forge method 名称@版本",
+    "save": "forge method-save a.json rig@1 --about '{\"tags\":[\"沿线部件\"]}'",
+    "use": "forge method-use rig@1 new [@PATCH]",
+    "scope": "普通配方重算成 result.json 和 pack.json，--deps 看代码，--inputs 看改法，--plan 取源。区域计划可加 --freeze 固定采样点。复制 methods 下对应文件到新项目",
+  }
+  println(card.stringify(escape_slash=false))
 }

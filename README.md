@@ -8,7 +8,7 @@ MoonAssetForge 是给 Coding Agent 用的 MoonBit 三维建造工具。先从项
 
 [大地图分层读取](docs/atlas.md)用 `python3 scripts/atlas.py index PLAN NEW`，再用 overview NEW 或 query NEW --near X Z R，唯一命中可用 `edit NEW DRAFT --id ID --params @PATCH` 局部试改，`diff NEW DRAFT --local` 查同链净变化，`verify DRAFT FULL` 正式采用。改路或共享规则时用 impact 预判，`update NEW PLAN NEXT` 全局规划并复用未变分区，diff 可独立复核。
 
-[区域方法](docs/methods.md)用 `method-save PLAN NAME@VERSION` 收录可重算计划，固定采样点加 `--freeze`。复制 methods 中对应文件到空项目，用 search 找到后 `method-use NAME@VERSION NEW [@PATCH]`。
+用 `mount` 看[沿曲线装配](docs/mount.md)和单件改色短例。用 `method-save FILE NAME@VERSION --about '{"tags":["沿线部件"]}'` 收录[可重算配方与区域方法](docs/methods.md)，仅区域计划可用 `--freeze` 固定采样点。复制 methods 中对应文件到空项目，用 search 找到后 `method-use NAME@VERSION NEW [@PATCH]`。
 
 **先搭地形和道路**　运行 `moon run cmd/forge --target native -- land --example` 取[整图规划输入](docs/land.md)。起伏地面能自动采样，给道路两个端点可绕开禁区和保护对象。也能单独接管高度表、折线或跨区避让，[先查可用地和预检](docs/intent.md)用 `land PLAN --space @FILE` 和 `land PLAN --preflight`。用 land.intent 指定必留和允许的退让，再用 `world-plan` 输出各区。
 

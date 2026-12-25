@@ -52,6 +52,8 @@ fn dispatch(args : Array[String], details : ReplyFile?) -> Unit raise {
   }
   let book = @project.catalog()
   match args {
+    [_, "mount"] | [_, "mount", "--help"] => mount_help()
+    [_, "method"] | [_, "method", "--help"] => method_help()
     [_, "mount", "--example"] => mount_example(book)
     [_, "frames", file, id, .. args] => read_frames(book, file, id, args)
     [_, "atlas-trial", file, zone, id, patch, dir] =>
@@ -67,6 +69,13 @@ fn dispatch(args : Array[String], details : ReplyFile?) -> Unit raise {
     [_, "method-save", file, key, .. flags] =>
       method_save(book, file, key, flags)
     [_, "method-use", key, dir, .. flags] => method_use(book, key, dir, flags)
+    [_, "method", key, "--deps"] | [_, "method", key, "--inputs"] => {
+      let field = if args[3] == "--deps" { "dependencies" } else { "inputs" }
+      guard read_method(key).get(field) is Some(v) else {
+        raise @core.Invalid("expected construction method")
+      }
+      println(v.stringify(escape_slash=false))
+    }
     [_, "method", key, "--plan"] =>
       println(read_method(key)["plan"].stringify(escape_slash=false))
     [_, "method", key, "--batch", name] => {
@@ -83,10 +92,11 @@ fn dispatch(args : Array[String], details : ReplyFile?) -> Unit raise {
       raise @core.Invalid(key + ": missing batch " + name)
     }
     [_, "method", key] => {
-      guard read_method(key)["info"] is Object(m) else {
+      let saved = read_method(key)
+      guard saved["info"] is Object(m) else {
         raise @core.Invalid("missing method info")
       }
-      show_method(m, book)
+      show_method(m, book, saved)
     }
     [_, "guide"] => guide(book, None)
     [_, "guide", file] => guide(book, Some(file))
@@ -300,6 +310,7 @@ fn dispatch(args : Array[String], details : ReplyFile?) -> Unit raise {
         ).stringify(indent=2, escape_slash=false),
       )
     [_, "list", ..] => {
+      let mut any = false
       let q = if args.length() > 2 { args[2] } else { "" }
       if args.length() > 4 {
         raise @core.Invalid("list [query] [recipe]")
@@ -316,6 +327,7 @@ fn dispatch(args : Array[String], details : ReplyFile?) -> Unit raise {
             }
             let line = a.stringify(escape_slash=false)
             if line.contains(q) {
+              any = true
               println(line)
             }
           }
@@ -323,13 +335,28 @@ fn dispatch(args : Array[String], details : ReplyFile?) -> Unit raise {
       }
       if args.length() < 4 {
         for item in discover().search(q, book) {
+          any = true
           println(item.stringify(escape_slash=false))
         }
       }
       for _, e in book {
         let info = e.describe().stringify(escape_slash=false)
         if info.to_lower().contains(q.to_lower()) {
+          any = true
           println(info)
+        }
+      }
+      if !any && q != "" {
+        // Keep stdout as JSON lines. The hint is optional on hosts without /dev/stderr.
+        @fs.write_file(
+          "/dev/stderr",
+          @utf8.encode(
+            "试用 forge search 关键词 查构造方法、技术和收录版本。\n",
+          ),
+          append=true,
+          create_mode=OpenExisting,
+        ) catch {
+          _ => ()
         }
       }
     }

@@ -1,4 +1,31 @@
-# 带走一份可重算的区域方法
+# 交接可重算的方法
+
+用 `forge method --help` 看短用法。复制 methods 中的单个版本文件到新项目同名目录。先用 `forge search 关键词`，再照 next 进入。查单个成品可用 [keep](handoff.md)。
+
+## 普通配方
+
+从 [挂接短卡](mount.md) 起步，forge 指工具仓库的 native 可执行文件。下面的命令使用全新文件名。
+
+```sh
+forge mount --example > a.json
+forge method-save a.json rig@1 --about '{"tags":["沿线部件"]}'
+forge search 沿线部件
+forge method rig@1
+forge method-use rig@1 b '{"scene":{"fin":{"at":0.7}}}'
+forge locate b/result.json --id fin --save pick
+forge try-edit pick '{"color":[170,50,20]}' work
+forge accept work b/pack.json final
+forge method-save final/result.json accent@1
+forge method-use accent@1 accent '{"scene":{"post":{"override":{"color":[4,5,6]}}}}'
+```
+
+- construction 把整份配方和递归项目定义一起保存，按算法重算。每次输出新 result.json 和实包。用 `method KEY --inputs` 查全量资产名、扫掠和挂接，`--plan` 取源，`--batch ID` 取顶层行。改 assets.ID.params.path、profiles 或 steps，或用 assets.ID.source 和 params 换一整项。补丁可从 @文件读取。scene、assets、spaces 按 ID 匹配，复杂结构直接改副本。
+- 只改另一件时，优先用 scene.ID.override 改顶层调用。若该调用是批次会影响整批。改嵌套件或已有单件精修用 locate 和 try-edit。显式 edits 优先，省略它时按原绑定和字段重放，允许同名挂件跟随曲线。同字段冲突、换绑或移位超出[随动范围](mount.md)会拒绝。只有确实要重新指定时才传 edits，传入会整表替换，空数组清除。
+- `method KEY --deps` 查源 ref 和代码位置。须使用支持 forge-construction@1 的构建。代码依赖包括配方声明和本次解析出的 SDK 子件。自写算法由接手者审查后按精确版本在 project/catalog.mbt 登记并重新编译。不会携带、下载或执行外部脚本。实现路径和版本无法鉴别同名同路径下被改写的实现，未收录外部模型、材质文件和脚本环境。文件摘要检查意外改动，不能认证来源。
+- 保存时完整重算两次并比较 layout、实包清单和网格。改用时仍须全量解析普通配方，已有精修时还要核验原稿。SDK 入口是 Project::save_construction 和 Project::use_construction，CLI 负责读写和摘要。复测用 `python3 scripts/mount_test.py` 和 tests/extension_test.mbt。
+
+## 区域方法
+
 
 在项目根目录运行。每个版本一个文件，复用全局计划的语法与校验。以下示例的输入有 route 道路、chairs 和 trees 批次，完整复验用 `python3 scripts/method_test.py`。
 

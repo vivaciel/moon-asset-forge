@@ -82,6 +82,27 @@ test "extensions work in both directions and preserve the courtyard" {
   assert_eq(scene.count(), 5)
   assert_eq(scene.mesh().faces.length(), 20)
   assert_true(before == @recipe.build(yard, book).layout().stringify())
+  // Transfer the data alone. The host must explicitly register both algorithms.
+  let saved = @recipe.Project::new().save_construction(data, "tiling@1", book)
+  let target = @recipe.Project::new()
+  let host = @library.catalog()
+  for name in ["demo/diamond@1", "demo/center@1"] {
+    let rejected = try {
+      ignore(target.use_construction(saved, Json::empty_object(), host))
+      false
+    } catch {
+      @forge.Invalid(msg) => msg.contains(name) && msg.contains("register")
+      err => raise err
+    }
+    assert_true(rejected)
+    if name == "demo/diamond@1" {
+      @forge.register(host, diamond())
+    } else {
+      @forge.register(host, center())
+    }
+  }
+  let (_, copy) = target.use_construction(saved, Json::empty_object(), host)
+  assert_eq(copy.pack().manifest, scene.pack().manifest)
   let duplicate = try {
     @forge.register(book, center())
     false

@@ -8,7 +8,7 @@ from pathlib import Path
 import subprocess
 from tempfile import TemporaryDirectory
 
-from focus import ROOT, obj, read, rows, run, save
+from focus import CLI, ROOT, obj, read, rows, run, save
 
 
 def mean(points):
@@ -163,11 +163,106 @@ def adoption(d,call):
     print("OK  nested name, two edits, follow, third adoption, geometry retained, unrelated stable, 14 strict and explicit conflicts")
 
 
+def handoff(d,call):
+    from shutil import copyfile
+    from time import perf_counter
+    import shlex
+    for word in ["挂件","悬挂"]:
+        hit=call("search",word)["hits"][0]
+        assert hit["kind"]=="technique"
+    card=call(*hit["help"])
+    assert card==call("mount","--help") and "search" in call("method","--help")["find"]
+    def execute(line):
+        for text in line.split(" && "):
+            args=shlex.split(text)
+            assert args.pop(0)=="forge"
+            if ">" in args:
+                save(d/args[-1],call(*args[:-2]))
+            else:
+                call(*args)
+    for k in ["start","save","adjust","edit"]:
+        execute(card[k])
+    save(d/"next.json",read(d/"b/result.json"))
+    execute(card["follow"])
+    assert read(d/"final/result.json")["edits"][0]["params"]["color"]==[170,50,20]
+    call("method-save","final/result.json","accent@1")
+    call("method-use","accent@1","accent",'{"scene":{"post":{"override":{"color":[4,5,6]}}}}')
+    assert call("find","accent/result.json","--id","post")["params"]["color"]==[4,5,6]
+    assert call("find","accent/result.json","--id","fin")["params"]["color"]==[170,50,20]
+    (d/"project").mkdir()
+    copyfile(ROOT/"project/cafe.json",d/"project/cafe.json")
+    src=read(d/"a.json")
+    src["assets"][1]=dict(id="tip",ref="cafe:coralChair@1")
+    src["edits"]=[dict(id="fin/seat",asset="cafe:cushion@1",params=dict(color=[34,55,70]))]
+    save(d/"source.json",src)
+    call("pack","source.json","original")
+    name="joint@2"
+    result=call("method-save","source.json",name,"--about",'{"purpose":"沿线装配","tags":["曲面支点"]}')
+    blank=d/"blank"
+    (blank/"methods").mkdir(parents=True)
+    file=blank/result["file"]
+    copyfile(d/result["file"],file)
+    payload=file.read_bytes()
+    run("method-save","source.json",name,cwd=d,error="already exists")
+    run("method-save","source.json","test@2","--freeze",cwd=d,error="world plan")
+    run("check",d/"source.json",cwd=blank,error="cafe:coralChair")
+    cost=[]
+    def get(*args):
+        start=perf_counter()
+        raw=run(*args,cwd=blank)
+        cost.append((args[0],len(raw.encode()),round((perf_counter()-start)*1000,2)))
+        return json.loads(raw)
+    proc=subprocess.run([CLI,"list","曲面支点"],cwd=blank,capture_output=True,check=True)
+    assert not proc.stdout
+    if Path("/dev/stderr").exists():
+        assert b"search" in proc.stderr
+    hit=get("search","曲面支点")["hits"][0]
+    info=get(*hit["next"])
+    assert hit["mode"]==info["mode"]=="construction" and not info["missingCode"]
+    # Get a named input from the short result, without reading the recipe.
+    asset=info["sweeps"][0]
+    patch=dict(assets={asset:dict(params=dict(path=[[0,0,0],[0,1,2],[2,1,3]],bezier=False,
+        profiles=dict(main=[[-.1,-.05],[.1,-.05],[0,.1]])))})
+    delta=json.dumps(patch,separators=(",",":"))
+    use=info["next"][:2]
+    copy=get(*use,"changed",delta)
+    print("OK  empty project (command, stdout bytes, ms)",cost,"patch bytes",len(delta.encode()))
+    target="fin/seat"
+    pick=get("locate",copy["copy"],"--id",target,"--save","selected")
+    assert pick["hits"][0]["params"]["color"]==[34,55,70]
+    assert get("try-edit","selected",'{"color":[11,22,33]}',"work")["changed"]==1
+    assert get("accept","work",copy["pack"],"adopted")["complete"]
+    assert get("method",name,"--deps")["refs"]["tip"]=="cafe:coralChair@1"
+    assert get("method",name,"--inputs")["sweeps"]==[asset]
+    assert get(*use,"default")["instances"]>20
+    assert read(d/"original/pack.json")==read(blank/"default/pack.json")
+    get(*use,"more",json.dumps(info["patch"]))
+    new=dict(assets=dict(tip=dict(source="forge/block@1",params=dict(size=[.3,.3,.3]))))
+    for bad,err in [(new,target),(dict(scene=dict(fin=dict(at=.3))),target),
+                    (dict(assets=dict(none={})), "unknown assets selector")]:
+        run(*use,"unsafe",json.dumps(bad),cwd=blank,error=err)
+    save(blank/"switch.json",dict(new,edits=[]))
+    get(*use,"swap","@switch.json")
+    assert get("find","swap/result.json","--id","fin")["source"]=="forge/block@1"
+    assert payload==file.read_bytes()
+    run("method-use","joint@3","unsafe",cwd=blank,error="missing method version")
+    damaged=read(file)
+    damaged["dependencies"]["code"].clear()
+    save(blank/"methods/joint@2.json",damaged)
+    run(*use,"unsafe",cwd=blank,error="dependency changed")
+    assert not (blank/"unsafe").exists()
+    file.write_bytes(payload)
+    print("OK  short card, independent pack, new section + path, child edit, explicit replacement and dependency guards")
+
+
 def verify(d):
     def call(*args):
         return json.loads(run(*args,cwd=d))
     geometry(d,call)
     adoption(d,call)
+    folder=d/"author"
+    folder.mkdir()
+    handoff(folder,lambda *args: json.loads(run(*args,cwd=folder)))
 
 
 if __name__=="__main__":

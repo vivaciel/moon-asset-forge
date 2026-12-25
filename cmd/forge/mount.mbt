@@ -49,3 +49,17 @@ fn read_frames(
   let scene = @recipe.build(load_recipe(file), book)
   println(scene.frames(id, fractions).stringify(escape_slash=false))
 }
+
+///|
+fn mount_help() -> Unit {
+  let card : Json = {
+    "start": "forge mount --example > a.json && forge build a.json model",
+    "shape": "curve.params.path 四点三次曲线，折线设 bezier=false。profiles.main 逆时针截面，steps 控制采样",
+    "attach": "fin.mount 引同层 spine，at 按弧长 0..1，orient 选 path 或 upright。offset 沿截面与切线，lift 沿父 Y",
+    "save": "forge method-save a.json rig@1 --about '{\"tags\":[\"沿线部件\"]}'",
+    "adjust": "forge method-use rig@1 b '{\"scene\":{\"fin\":{\"at\":0.7}}}'",
+    "edit": "forge locate b/result.json --id fin --save pick && forge try-edit pick '{\"color\":[170,50,20]}' work && forge accept work b/pack.json final",
+    "follow": "forge rebuild final/record.json next.json live --follow-mount",
+  }
+  println(card.stringify(escape_slash=false))
+}

@@ -20,6 +20,8 @@ forge locate examples/vegetation.json 草 --limit 1
 - `show ID --example` 对代码项输出经过布局验证的完整配方。部件和空间规则使用登记用例，生成器包成单件，旧式区域规则按登记顺序尝试默认生成器，要求能实际排出至少一件。若无兼容默认值会报错，按 `show ID` 的契约自选单元和空间。普通 `show` 中的旧式 example 仍可能是片段。项目用例仍引用项目登记项，跨项目带走时见 [freeze](discovery.md)。缺失索引文件会在检索中列出总数和最多三个路径，使用前需修复。返回命中不代表依赖、网格和样式已经通过检查。
 - MoonBit 宿主可用 `Project::discover`，传入目录、关键词、代码登记表、可选的收录 info 数组和 offset。代码项用 `@recipe.code_example(id, book)`。文件扫描和现场 locate 提示由 CLI 提供。
 
+搜“挂件”或“悬挂”得到 technique 时，help 给 [mount 短卡](mount.md)，next 取机器可读配方。method 的 construction 是作者可重算的构造做法，live 和 slots 是区域方法，见[交接方法](methods.md)。零命中表示当前目录未找到，不能据此判断自写算法能否实现。
+
 ## 复跑
 
 运行 `python3 scripts/search_test.py`。以下为基线 e72cf8b 与本次检索在相同登记文件上的首包字节数，含行末换行。旧 list 无分页，列全量。规则和生成器的登记标签本轮增加了沿路、草地等别名。

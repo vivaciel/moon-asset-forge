@@ -1,14 +1,5 @@
 ///|
-/// Snapshot project dependencies while leaving algorithm calls editable.
-/// Frozen calls store the checked, pre-ground poses, not the avoidance result.
-pub fn Project::save_method(
-  self : Project,
-  input : Json,
-  key : String,
-  book : @forge.Catalog,
-  about~ : Json = Json::empty_object(),
-  freeze~ : Bool = false,
-) -> Json raise {
+fn method_meta(about : Json, key : String) -> Obj raise {
   let meta = obj(about, "about", "purpose tags note parent").copy()
   for name in ["purpose", "note", "parent"] {
     if meta.contains(name) {
@@ -22,6 +13,26 @@ pub fn Project::save_method(
       }
     }
   }
+  meta["version"] = Json::string(
+    key.rev_after("@").map(v => v.to_owned()).unwrap_or(""),
+  )
+  meta["kind"] = "method"
+  meta["id"] = Json::string(key)
+  meta
+}
+
+///|
+/// Snapshot project dependencies while leaving algorithm calls editable.
+/// Frozen calls store the checked, pre-ground poses, not the avoidance result.
+pub fn Project::save_method(
+  self : Project,
+  input : Json,
+  key : String,
+  book : @forge.Catalog,
+  about~ : Json = Json::empty_object(),
+  freeze~ : Bool = false,
+) -> Json raise {
+  let meta = method_meta(about, key)
   let original = obj(input, "plan", "")
   let refs : Obj = Map([])
   for v in arr(original, "assets", "plan") {
@@ -139,11 +150,6 @@ pub fn Project::save_method(
       }
     }
   }
-  meta["version"] = Json::string(
-    key.rev_after("@").map(v => v.to_owned()).unwrap_or(""),
-  )
-  meta["kind"] = "method"
-  meta["id"] = Json::string(key)
   if !meta.contains("purpose") {
     meta["purpose"] = Json::string("区域生成方法 " + key)
   }
