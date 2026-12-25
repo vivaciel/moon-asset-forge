@@ -88,6 +88,10 @@ def continuous(d):
     data["zones"] = zones([37]*10+[44,30]+[37]*12)
     cut = plan(d, "cut", data)
     assert inspect_line(cut) == records
+    review = json.loads(run("world-audit", base / "world.json", cut / "world.json"))
+    assert review["ok"] and review["complete"] and review["edits"] == 1
+    assert review["affected"] == ["z10", "z11"]
+    save(cut / "audit.json", review)
     for name in (base, cut):
         w = name / "world.json"
         hit = json.loads(run("world-find", w, "z11", "--id", SHAFT))["instance"]
@@ -122,6 +126,10 @@ def varied(d):
     other = plan(d, "moved", points)
     assert read(first / "world.json")["zones"][1]["edits"] == read(other / "world.json")["zones"][0]["edits"]
     assert [r["seed"] for r in read(first / "slots.json")["slots"]] == [r["seed"] for r in read(other / "slots.json")["slots"]]
+    review = json.loads(run("world-audit", first / "world.json", other / "world.json", "--follow"))
+    assert not review["ok"] and review["complete"]
+    assert review["issues"][0]["atPreviousPosition"] == [dict(zone="z00", id="ridge/b9", edited=True)]
+    save(other / "audit.json", review)
     print("OK  unequal zones, quarter-turn and scale, corner, endpoint, external slots migrate with their edit and seed")
 
 

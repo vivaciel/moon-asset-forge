@@ -94,6 +94,7 @@ pub struct World {
   zones : Array[Zone]
   seed : Int32
 }
+pub fn World::audit(Self, Self, Map[String, @moon_asset_forge.Entry], (String) -> (@json.Json, @json.Json) raise, (String) -> (@json.Json, @json.Json) raise, follow? : Bool, all? : Bool) -> @json.Json raise
 pub fn World::new(@json.Json) -> Self raise
 pub fn World::overview(Self) -> @json.Json
 pub fn World::zone(Self, String) -> Zone raise

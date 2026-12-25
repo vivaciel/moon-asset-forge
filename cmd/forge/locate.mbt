@@ -15,6 +15,9 @@ fn locate_help() -> Unit {
   println(
     "world-plan --example | world-plan PLAN.json NEW 全程布点并分区 | world NEW/world.json DIR [区键]",
   )
+  println(
+    "world-audit BEFORE.json AFTER.json [--follow] [--all] 检查世界编辑漂移，按 ok 和 complete 判断",
+  )
   println("keep PICK或INTENT 名称@版本 [--style FILE] [--about JSON]")
   println(
     "place 名称@版本 FILE或- NEW [摆位JSON] [--style FILE] | borrow 名称@版本 FILE NEW [--style FILE] [--edit] (--to PICK... | --ids ID... | --set SET)",
