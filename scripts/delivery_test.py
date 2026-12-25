@@ -180,20 +180,165 @@ def revise(d, named, changed):
     return follow
 
 
-def test(d):
+def atlas(d, *args):
+    p = subprocess.run([sys.executable, ROOT/"scripts/atlas.py", *args], cwd=d,
+                       capture_output=True, timeout=60)
+    assert not p.returncode, (args, p.stdout, p.stderr)
+    return json.loads(p.stdout), len(p.stdout)
+
+
+def world(d, source, stats, repeat):
+    target = "stands/p1/ribs/main/cap"
+    plan = dict(source, zones=dict(width=48, depth=16, columns=3, rows=1), scene=[
+        dict(id="stands", asset="assembly", slots=[
+            dict(key="p"+str(i), position=[8+16*i, 0, 8]) for i in range(3)])])
+    save(d/"plan.json", plan)
+    commands = []
+
+    def call(*args):
+        start = perf_counter()
+        report, size = atlas(d, *args)
+        commands.append(dict(args=args, ms=round((perf_counter()-start)*1000,2),
+                             bytes=size, zonesRead=report.get("read",{}).get("zonesRead"),
+                             packCalls=report.get("work",{}).get("worldPackCalls")))
+        return report
+
+    assert call("index","plan.json","base")["zones"] == 3
+    found = call("query","base","--id",target)
+    assert found["total"] == 1 and found["read"]["zonesRead"] == 1
+    color = '{"color":[130,30,60]}'
+    edit = call("edit","base","draft","--id",target,"--params",color)
+    assert edit["impact"]["changed"]["examples"] == [target]
+    local = call("diff","base","draft","--local")
+    assert local["edits"]["touched"]["examples"] == [target] and not local["issues"]
+    assert call("pack","base","first")["work"]["worldPackCalls"] == 3
+    preview = call("pack","draft","preview","--reuse","first")
+    assert preview["draft"] and preview["work"]["worldPackCalls"] == 1
+    approved = call("verify","draft","approved")
+    assert approved["ok"] and approved["complete"] and approved["fullZones"] == 3
+    assert (d/approved["record"]).is_file() and approved["target"] == target
+    assert call("index",approved["plan"],"final-index")["zones"] == 3
+
+    def files(name):
+        return {k:v for k,v in bytefiles(d/name).items()
+                if k.name.startswith("pack-") or k.parts[0]=="meshes"}
+
+    times = {}
+    for label, index, flags, n in [("same","base",["--reuse","first"],0),
+                                   ("full","final-index",[],3),
+                                   ("incremental","final-index",["--reuse","first"],1)]:
+        durations = []
+        for i in range(repeat):
+            name = label+str(i)
+            report = call("pack",index,name,*flags)
+            assert report["ok"] and not report["draft"]
+            assert report["work"]["worldPackCalls"] == n
+            assert report["work"]["packsReused"] == 3-n
+            if n == 1:
+                assert report["rebuilt"]["examples"] == [found["hits"][0]["zone"]]
+            durations.append(commands[-1]["ms"])
+            assert files(name) == files("first" if n==0 else "preview")
+        times[label] = median(durations)
+    ref = read(d/"first/pack-r0c1.json")
+    revised = read(d/"incremental0/pack-r0c1.json")
+    assert {k for k,v in rows(ref).items() if rows(revised)[k]!=v} == {target}
+    assert (d/approved["pack"]).read_bytes() == (d/"incremental0/pack-r0c1.json").read_bytes()
+    for z in ("r0c0","r0c2"):
+        path = "pack-"+z+".json"
+        assert (d/"first"/path).read_bytes() == (d/"full0"/path).read_bytes()
+    stats["atlas"] = dict(commands=commands, repeat=repeat, medianMs=times,
+                          patchBytes=len(color.encode()), identicalFiles=len(files("full0")))
+    print("OK  three zones, preview and reindexed approval match full, calls 3/0/1, median wall ms", times)
+
+
+def handoff(d, follow, stats, observe):
+    saved = cli(d,"method-save",follow["copy"],"arc@1","--about",'{"tags":["沿程支件"]}')
+    other = d/"recipient"
+    (other/"methods").mkdir(parents=True)
+    source = d/saved["file"]
+    copyfile(source, other/saved["file"])
+    baseline = bytefiles(d/"live")
+    commands = []
+
+    def call(*args):
+        out = run(*args, cwd=other)
+        commands.append(dict(op=args[0],bytes=len(out.encode())))
+        return json.loads(out)
+
+    hit = call("search","沿程支件")["hits"][0]
+    card = call(*hit["next"])
+    assert not card["missingCode"]
+    patch = compact(dict(assets={card["sweeps"][0]:dict(params=dict(
+        steps=13,path=[[0,0,0],[.3,1,1],[1,0,2],[.8,1,3]]))}))
+    local = call(*card["next"],patch)
+    call(*local["build"][:-1],"obj")
+    assert (other/"obj/scene.obj").is_file()
+    # Discover the edited child in this small result without a source ID.
+    found = call(*local["next"],"--limit",str(local["instances"]))
+    assert found["total"] == local["instances"]
+    target, = [row["id"] for row in found["hits"] if row["edited"]]
+    selected = call("locate",local["copy"],"--id",target,"--save","pick")
+    assert selected["hits"][0]["params"]["color"] == [170,50,20]
+    color = '{"color":[13,93,125]}'
+    assert call("try-edit","pick",color,"trial")["changed"] == 1
+    adopted = call("accept","trial",local["pack"],"retouched")
+    assert adopted["ok"] and adopted["complete"] and adopted["record"]
+    a = rows(read(other/local["pack"]))
+    b = rows(read(other/adopted["pack"]))
+    assert {k for k,v in a.items() if v!=b[k]} == {target}
+    assert bytefiles(d/"live") == baseline and source.read_bytes() == (other/saved["file"]).read_bytes()
+    stats["recipient"] = dict(commands=commands, patchBytes=len(patch.encode())+len(color.encode()),
+                              outputBytes=sum(row["bytes"] for row in commands))
+    print("OK  one-file method transfer, independent rebuild and re-edit")
+    if observe:
+        camera = dict(eye=[3,2.7,2.5],target=[.85,1.8,-.4],fov=42,width=384,height=240,near=.05)
+        save(d/"camera.json", camera)
+        pixels = []
+        for label, path in [("original",d/follow["pack"]),("reshaped",other/local["pack"]),
+                            ("recolored",other/adopted["pack"])]:
+            out = subprocess.check_output([sys.executable, ROOT/"scripts/observe.py",path,
+                "--watch",target,"--camera","camera.json","--brief","-o",label],cwd=d)
+            view = json.loads(out)
+            row = view["targets"][0]
+            assert view["complete"] and row["visiblePixels"] > 0
+            pixels.append([row["visiblePixels"],row["projectedPixels"]])
+        assert pixels[1]==pixels[2] and (d/"reshaped/view.png").read_bytes() != (d/"recolored/view.png").read_bytes()
+        stats["sameCamera"] = pixels
+        print("OK  same camera visible/projected pixels", pixels)
+
+
+def test(d,repeat,observe):
     stats = {}
+    intro = run("guide","--short",cwd=d)
+    assert json.loads(intro)["model"] == ["mount","--example"]
+    stats["shortBytes"] = {"project":len(intro.encode())}
     named, changed = batch(d, stats)
     follow = revise(d, named, changed)
+    handoff(d, follow, stats, observe)
+    world(d, named, stats, repeat)
+    for path,kind in [("named.json","recipe"),("plan.json","plan"),("trial","trial"),
+                      ("final","record"),("base","atlas"),("draft","atlas"),("approved","record")]:
+        out = run("guide","--short",path,cwd=d)
+        stats["shortBytes"][path] = len(out.encode())
+        card = json.loads(out)
+        assert card["kind"] == kind and card["unchecked"] and card["next"]
+        if path == "draft":
+            assert card["status"] == "draft" and "verify" in card["next"]
+        if path == "approved":
+            assert card["currentInput"] == "approved/plan.json"
+    assert max(stats["shortBytes"].values()) <= 1024
     save(d/"cost.json",stats)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--keep", type=Path)
+    parser.add_argument("--repeat",type=int,default=1,choices=range(1,21))
+    parser.add_argument("--observe",action="store_true")
     args = parser.parse_args()
     subprocess.run(["moon","build","--target","native","--debug"],cwd=ROOT,check=True)
     with TemporaryDirectory() as temp:
         folder = args.keep.resolve() if args.keep else Path(temp)
         if args.keep:
             folder.mkdir()
-        test(folder)
+        test(folder, args.repeat, args.observe)

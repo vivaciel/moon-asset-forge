@@ -3,14 +3,18 @@ name: moon-asset-forge
 description: 在 MoonAssetForge 中查找、编写和复用 MoonBit 部件与布局规则，隔离预览并精修单个实例，按分区导出布局、OBJ 和实时网格包。
 ---
 
-## 先看项目已有成果
+## 先拿下一步
 
-在项目根目录运行 `moon build --target native --debug`。以下 forge 指 `_build/native/debug/build/cmd/forge/forge.exe`。先用 `forge guide [FILE]` 查看项目目录、输入类型和下一步。按任务找命令看[接手速查](docs/quick.md)。
+在工具仓库运行 `moon build --target native --debug`。以下 forge 指该仓库的 `_build/native/debug/build/cmd/forge/forge.exe`。在目标项目使用 `forge guide --short` 起步，`forge search 关键词` 查能力，`forge guide --short PATH` 接手文件或目录。按 next 操作，变量看 provide。
+
+## 按需查详细用法
+
+完整 `forge guide [FILE]` 可查看项目与输入详情，可能重算布局。另见[接手速查](docs/quick.md)。
 
 - 建模前用 [空间试算](docs/intent.md) `land PLAN --space '{"size":[2,3],"points":[[15,7],[15,12]]}'` 或 `--space @FILE`。默认各点独立，rect 加 separate:true 可一起选。自动贴地的无变换主批次用返回的 slotPosition。
 - 全局计划先跑 `land PLAN --preflight` 看 ok、跳过和冲突。必留主件用 `land.intent` 中的 `"avenue/gate":{"onFail":"error"}`，可放弃用 skip。允许自动路绕开才加 protect。可在同一策略写 `"try":[{"offset":[0,0,2]},{"scale":0.8}]`，原位失败才按顺序试。用 `--status blocked` 查阻断，`--status resolved` 查退让结果。
-- [沿曲线挂接](docs/mount.md)用 `mount` 看短用法，`mount --example` 开始，悬挂件加 `"pin":"top"` 自动对齐顶面，`frames FILE ID 0.4 0.8` 取得和扫掠同源的姿态。
-- [大地图分层读取](docs/atlas.md)用 `python3 scripts/atlas.py index PLAN NEW`，再用 overview NEW 或 query NEW --near X Z R，唯一命中可用 `edit NEW DRAFT --id ID --params @PATCH` 局部试改，`diff NEW DRAFT --local` 查同链净变化，`verify DRAFT FULL` 正式采用。改路或共享规则时用 impact 预判，`update NEW PLAN NEXT` 全局规划并复用未变分区，diff 可独立复核。
+- [沿曲线挂接](docs/mount.md)用 `mount` 看短用法，`mount --example` 开始，用 `"stations":{"count":12}` 或 `"stations":[{"key":"main","at":0.51}]` 替换 at 来挂一批，悬挂件加 `"pin":"top"` 自动对齐顶面，`frames FILE ID 0.4 0.8` 取得和扫掠同源的姿态。
+- [大地图分层读取](docs/atlas.md)用 `python3 scripts/atlas.py index PLAN NEW`，再用 overview NEW 或 query NEW --near X Z R，唯一命中可用 `edit NEW DRAFT --id ID --params @PATCH` 局部试改，`diff NEW DRAFT --local` 查同链净变化，`verify DRAFT FULL` 正式采用。改路或共享规则时用 impact 预判，`update NEW PLAN NEXT` 全局规划并复用未变分区，diff 可独立复核。用 `python3 scripts/atlas.py pack INDEX NEW [--reuse OLD]` 生成独立区包，草稿仍须 verify。
 
 - 用 `method-save FILE NAME@VERSION --about '{"tags":["沿线部件"]}'` 收录[可重算配方与区域方法](docs/methods.md)，仅区域计划可用 `--freeze` 固定采样点。复制 methods 中对应文件到空项目，用 search 找到后 `method-use NAME@VERSION NEW [@PATCH]`。
 

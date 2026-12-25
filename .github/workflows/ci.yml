@@ -43,6 +43,8 @@ jobs:
           python3 scripts/road_test.py
           python3 scripts/method_test.py
           python3 scripts/atlas_test.py
+          python3 scripts/atlas_pack_test.py
+          python3 scripts/delivery_test.py
           python3 scripts/tile_test.py
           python3 scripts/drift_test.py
           python3 scripts/preserve_test.py
@@ -69,4 +71,5 @@ jobs:
         run: |
           python -m pip install numpy==2.0.2 pillow==11.3.0
           python scripts/observation_test.py
+          python scripts/delivery_test.py --observe
           python scripts/inspection_test.py

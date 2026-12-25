@@ -2,13 +2,17 @@
 
 MoonAssetForge 是给 Coding Agent 用的 MoonBit 三维建造工具。先从项目里找到可复用的部件，按地基和规则布置，把布置结果封装成新单元，再按稳定 ID 精修其中一个物体。可按区生成布局、带顶点色的 OBJ，或给实时宿主的共享网格、实例和材质清单。
 
-运行 `moon run cmd/forge --target native -- guide` 看当前项目。给 `guide` 追加文件名可区分配方、计划和世界，按[接手速查](docs/quick.md)选下一步。接手已有场景时，另看[项目结构与改稿入口](docs/architecture.md)，确认下一次重建从哪份文件开始、局部精修应保存在哪里。
+在仓库根运行 `moon run cmd/forge --target native -- guide --short`。按用途查 `search 关键词`，已有文件或目录用 `guide --short PATH`，跟随返回的 next。见[接手速查](docs/quick.md)。
+
+## 按任务展开
+
+完整 `guide [FILE]` 查看项目和输入详情。现有项目的来源选择和重建见[结构与改稿入口](docs/architecture.md)。
 
 **第一次接手项目**　先用 [search](docs/search.md) 查项目、规则和作者收录的版本。运行 `moon run cmd/forge --target native -- search 沿路`，按返回的 `next` 取可运行配方。搜 `search 海蓝坐垫` 可以找到上一位作者调过的餐椅。用 `place` 放入新场景，用 `borrow` 改当前选择，用 [adopt](docs/adopt.md) 让整条规则今后也用这一版。多层资产要一起移动，在后续摆位写 [follow](docs/layers.md) 共用前一条规则的位置。详见[跨场景使用](docs/handoff.md)。
 
-[大地图分层读取](docs/atlas.md)用 `python3 scripts/atlas.py index PLAN NEW`，再用 overview NEW 或 query NEW --near X Z R，唯一命中可用 `edit NEW DRAFT --id ID --params @PATCH` 局部试改，`diff NEW DRAFT --local` 查同链净变化，`verify DRAFT FULL` 正式采用。改路或共享规则时用 impact 预判，`update NEW PLAN NEXT` 全局规划并复用未变分区，diff 可独立复核。
+[大地图分层读取](docs/atlas.md)用 `python3 scripts/atlas.py index PLAN NEW`，再用 overview NEW 或 query NEW --near X Z R，唯一命中可用 `edit NEW DRAFT --id ID --params @PATCH` 局部试改，`diff NEW DRAFT --local` 查同链净变化，`verify DRAFT FULL` 正式采用。改路或共享规则时用 impact 预判，`update NEW PLAN NEXT` 全局规划并复用未变分区，diff 可独立复核。用 `python3 scripts/atlas.py pack INDEX NEW [--reuse OLD]` 生成独立区包，草稿仍须 verify。
 
-用 `mount` 看[沿曲线装配](docs/mount.md)和单件改色短例。用 `method-save FILE NAME@VERSION --about '{"tags":["沿线部件"]}'` 收录[可重算配方与区域方法](docs/methods.md)，仅区域计划可用 `--freeze` 固定采样点。复制 methods 中对应文件到空项目，用 search 找到后 `method-use NAME@VERSION NEW [@PATCH]`。
+用 `mount` 看[沿曲线装配](docs/mount.md)和单件改色短例，挂一批可用 `"stations":{"count":12}` 替换 at。用 `method-save FILE NAME@VERSION --about '{"tags":["沿线部件"]}'` 收录[可重算配方与区域方法](docs/methods.md)，仅区域计划可用 `--freeze` 固定采样点。复制 methods 中对应文件到空项目，用 search 找到后 `method-use NAME@VERSION NEW [@PATCH]`。
 
 **先搭地形和道路**　运行 `moon run cmd/forge --target native -- land --example` 取[整图规划输入](docs/land.md)。起伏地面能自动采样，给道路两个端点可绕开禁区和保护对象。也能单独接管高度表、折线或跨区避让，[先查可用地和预检](docs/intent.md)用 `land PLAN --space @FILE` 和 `land PLAN --preflight`。用 land.intent 指定必留和允许的退让，再用 `world-plan` 输出各区。
 
@@ -187,6 +191,8 @@ python3 scripts/intent_test.py
 python3 scripts/road_test.py
 python3 scripts/method_test.py
 python3 scripts/atlas_test.py
+python3 scripts/atlas_pack_test.py
+python3 scripts/delivery_test.py
 python3 scripts/tile_test.py
 python3 scripts/drift_test.py
 python3 scripts/preserve_test.py
@@ -209,6 +215,12 @@ python3 scripts/journey/test_notes.py out/tide/story.json
 ```
 
 以上脚本使用 Python 3.9+ 标准库。另在[观察器环境](docs/observation.md)运行 `python3 scripts/observation_test.py` 和 `python3 scripts/inspection_test.py`。前面的独立回归脚本在临时目录独立读取 OBJ、布局与失败样例。后续步骤会在 `out/transfer` 和 `out/tide` 更新示例。完整演示、可选渲染、实测版本及限制见[验收记录](docs/verification.md)与[复用实测](docs/creation-review.md)。
+
+### 复跑首版联合验收
+
+在仓库根目录运行 `python3 scripts/delivery_test.py --keep out/joint --repeat 5`，选择已存在的父目录和未使用的输出名。在[观察器环境](docs/observation.md)可追加 `--observe`，对原稿、换形、再改色的实包用同一机位复查。
+
+查看输出中的 `cost.json` 核对短回包字节、声明长度、接手命令、读区和打包次数及耗时中位数。逐件与批量的 OBJ 在 `single/` 和 `many/`。从 `approved/plan.json` 继续改三区计划，从 `recipient/retouched/result.json` 继续改新项目。全量与复用实包分别见 `full0/`、`incremental0/`。复用仍核验整份快照，详见[大图复跑和边界](docs/atlas.md)。
 
 ## 从 MoonBit 调用
 
