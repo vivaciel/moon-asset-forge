@@ -32,6 +32,8 @@ d=$(mktemp -d)
 
 ## 原稿与生成物
 
+要同时保存邻区、道路接触与各批次的规则和资产依赖，使用 [world-plan PLAN NEW --snapshot](atlas.md#无-python-读取规划结果)。普通 world-plan 跳过这份索引。
+
 - `plan.json` 保存输入的 JSON 内容。要修改道路、分区、种子或让精修随全局键一起重新分区，改这份输入的副本，再对新目录运行 world-plan。全局 edits 填完整路径和资产，例子在 lights/mark2 上改色。
 - `slots.json` 的 slots 按主层及跟随层记录每个根的区键、完整 id、batch、key、实际资产、派生种子、世界姿态和 rule 或 follow。按 batch 在原稿 scene 查空间和参数。命令的 positions 只计主槽，roots 包含跟随层，instances 再计子件。stdout 只显示前三条规划警告。
 - `world.json` 保存区变换、实际模板路径和按区分配的普通 edits。`zones/区键.json` 将主层规则的结果保存成[局部 slots](slots.md)，保留原有 mix、follow、override、资产与项目 ref。用原有 world、world-pack、locate、world-focus 操作。单区导出只需本区模板及相关依赖。要跨项目独立重放，仍需冻结所用模板和保留实现版本。

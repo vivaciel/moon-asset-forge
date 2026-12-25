@@ -1,8 +1,83 @@
-# 本地验收记录
+# 验收记录
+
+## 当前可复现版本
+
+2026-12-25。先读[申报逐项对照](release-plan.md)，再按 [README](../README.md#第一次运行) 从新目录跑。当前交付以原生 CLI 和库为准。下表分开列出实际检出的代码。后续只改说明和展示图的提交可用 `git diff --stat 3ba57ce HEAD` 复核。
+
+| 版本 | 实际环境 | 结果 |
+| --- | --- | --- |
+| [公开 3cf9b25](https://github.com/vivaciel/moon-asset-forge/commit/3cf9b25a04f1567c5146df18aef192579c10dda4) | GitHub 匿名完整克隆，macOS 26.6 arm64 | 首次更新索引至默认小院导出 49.084 秒。格式和严格检查通过，native 和默认后端各 91/91，原 CI 49 条标准库命令及 4 条图像命令通过。另跑带图选稿和浏览器检查 |
+| 同一公开提交 | [Ubuntu 26.04.1，verify 作业](https://github.com/vivaciel/moon-asset-forge/actions/runs/51777656491/job/160069470328) | 日志显示同版 moon、moonc、x，格式、严格检查、native 91/91、标准库及图像回归成功。图像步骤用 CPython 3.12.16。未从该日志推断默认后端或本轮新脚本通过 |
+| 候选代码 3ba57ce | 第二次匿名完整克隆，再用 Git bundle 导入两个本地提交，分离检出。另一套空 HOME 和缓存，macOS 26.6 arm64 | 首页准备至两次导出 42.804 秒，格式、严格检查、native 95/95、默认 95/95。49 条标准库和 5 条可选图像命令通过。额外复验见下文。运行后 git status 无变动 |
+| 候选代码的 Linux | 本机未安装 Linux 容器或虚拟机运行器，未推送 | **待验证**。授权推送后核对同一 SHA 对应的 [Actions](https://github.com/vivaciel/moon-asset-forge/actions) 日志。不能沿用公开旧版的勾选 |
+
+两次均使用现有工具链的 bin、include、lib 和 share 副本，独立 HOME、包索引和依赖目录。未复制原开发目录的 `out`、`_build`、`.mooncakes`、未提交文件或私有输入。未验证从空白操作系统安装编译器。工具链为 moon / moonrun 0.1.20261218、moonc v1.0.0-rc3+59b6157b9、Apple clang 21.0.0、Git 2.50.1、moonbitlang/x 0.5.10。Python 3.9.6。计时含下载依赖，不含安装工具链、克隆或渲染，网络和硬件会影响结果。CI 安装通道会更新，复现时保存 `moon version --all`。
+
+## 验证顺序
+
+先运行 README 的小院流程，再按需求分层。下面的标准回归会重建 out/tide 和 out/transfer，请在测试副本中运行。脚本依赖 assert，勿开启 Python 优化模式。
+
+```sh
+sh scripts/verify.sh core
+sh scripts/verify.sh
+```
+
+第二条已包含第一条。它们和 [CI](../.github/workflows/ci.yml) 共用[同一清单](../scripts/verify.sh)。标准流程含 15 组 [acceptance.py](../scripts/acceptance.py) 检查、跨配方、冻结、实包、规划和编辑。真实失败样例返回非零，包括 `show forge/brick@latest` 缺精确版本、`yard 3` 越界和 `build examples/vegetation-external.json out/no-mesh` 缺 game/pine。手记测试最后一条示例返回 blocked 是预期的保留冲突，以测试进程退出码为准。
+
+**隔离 Python**　先确认 NumPy、Pillow、Trimesh 均不可导入。完成标准流程后，以绝对路径运行已编译的 forge，可执行文件搜索路径只设为不存在的目录。独立生成八个最小配方并 check，执行两版小院 build、外部植被 layout、星盘 freeze 和 build、地形规划与分区快照。两院、星盘的 OBJ 和布局及植被布局与正常路径的对应文件逐字节一致。编译与依赖下载仍需正常 PATH。
+
+```sh
+forge="$PWD/_build/native/debug/build/cmd/forge/forge.exe"
+PATH=/nonexistent "$forge" build examples/courtyard.json out/no-python
+cmp out/base/scene.obj out/no-python/scene.obj
+cmp out/base/layout.json out/no-python/layout.json
+```
+
+## 重建首页图片
+
+此步骤可选。先用 README 导出两版 OBJ，在仓库根执行。已在新虚拟环境从发行包安装。图像层 CI 用 setup-python 安装到当前运行器，调用同一个 images 入口。
+
+```sh
+python3 -m venv out/viewer
+out/viewer/bin/python -m pip install trimesh==4.12.2 numpy==2.0.2 pillow==11.3.0
+out/viewer/bin/python scripts/preview.py out/base/scene.obj --compare out/wide/scene.obj --output out/compare.png
+PATH="$PWD/out/viewer/bin:$PATH" sh scripts/verify.sh images
+```
+
+目标是让读者看清宽度和围墙数量的联动，保留入口、路面和棚顶。两稿共用 [preview.py](../scripts/preview.py) 默认视向 [0.39, 0.88, 1]、取景和光照。参考图直接采用 out/compare.png。旧文档单幅图使用早期渲染结果，不要求与现版 PNG 相同。Trimesh 对两份网格的顶点色、面绕序、三角形非零面积检查通过。标准库另查 OBJ 索引、坐标范围与布局。把宽院 gateTree 冠色从 [211,109,42] 改为 [45,120,90] 后，1,970 条实例记录中仅该树变化，OBJ 中 18 行改变。
+
+| 本次 macOS 文件 | SHA-256 |
+| --- | --- |
+| out/base/scene.obj | `8cf18bfed63fcfaef19409575e06acd99721ef5ec56eecfc1093e5e871d97382` |
+| out/base/layout.json | `4fd3baf74e11de932b1bbc322664e2d0cd32f6484ca2f472fd7363fb5eab8f8d` |
+| out/wide/scene.obj | `a52b8836601f53e3ed220929e2461b3ccc1b3d3b8b116357041a7a408c211feb` |
+| out/wide/layout.json | `9aba56cb8a959dc32f2e1b4a89c9af77f78642ce580f7fd66b3889001983c889` |
+| out/compare.png | `78a2b8b5bdee9b6e76e23b342a5c127405b369a1060ae5d3de65e43a838d093c` |
+
+## 回归、性能与边界
+
+- 纯 MoonBit 新增四项测试。[邻区和依赖](../tests/topology_test.mbt)检查旋转、缩放、共边、角点、重叠拒绝、道路别名、跟随和嵌套资产。[路面接触](../library/land/contacts_test.mbt)检查跨行误连、宽路与稠密图超限。首次迁移发现 contacts 多一层数组、默认字符串排序不同、内部 terrain 混入作者批次，修复后重跑。
+- 复用 [atlas_test.py](../scripts/atlas_test.py) 的 plan、layers、large、shift 数据分别交给两版。在 128 区、23,967 个根实例的 large 上，交替调用两版 Atlas index 各五次。命令内 ms 中位数为 1,303.08 → 1,292.12，区间 1,284–1,317 与 1,281–1,313，差异落在波动内。未单独计 Python 启动。首次小图新二进制启动曾达 1.33 秒，复跑约 19 毫秒。不可由此推断冷启动或通用加速。
+- 排除各版运行时指纹、摘要清单、文件时间戳和新增 topology.json 后，large 与 shift 每套 521 份旧有数据语义相同，各有 520 份字节相同，catalog 的对象次序和数字写法可变。四套输入的 overview、普通查询、near 查询去除计时、读取统计及目录前缀后一致。独立回归确认单件试改复用 127 区，道路改线复用 96 区，全量与复用版已逐区比较 384 个包文件、24,127 个实例。详情见 [Atlas](atlas.md)。
+- 小院两版、跨配方路段、精修星盘的布局和 OBJ、外部植被布局与公开版本字节相同。完整 Git 历史下运行 `python3 scripts/compare_legacy.py`，与 e66ead0 的 11 份旧布局及 9 份 OBJ 相同。[进阶指南](guide.md)和 [SKILL](../SKILL.md) 的 shell 示例分别在独立源码目录复跑。
+- 加跑 [扩展与河港](game-review.md#本地复跑)、[离线回顾](../scripts/journey/README.md) 的构建与探针、`scenes.py --three` 和[装配检查](inspection.md)的 WebGL 对照。Three.js 0.174.0、Node 24.24.0、Playwright 1.58.2 和 Chrome 159.0.8154.108。四稿手记、漫游、窄屏模拟和同机位材质复查通过。未做手机实机、游戏引擎性能或全部历史成本研究。
+
+## 常见问题
+
+- 找不到 moon 时检查 PATH。旧工具链不认识 moon.mod 时，对照上面的版本和[安装页](https://www.moonbitlang.com/download)。首次访问包索引失败时，确认网络可用再执行 `moon update`。
+- 输出目录上级须存在。build 重用目录会覆盖同名文件。layout 不清理旧 OBJ。精修和 Atlas 的工作目录用新名字。
+- `missing exact version` 用 list 查登记的完整版本。`stale target` 重新 find 核对路径和资产。`missing mesh` 可先用 layout，或提供能实际绘制的模型。
+- 用 `moon run cmd/forge --target native --` 加子命令，或按指南先设置 forge 路径。仓库不要求全局安装同名命令。
+
+---
+
+# 历史验收记录
+
+以下按当时版本保留。11、18、43、46 等数量、README 脚本数和当时未跑的 CI 都是阶段快照。当前结果见[本页开头](#当前可复现版本)。
 
 ## 2026-12-25 玩家视角与实例归因
 
-在仓库根运行。用下文预览环境中的 Python 3.9.6、NumPy 2.0.2 和 Pillow 11.3.0。保留结果时追加 `--keep 新目录`，具体用法和比例分母见[观察与改稿](observation.md)。本地通过格式检查、native 严格检查、46 项单测、README 七个标准库脚本、带图选稿与以下观察测试。新增的 Linux CI 步骤未远程运行。
+在仓库根运行。用下文预览环境中的 Python 3.9.6、NumPy 2.0.2 和 Pillow 11.3.0。保留结果时追加 `--keep 新目录`，具体用法和比例分母见[观察与改稿](observation.md)。本地通过格式检查、native 严格检查、46 项单测、README 七个标准库脚本、带图选稿与以下观察测试。该轮新增 Linux 步骤时尚无对应远端记录。
 
 ```sh
 out/viewer/bin/python scripts/observation_test.py
@@ -55,7 +130,7 @@ macOS arm64，moon 和 moonrun 0.1.20261218、moonc v1.0.0-rc3+59b6157b9、moonb
 
 2026-12-24 在 macOS arm64 上验证，代码修订为 `1b96a64`。使用官方默认安装通道，`moon 0.1.20261218 (6ec65ea)`、`moonc v1.0.0-rc3+59b6157b9`、`moonrun 0.1.20261218`、`moonbitlang/x@0.5.10`。默认通道当日提供的编译器带 rc3 标记。复现比较限同一工具链和环境。
 
-## 怎样复跑
+## 原型复跑方式
 
 按 [README](../README.md) 安装工具链。在项目根目录运行下列命令。最后两行会生成示例文件。
 
@@ -69,7 +144,7 @@ moon run cmd/forge --target native -- build examples/courtyard.json out
 moon run cmd/forge --target native -- layout examples/vegetation-external.json out/trees
 ```
 
-从 Git 导出源码到临时目录，未复制工作区的 `_build`、`.mooncakes` 或 `out`。第二次演练还使用了独立 HOME 和空的包索引、依赖缓存，复用已安装的编译器、标准库及头文件。实际重新下载依赖后，格式、编译、11 个 MoonBit 测试和三组 CLI 验收检查均通过。默认后端的 `moon test` 也通过。这是本地源码演练，公开仓库克隆、Linux CI 和 Mooncakes 发布均未验证。
+从 Git 导出源码到临时目录，未复制工作区的 `_build`、`.mooncakes` 或 `out`。第二次演练还使用了独立 HOME 和空的包索引、依赖缓存，复用已安装的编译器、标准库及头文件。实际重新下载依赖后，格式、编译、11 个 MoonBit 测试和三组 CLI 验收检查均通过。默认后端的 `moon test` 也通过。该次原型演练只覆盖本地源码，不含公开克隆、Linux CI 或 Mooncakes 发布。
 
 | 小院文件 | SHA-256 |
 | --- | --- |

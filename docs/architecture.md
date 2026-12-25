@@ -83,7 +83,7 @@ flowchart TD
 | --- | --- |
 | 算法契约、部件与登记 | [registry.mbt](../registry.mbt)、[parts.mbt](../parts.mbt) 定义公共契约。[library](../library/) 放算法，[project/catalog.mbt](../project/catalog.mbt) 装配目录，[project](../project/) 存放项目定义与扩展 |
 | 引用、位置与实例 | [project.mbt](../recipe/project.mbt) 展开引用，[layout.mbt](../recipe/layout.mbt) 和 [slots.mbt](../recipe/slots.mbt) 处理布局与点位，[scene.mbt](../recipe/scene.mbt) 的 `assemble` 让普通组合与规划共用装配逻辑 |
-| 划区、构建与审计 | [Project::world_plan](../recipe/world_plan.mbt) 按主位置划区，再逐区核对世界姿态和局部姿态的构建结果。[Zone::build](../recipe/world.mbt) 构建单区，[World::audit](../recipe/audit.mbt) 比较两稿 |
+| 划区、构建与审计 | [Project::world_plan](../recipe/world_plan.mbt) 按主位置划区，再逐区核对世界姿态和局部姿态的构建结果。快照复用实际区界、[路面接触](../library/land/contacts.mbt)和[批次依赖](../recipe/topology.mbt)写出 topology.json。[Zone::build](../recipe/world.mbt) 构建单区，[World::audit](../recipe/audit.mbt) 比较两稿 |
 | 文件、宿主与观察 | [cmd/forge](../cmd/forge/) 负责命令和文件读写。[资源包](pack.md) 交给宿主使用。[zone_coverage.py](../scripts/zone_coverage.py) 为 [observe](../scripts/observe.py) 和 [sightline](../scripts/sightline.py) 判断分区覆盖。改分区变换时同步核对 MoonBit 与 Python 的矩形计算 |
 
 [规划预算](world-plan.md#预算与复测)按层检查。单次布局或一批外部点位最多 20,000 个位置，整份规划最多 200,000 个顶层根实例（含跟随层）和 4,096 个区，每区最多展开 20,000 个节点。建网格、宿主内存、加载时间和帧率要另外测量。

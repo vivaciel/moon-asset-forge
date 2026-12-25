@@ -1,6 +1,6 @@
 # 接手速查
 
-在目标项目目录运行 `forge guide --short`。找能力用 `forge search 挂接`。手头有文件或目录就用 `forge guide --short PATH`，例如 `forge guide --short examples/weave.json`。
+首次安装见[首页](../README.md#第一次运行)。按 [SKILL](../SKILL.md#先拿下一步) 设置可执行文件路径，以下 `forge` 代指 `"$forge"`。在目标项目目录运行 `forge guide --short`。找能力用 `forge search 挂接`。手头有文件或目录就用 `forge guide --short PATH`，例如 `forge guide --short examples/weave.json`。
 
 按 `provide` 替换作者需提供的值，再把 `next` 数组逐项传给 forge。以 `python3` 开头的数组直接运行。先看 `scope` 和 `unchecked`，按需读 `more`。路径含空格也保留为一个参数。
 

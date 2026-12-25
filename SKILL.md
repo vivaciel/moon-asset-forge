@@ -5,7 +5,20 @@ description: 在 MoonAssetForge 中查找、编写和复用 MoonBit 部件与布
 
 ## 先拿下一步
 
-在工具仓库运行 `moon build --target native --debug`。以下 forge 指该仓库的 `_build/native/debug/build/cmd/forge/forge.exe`。在目标项目使用 `forge guide --short` 起步，`forge search 关键词` 查能力，`forge guide --short PATH` 接手文件或目录。按 next 操作，变量看 provide。
+要复现小院，直接走 [README 三步](README.md#第一次运行)。要接手创作，在工具仓库根执行下列命令，切换项目后仍可用同一可执行文件。
+
+```sh
+export PATH="$HOME/.moon/bin:$PATH"
+moon build --target native --debug
+forge="$PWD/_build/native/debug/build/cmd/forge/forge.exe"
+"$forge" guide --short
+"$forge" list 双砖
+"$forge" show paths:panel@1 --brief
+```
+
+下文 `forge` 表示 `"$forge"`。项目根由当前工作目录决定。用 `search 关键词` 查能力，用 `guide --short PATH` 接手文件，先读 next 和 provide。只跑 CLI 不需要 Python。需要真实分区边界、邻区、道路接触和批次依赖时用 `world-plan PLAN NEW --snapshot` 读 NEW/topology.json。带分片缓存的 [Atlas](docs/atlas.md) 和观察器另用 Python。
+
+[最小配方](#从白盒到精修) · [已有场景](#接手已有场景) · [单件精修](#单件精修) · [跨配方](#在另一份配方引用已有路段) · [按任务查案例](docs/guide.md)
 
 ## 按需查详细用法
 
