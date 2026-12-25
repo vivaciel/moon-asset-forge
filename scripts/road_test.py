@@ -47,6 +47,24 @@ def routing(d):
     print("OK  18 routed cells, 11 path samples equal explicit path, alias and slots, unchanged upstream, cycle and missing road")
 
 
+def defaults(d):
+    for i,(asset,width,count) in enumerate([("forge/block@1",2,25),("forge/tree@1.0.0",6,33),("studio/house@1",6,33)]):
+        data=dict(format=1,seed=11,zones=dict(width=112,depth=40,columns=2,rows=1),
+                  land=dict(roads=[dict(id="lane",points=[[5,21],[105,21]],width=width)]),
+                  assets=[dict(id="part",source=asset)],
+                  scene=[dict(id="edge",asset="part",space="lane",rule="studio/frontage@1")])
+        reply=plan(d,"auto"+str(i),data)
+        assert reply["skipped"]==0 and len(live(d/("auto"+str(i))))==count
+    data["scene"][0].update(reserve=[6,12,6],params=dict(side="left"))
+    data["land"].update(gap=1)
+    assert plan(d,"reserve",data)["skipped"]==0
+    placed=live(d/"reserve")
+    assert len(placed)==14 and placed["edge/mark0"]["world"]["position"][2]==14
+    data["scene"][0]["params"]["side"]=3
+    assert plan(d,"explicit",data)["skipped"]==14
+    print("OK  auto frontage on roads 2/6 m, reserved 6 m with gap, explicit overrides")
+
+
 def frontage(d):
     data=get("land","--example")
     data.update(zones=dict(width=64,depth=32,columns=2,rows=1))
@@ -106,3 +124,4 @@ if __name__=="__main__":
             dest.mkdir()
         routing(dest)
         frontage(dest)
+        defaults(dest)

@@ -138,7 +138,14 @@ fn road_pass(
           }
           @forge.vec(x, 0, z)
         })
-        cache[road] = @forge.Polyline::new(points) catch {
+        let width = @forge.num(paths[road], "width")
+        let gap = @forge.number(
+          m.get_or_default("gap", 0),
+          "land.gap",
+          0,
+          10000,
+        )
+        cache[road] = field.surface.road_path(points, width, gap) catch {
           @forge.Invalid(msg) =>
             raise @forge.Invalid("road/" + road + ": " + msg)
           e => raise e

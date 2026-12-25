@@ -171,9 +171,11 @@ pub(all) struct Plan {
 pub fn Plan::validate(Self, String) -> Unit raise
 
 type Polyline
+pub fn Polyline::clearance(Self) -> (Double, Double)
 pub fn Polyline::length(Self) -> Double
 pub fn Polyline::new(Array[Vec]) -> Self raise
 pub fn Polyline::sample(Self, Double) -> PathSample raise
+pub fn Polyline::with_clearance(Self, Double, Double) -> Self raise
 
 type Runtime
 pub fn Runtime::new(Map[String, Entry], patch? : (String, String) -> Map[String, @json.Json] raise) -> Self

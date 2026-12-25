@@ -198,8 +198,7 @@ pub fn Surface::pave(
       0.000001,
       self.width.min(self.depth),
     )
-    let rx = ((width / self.dx - 1) / 2 - 1.0e-10).ceil().to_int().max(0)
-    let rz = ((width / self.dz - 1) / 2 - 1.0e-10).ceil().to_int().max(0)
+    let (rx, rz) = self.road_radii(width)
     fn free(p : Int32) -> Bool {
       let x = p % self.nx
       let z = p / self.nx
@@ -273,4 +272,37 @@ pub fn Surface::pave(
       "mode": "line",
     })
   }
+}
+
+///|
+fn Surface::road_radii(self : Surface, width : Double) -> (Int32, Int32) {
+  let rx = ((width / self.dx - 1) / 2 - 1.0e-10).ceil().to_int().max(0)
+  let rz = ((width / self.dz - 1) / 2 - 1.0e-10).ceil().to_int().max(0)
+  (rx, rz)
+}
+
+///|
+/// Maximum projected half-width of the rectangular paved cells along a path.
+pub fn Surface::road_path(
+  self : Surface,
+  points : Array[@forge.Vec],
+  width : Double,
+  gap : Double,
+) -> @forge.Polyline raise {
+  let path = @forge.Polyline::new(points)
+  guard width.is_finite() && width > 0 && width <= self.width.min(self.depth) else {
+    raise @forge.Invalid("invalid road width")
+  }
+  let (rx, rz) = self.road_radii(width)
+  let x = (rx.to_double() + 0.5) * self.dx
+  let z = (rz.to_double() + 0.5) * self.dz
+  let mut half = 0.0
+  for i in 1..<points.length() {
+    let d = points[i].plus(points[i - 1].times(-1))
+    let horizontal = @math.hypot(d.x, d.z)
+    if horizontal > 0 {
+      half = half.max((x * d.z.abs() + z * d.x.abs()) / horizontal)
+    }
+  }
+  path.with_clearance(half, gap)
 }

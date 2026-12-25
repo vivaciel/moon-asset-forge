@@ -103,6 +103,25 @@ pub fn Mesh::map_vertices(
 struct Polyline {
   points : Array[Vec]
   distances : Array[Double]
+  corridor : (Double, Double)
+}
+
+///|
+/// Horizontal half width of the reserved strip and requested gap in metres.
+pub fn Polyline::clearance(self : Polyline) -> (Double, Double) {
+  self.corridor
+}
+
+///|
+pub fn Polyline::with_clearance(
+  self : Polyline,
+  half_width : Double,
+  gap : Double,
+) -> Polyline raise {
+  guard half_width.is_finite() && gap.is_finite() && half_width >= 0 && gap >= 0 else {
+    raise Invalid("path: expected finite nonnegative width and gap")
+  }
+  { ..self, corridor: (half_width, gap), }
 }
 
 ///|
@@ -120,7 +139,7 @@ pub fn Polyline::new(points : Array[Vec]) -> Polyline raise {
     }
     distances.push(total)
   }
-  { points: points.copy(), distances, }
+  { points: points.copy(), distances, corridor: (0, 0), }
 }
 
 ///|

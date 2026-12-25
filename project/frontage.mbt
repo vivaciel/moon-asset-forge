@@ -35,7 +35,31 @@ fn frontage(
   guard space is Path(path) else { raise @f.Invalid("expected polyline") }
   let face = p["face"]
   let gaps = frontage_gaps(p["gaps"], "gaps")
-  let side = @f.num(p, "side")
+  let (half, gap) = path.clearance()
+  let (length, depth) = if unit.size is Some(s) {
+    if face == "road" {
+      (s.x, s.z)
+    } else if face == "tangent" {
+      (s.z, s.x)
+    } else {
+      (s.x + s.z, s.x + s.z)
+    }
+  } else {
+    let d = 2.0 * unit.radius.unwrap_or(0.0)
+    (d, d)
+  }
+  let settings = p.copy()
+  if p["spacing"] == "auto" {
+    settings["spacing"] = Json::number((length + gap).max(3))
+  }
+  if p["start"] == "auto" {
+    settings["start"] = Json::number((length / 2).max(1.5))
+  }
+  if p["side"] is String(mode) {
+    let sign = if mode == "left" { -1.0 } else { 1.0 }
+    settings["side"] = Json::number(sign * (half + depth / 2 + gap).max(3))
+  }
+  let side = @f.num(settings, "side")
   if face == "road" && side == 0 {
     raise @f.Invalid("face road needs nonzero side")
   }
@@ -44,10 +68,11 @@ fn frontage(
   } else {
     unit
   }
-  let samples = along(space, rotated, p, seed)
+  let samples = along(space, rotated, settings, seed)
   let result = []
   for i, item in samples.placements {
-    let d = @f.num(p, "start") + i.to_double() * @f.num(p, "spacing")
+    let d = @f.num(settings, "start") +
+      i.to_double() * @f.num(settings, "spacing")
     if gaps.any(range => d >= range.0 - 1.0e-9 && d <= range.1 + 1.0e-9) {
       continue
     }
@@ -97,11 +122,31 @@ fn register_frontage(book : @f.Catalog) -> Unit raise {
     ],
     contract: "Path 的局部 -Z 沿切线或朝向目标，按中心里程留空，实际占地由全局 land 校验。docs/road-space.md",
     fields: {
-      "start": @f.field(Numeric(0, 10000), 1.5, "起始里程"),
-      "spacing": @f.field(Numeric(0.001, 10000), 3, "中心间距"),
+      "start": @f.field(
+        Structured("auto | metres", (v, at) => {
+          if v != "auto" {
+            ignore(@f.number(v, at, 0, 10000))
+          }
+        }),
+        "auto",
+        "起始里程",
+      ),
+      "spacing": @f.field(
+        Structured("auto | metres", (v, at) => {
+          if v != "auto" {
+            ignore(@f.number(v, at, 0.001, 10000))
+          }
+        }),
+        "auto",
+        "按占地或预留及净距定中心间距",
+      ),
       "side": @f.field(
-        Numeric(-10000, 10000),
-        3,
+        Structured("right | left | auto | metres", (v, at) => {
+          if v != "right" && v != "left" && v != "auto" {
+            ignore(@f.number(v, at, -10000, 10000))
+          }
+        }),
+        "right",
         "有符号侧偏，沿路径面向前方时正右负左",
       ),
       "includeEnd": @f.field(Flag, false, "包含命中的终点"),
