@@ -1,15 +1,16 @@
 """Compare one target along a fixed set of player cameras, without averaging away losses."""
 import argparse
+from collections import Counter
 import json
 from pathlib import Path
 
 import numpy as np
 
 if __package__:
-    from .observe import Scene, WorldBounds, observe, read
+    from .observe import Scene, WorldBounds, observe, print_brief, read
     from .perspective import camera
 else:
-    from observe import Scene, WorldBounds, observe, read
+    from observe import Scene, WorldBounds, observe, print_brief, read
     from perspective import camera
 
 
@@ -47,7 +48,8 @@ def measure(scene, key, spec, image, world):
     return report, target, masks.get(key), rgb, reasons
 
 
-def compare(before, after, watch, views, output=None, *, world=None, before_world=None, after_world=None):
+def compare(before, after, watch, views, output=None, *, image=True,
+            world=None, before_world=None, after_world=None):
     """Accept path lists or prepared Scenes. views is an ordered list of named cameras."""
     names = set()
     if not isinstance(views, list) or not views:
@@ -77,8 +79,10 @@ def compare(before, after, watch, views, output=None, *, world=None, before_worl
     if not same_target(old, new, watch):
         shared.append("targetGeometryChanged")
     result = dict(watch=watch, improved=[], regressed=[], unchanged=[], uncertain=[], views=[])
-    if output is not None:
+    render_images = output is not None and image
+    if render_images:
         from PIL import Image
+    if output is not None:
         output = Path(output)
         output.mkdir(parents=True)
 
@@ -87,7 +91,7 @@ def compare(before, after, watch, views, output=None, *, world=None, before_worl
         row = dict(name=name, reasons=shared.copy())
         masks = []
         for side, scene, bounds in (("before", old, before_world), ("after", new, after_world)):
-            report, item, mask, rgb, reasons = measure(scene, watch, spec, output is not None, bounds)
+            report, item, mask, rgb, reasons = measure(scene, watch, spec, render_images, bounds)
             if i == 1:
                 fields = ("packs", "instances", "triangles", "missingCount", "missing")
                 result[side] = {k: report[k] for k in fields}
@@ -95,7 +99,7 @@ def compare(before, after, watch, views, output=None, *, world=None, before_worl
             row[side] = item
             masks.append(mask)
             row["reasons"].extend(f"{side}:{why}" for why in reasons)
-            if output is not None:
+            if render_images:
                 item["image"] = f"{i:03}-{side}.png"
                 Image.fromarray(rgb).save(output / item["image"])
         if not np.array_equal(*masks):
@@ -113,6 +117,77 @@ def compare(before, after, watch, views, output=None, *, world=None, before_worl
     return result
 
 
+def _examples(result, brief, sides, shared):
+    """Bound the number shown, scanning the entire route for late failures."""
+    rows = result["views"]
+    first = {}
+    reasons = Counter()
+    coverage = {s: Counter() for s in sides}
+    for row in rows:
+        first.setdefault(row["change"], row)
+        reasons.update(row["reasons"])
+        for side in sides:
+            target = row[side]
+            if target.get("tiedPixels"):
+                first.setdefault("tie", row)
+            if "coverage" in target:
+                status = target["coverage"]["status"]
+                coverage[side][status] += 1
+                if status != "covered":
+                    first.setdefault(status, row)
+    priority = ("regressed", "uncertain", "missing", "unknown", "tie", "improved", "unchanged")
+    selected = {first[key]["name"]: first[key] for key in priority if key in first}
+    classes = ("regressed", "uncertain", "improved", "unchanged")
+    brief.update(total=len(rows), counts={k: len(result[k]) for k in classes},
+                 omitted=len(rows)-len(selected), reasonCounts=dict(reasons))
+    if not shared:
+        brief["coverageCounts"] = {s: dict(coverage[s]) for s in sides}
+    for key in classes:
+        brief[key] = [name for name, row in selected.items() if row["change"] == key]
+    return selected.values()
+
+
+def brief_sightline(result):
+    """Keep all short routes. On longer routes, count every view before sampling."""
+    sides = ("before", "after")
+    # Coverage is independent of missing meshes. A world comparison without a
+    # manifest is still local even when every camera is classified unchanged.
+    rows = result["views"]
+    coverage = [row[s].get("coverage") for row in rows for s in sides]
+    shared = all(c == coverage[0] for c in coverage)
+    brief = dict(watch=result["watch"])
+    if len(rows) > 8:
+        rows = _examples(result, brief, sides, shared)
+    else:
+        brief.update({k: result[k] for k in ("improved", "regressed", "unchanged", "uncertain")})
+    brief.update(scope="visible pixel counts only",
+                 columns=["beforeVisible", "beforeProjected", "afterVisible", "afterProjected"], pixels={})
+    brief["complete"] = all(result[s]["missingCount"] == 0 for s in sides)
+    for side in sides:
+        if result[side]["missingCount"]:
+            brief[side] = {k: result[side][k] for k in ("missingCount", "missing")}
+    if shared and coverage[0]:
+        brief["coverage"] = coverage[0]
+    for row in rows:
+        name = row["name"]
+        brief["pixels"][name] = [row[s][k] for s in sides for k in ("visiblePixels", "projectedPixels")]
+        issues = {}
+        if row["reasons"]:
+            issues["reasons"] = row["reasons"]
+        for side in sides:
+            t = row[side]
+            fields = {k: t[k] for k in ("nearClipped", "screenClipped", "tiedPixels") if t.get(k)}
+            if not shared and "coverage" in t:
+                brief.setdefault("coverageByView", {}).setdefault(name, {})[side] = t["coverage"]
+            if fields:
+                issues[side] = fields
+        if issues:
+            brief.setdefault("issues", {})[name] = issues
+        if row["change"] == "regressed" and row["after"]["occluders"]:
+            brief.setdefault("mainOccluder", {})[name] = row["after"]["occluders"][0]
+    return brief
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--before", nargs="+", type=Path, required=True)
@@ -122,13 +197,20 @@ def main():
     p.add_argument("--after-world", type=Path, help="after world.json, requires --before-world")
     p.add_argument("--watch", required=True, help="id or zone/id, includes children")
     p.add_argument("--views", type=Path, required=True, help="JSON object with a views array")
+    p.add_argument("--brief", action="store_true",
+                   help="summarize routes over 8 views by counts and examples; -o saves full report.json")
+    p.add_argument("--no-image", action="store_true", help="with -o, save only report.json")
     p.add_argument("-o", "--output", type=Path, help="new directory for per-view PNGs and report.json")
     args = p.parse_args()
     try:
         with np.errstate(over="raise", invalid="raise", divide="raise"):
             result = compare(args.before, args.after, args.watch, read(args.views)["views"], args.output,
-                             world=args.world, before_world=args.before_world, after_world=args.after_world)
-        print(json.dumps(result, ensure_ascii=False, allow_nan=False))
+                             image=not args.no_image, world=args.world,
+                             before_world=args.before_world, after_world=args.after_world)
+        if args.brief:
+            print_brief(brief_sightline(result), args.output)
+        else:
+            print(json.dumps(result, ensure_ascii=False, allow_nan=False))
     except (OSError, ValueError, KeyError, TypeError, ArithmeticError, ImportError, AttributeError) as exc:
         p.error(str(exc))
 

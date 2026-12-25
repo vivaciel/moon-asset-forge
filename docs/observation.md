@@ -2,6 +2,8 @@
 
 [观察器](../scripts/observe.py)直接读取 [Forge pack](pack.md)。原作、别人的项目或自写生成器用同一接口。单机离线，数值检查只需 NumPy，保存图片另需 Pillow。使用[预览环境](verification.md#独立读取与预览)，以下命令在仓库根执行。
 
+**先读短结果**　两条脚本都可以加 `--brief`。省略 `-o` 时只打印数值摘要。加 `--no-image -o NEW` 可把完整报告留给脚本，自己先查异常。见[短报告](#短报告)。
+
 ## 快速查看
 
 ```sh
@@ -19,7 +21,7 @@ JSON
   --source examples/market.json --watch middle/front/shopSign --pick 320 180 -o "$d/gate"
 ```
 
-打开 `$d/gate/view.png`。标准输出和 `report.json` 是同一份 JSON，`camera.json` 可带到下一轮。输出目录必须新建。没有目标名时先不加查询项，看画面与 largest 中可见像素最多的五件。用下面的命令追查招牌附近并复用原机位。
+打开 `$d/gate/view.png`。不加 `--brief` 时标准输出和 `report.json` 是同一份 JSON，`camera.json` 可带到下一轮。输出目录必须新建。没有目标名时先不加查询项，看画面与 largest 中可见像素最多的五件。用下面的命令追查招牌附近并复用原机位。
 
 ```sh
 "$py" scripts/observe.py "$d/base/pack.json" --camera "$d/gate/camera.json" \
@@ -53,6 +55,25 @@ cat "$d/run/selection.json"
 | 1.90 m | 需要总高 3.04 m，预留只有 2.8 m | 拒绝 |
 
 选中的配方在 `$d/run/selected.json`。可继续 focus 它，或用 `batch/rounds/high` 作为下一轮 WORK，再次叠加参数。原稿与副本都是 41,796 个三角形。400 条其他实例记录逐字段不变。仍有 190 个招牌像素被摊位挡住，其余遮挡来自招牌上的装饰。这里只评估这个机位的几何覆盖，没有判定文字可读性或其他位置的游玩效果。
+
+## 短报告
+
+以下复用上面的 `observation_test.py --keep "$d/run"`。两个命令都只计算一次。标准输出是短 JSON，`details` 指向完整 `report.json`，需要逐像素证据图时去掉 `--no-image` 并换新目录。省略 `-o` 时不保存文件，`details` 提示怎样读完整输出。
+
+```sh
+"$py" scripts/observe.py "$d/run/base/pack.json" --camera "$d/run/camera.json" \
+  --source examples/market.json --watch middle/front/shopSign --pick 320 180 \
+  --brief --no-image -o "$d/single"
+"$py" scripts/sightline.py --before "$d/run/base/pack.json" --after "$d/run/final/pack.json" \
+  --watch middle/front/shopSign --views "$d/run/views.json" --brief --no-image -o "$d/route-short"
+```
+
+- 单帧保留 `complete`、同深像素、全部查询和原有的前五命中。用 `zone` 和 `id` 定位。完整报告另有 `find` 和 `focus` 调用参数。本例招牌可见 65 / 1,177，中心命中 `market/row/r0c1`。
+- 路线先查 `regressed`、`uncertain` 和 `issues`。每个机位的 `pixels` 按 `columns` 顺序给出两稿各自的可见、投影像素。台阶为 `[271,330,0,330]`，`mainOccluder` 给出退步机位新稿的首要遮挡者。裁切、同深和投影变化等原因逐项保留。8 个机位以内逐个列出。
+- **超过 8 个机位**先看 `total`、`counts` 和 `omitted`。统计覆盖全程，四个分类的名称数组及像素只列样本。每类取首个机位，额外保留首次漏载、覆盖未知和同深的机位，去重后至多 7 个。`reasonCounts` 统计每种原因，单个机位可有多个原因。要取全体退步机位，读 `details` 指向的完整报告中的 `regressed`。一次 128 机位实测中，最后两处分属未知和退步，首屏列出这两处及 1 处不变，省略 125 处，输出从 5,381 降至 342 个 token。
+- `complete` 只检查包内网格是否齐全。分区还要查 `coverage`。路线各侧、各机位的覆盖信息完全相同时共用一份，否则看 `coverageByView[机位名].before` 和 `.after`。长路线覆盖不同时，另有两侧全程的 `coverageCounts`。没传世界清单时即使 `unchanged`，也要留意 `worldNotProvided`。
+- **可见数相同仍可能退色。** 一次 8 机位实测，两稿招牌颜色不同，8 处都判为 `unchanged`。按 o200k_base 计，完整输出 5,625 个 token，短输出含详情路径 227 个。计量只用于对照，运行脚本不需要分词库。要保护精修，还需核对真实参数、材质或同机位画面。
+- Python 可对现有完整结果调用 `scripts.observe.brief_observation(report)` 和 `scripts.sightline.brief_sightline(result)`，无需再读取包。用 `compare(..., output=目录, image=False)` 只存报告。
 
 ## 同时读两个分区
 

@@ -237,6 +237,41 @@ def observe(packs, spec, watch=(), picks=(), regions=(), source=None, image=True
     return report, frame.rgb.reshape(h, w, 3) if image else None
 
 
+def brief_observation(report):
+    """Project the measured report without recomputing coverage or visibility."""
+    def hit(item):
+        return {k: item[k] for k in ("zone", "id", "pixels") if k in item}
+
+    brief = {k: report[k] for k in ("complete", "tiedPixels", "coverage") if k in report}
+    cam = report["camera"]
+    brief["resolution"] = [cam["width"], cam["height"]]
+    if not brief["complete"]:
+        brief.update(missingCount=report["missingCount"], missing=report["missing"])
+    if report["targets"]:
+        brief["targets"] = []
+        for t in report["targets"]:
+            item = dict(hit(t), status=t["status"], visiblePixels=t["visiblePixels"],
+                        projectedPixels=t["projectedPixels"])
+            for k in ("tiedPixels", "nearClipped", "screenClipped", "unresolved"):
+                if t.get(k):
+                    item[k] = t[k]
+            if t["occluders"]:
+                item["occluders"] = [hit(x) for x in t["occluders"]]
+            brief["targets"].append(item)
+    if report["picks"]:
+        brief["picks"] = [dict(p, hit=hit(p["hit"]) if p["hit"] else None) for p in report["picks"]]
+    if report["regions"]:
+        brief["regions"] = [dict(r, hits=[hit(x) for x in r["hits"]]) for r in report["regions"]]
+    if "largest" in report:
+        brief["largest"] = [hit(x) for x in report["largest"]]
+    return brief
+
+
+def print_brief(brief, output):
+    details = str(output / "report.json") if output else "rerun with --no-image instead of --brief"
+    print(json.dumps(dict(brief, details=details), ensure_ascii=False, allow_nan=False, separators=(",", ":")))
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("packs", type=Path, nargs="+")
@@ -246,9 +281,12 @@ def main():
     p.add_argument("--region", type=int, nargs=4, action="append", default=[], metavar=("X", "Y", "W", "H"))
     p.add_argument("--source", type=Path, help="recipe or world path for find/focus arguments")
     p.add_argument("--world", type=Path, help="world.json for coverage of --watch targets (also inferred from a world --source)")
+    p.add_argument("--brief", action="store_true", help="compact stdout; -o still saves full report.json")
     p.add_argument("--no-image", action="store_true", help="skip Pillow and PNG")
     p.add_argument("-o", "--output", type=Path, help="new directory for view.png and report.json")
     args = p.parse_args()
+    if args.brief and not args.output:
+        args.no_image = True
     if not args.output and not args.no_image:
         p.error("supply -o DIR or --no-image")
     try:
@@ -267,7 +305,10 @@ def main():
                 from PIL import Image
                 Image.fromarray(rgb).save(args.output / "view.png")
             (args.output / "report.json").write_text(data + "\n", encoding="utf-8")
-        print(data)
+        if args.brief:
+            print_brief(brief_observation(report), args.output)
+        else:
+            print(data)
     except (OSError, ValueError, KeyError, TypeError, ArithmeticError, ImportError, AttributeError) as exc:
         p.error(str(exc))
 

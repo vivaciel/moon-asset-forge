@@ -10,9 +10,9 @@ import numpy as np
 from PIL import Image
 
 from focus import ROOT, obj, read, rows, run, save, unchanged
-from observe import Scene, load, observe, linear
+from observe import Scene, brief_observation, load, observe, linear
 from perspective import Frame, unit
-from sightline import compare
+from sightline import brief_sightline, compare
 
 
 def cli(*args, error=None, script="observe.py"):
@@ -68,6 +68,9 @@ def optical_bench(d):
     assert front["visiblePixels"] == 36**2 and back["visiblePixels"] == 40**2 - 36**2
     clear, _ = observe([pack], dict(cam, near=6.1), ["shutter","sensor"])
     assert clear["targets"][0]["status"] == "clipped" and clear["targets"][1]["visibleRatio"] == 1
+    assert brief_observation(clipped)["targets"][0]["nearClipped"]
+    assert brief_observation(report)["picks"][-1]["hit"] is None
+    assert brief_observation(report)["regions"][0]["hits"][0]["id"] == "shutter"
     # Two overlapping triangles in camera space, one at depth 4, one slanted.
     frame = Frame(dict(cam, width=101, height=101), [], 2, False)
     frame.draw(np.array([[[-1,-1,2],[5,-5,10],[0,5,10]],
@@ -101,6 +104,9 @@ def optical_bench(d):
     assert incomplete["targets"][0]["status"] == "unknown" and incomplete["targets"][0]["visibleRatio"] is None
     assert incomplete["targets"][1]["visiblePixels"] == 1600
     assert not (d/"unknown/view.png").exists()
+    short = brief_observation(incomplete)
+    assert not short["complete"] and short["missing"] == incomplete["missing"]
+    assert short["targets"][0]["status"] == "unknown" and short["targets"][0]["unresolved"]
     bad = read(pack)
     bad["meshes"][rows(bad)["shutter"]["mesh"]] = "meshes/absent.json"
     save(d/"optics/missing.json", bad)
@@ -138,6 +144,8 @@ def parent_chain(d):
     run("pack", d/"tie.json", d/"tie")
     tie, _ = observe([d/"tie/pack.json"], cam, keys, [(50,50)])
     assert tie["picks"][0]["tied"] and tie["tiedPixels"] == 400
+    short = brief_observation(tie)
+    assert short["picks"][0]["tied"] and short["targets"][0]["tiedPixels"] == short["tiedPixels"] == 400
     print("OK  yaw, inherited scale, replacement of parent, ambiguous coplanar hits")
 
 
@@ -153,6 +161,9 @@ def zones(d):
     report = cli(*files, *args, "-o", d/"street")
     again = cli(*reversed(files), *args, "--no-image")
     assert report == dict(again, packs=report["packs"])
+    short = cli(*files, *args, "--brief")
+    assert short["picks"][0]["hit"] == dict(zone="b02", id="lights/mark1/shaft")
+    assert "find" not in json.dumps(short) and short["targets"][2]["status"] == "outside"
     group, shaft, other = report["targets"]
     assert group["visiblePixels"] > shaft["visiblePixels"] > 0 and other["status"] == "outside"
     assert group["visibleRatio"] == 1 and shaft["occluders"][0]["id"] == "lights/mark1/socket"
@@ -300,6 +311,13 @@ def route(d):
             with Image.open(d/"route"/row[side].pop("image")) as im:
                 assert im.size == (320,180)
     assert cli(*args, script="sightline.py") == report
+    short = cli(*args, "--brief", "--no-image", "-o", d/"summary", script="sightline.py")
+    assert read(Path(short.pop("details"))) == report and not list((d/"summary").glob("*.png"))
+    assert short == brief_sightline(report)
+    assert short["improved"] == ["入口"] and short["regressed"] == ["台阶"] and short["unchanged"] == ["通道"]
+    assert short["pixels"]["台阶"] == [271, 330, 0, 330]
+    assert short["mainOccluder"]["台阶"] == steps["occluders"][0]
+    save(d/"summary/brief.json", short)
     save(d/"duplicates.json", dict(views=[views[0]]*2))
     cli(*args[:-1], d/"duplicates.json", script="sightline.py", error="unique")
     cli(*args, "-o", d/"route", script="sightline.py", error="exists")
@@ -307,6 +325,21 @@ def route(d):
     cam = dict(read(d/"optics.json"), name="bench")
     base = Scene([d/"optics/pack.json"])
     missing = Scene([d/"bound/pack.json"])
+    # A colour change can pass every visibility check. Keep the scope explicit.
+    tint = dict(id="shutter", asset="shutter", params=dict(color=[207,44,90]))
+    save(d/"tinted.json", dict(read(d/"bench.json"), edits=[tint]))
+    run("pack", d/"tinted.json", d/"tinted")
+    tinted = Scene([d/"tinted/pack.json"])
+    assert not np.array_equal(observe(base, cam)[1], observe(tinted, cam)[1])
+    walk = [dict(cam, name=f"walk{i}", eye=[i*.05,0,0]) for i in range(8)]
+    counts = compare(base, tinted, "shutter", walk)
+    compact = brief_sightline(counts)
+    assert compact["scope"] == "visible pixel counts only"
+    assert compact["unchanged"] == list(compact["pixels"]) == [spec["name"] for spec in walk]
+    assert len(json.dumps(compact)) < len(json.dumps(counts)) / 5
+    save(d/"summary/walk.json", compact)
+    print("OK  brief and full reports agree on eight unchanged counts despite visible recolouring")
+
     failures = {}
 
     def check(first, second, target, reason, spec=cam):
@@ -314,6 +347,14 @@ def route(d):
         assert result["uncertain"] == [spec["name"]], result
         row = result["views"][0]
         assert reason in row["reasons"], row
+        short = brief_sightline(result)
+        assert short["uncertain"] == [spec["name"]]
+        issues = short["issues"][spec["name"]]
+        assert issues["reasons"] == row["reasons"]
+        if reason == "after:tiedPixels":
+            assert issues["after"]["tiedPixels"] == row["after"]["tiedPixels"] > 0
+        if reason == "after:missingModels":
+            assert not short["complete"] and short["after"]["missing"] == result["after"]["missing"]
         failures[reason] = row
         return row
 
@@ -373,6 +414,9 @@ def zone_coverage(d):
     assert alone["complete"] and alone["coverage"]["status"] == "missing"
     assert alone["coverage"]["missingZones"] == ["near"]
     assert alone == cli(far, *args, "--world", world, "--no-image")
+    short = cli(far, *args, "--world", world, "--brief", "--no-image", "-o", home/"summary")
+    assert short["complete"] and short["coverage"] == alone["coverage"]
+    assert read(Path(short.pop("details"))) == alone and short == brief_observation(alone)
     cmd = [home/"rt" if a == "NEW" else a for a in alone["coverage"]["load"]]
     near = Path(json.loads(run(*cmd))["pack"])
     both = cli(far, near, *args, "--world", world, "-o", home/"two")
@@ -390,6 +434,12 @@ def zone_coverage(d):
     assert report["views"][0]["reasons"] == ["before:missingZones", "after:missingZones"]
     assert report["views"][1]["after"]["coverage"]["status"] == "covered"
     cli(*route_args, "--before-world", world, script="sightline.py", error="supply both")
+    short = cli(*route_args, "--brief", "--world", world, script="sightline.py")
+    assert short["coverageByView"]["gate"]["before"] == alone["coverage"]
+    assert short["issues"]["gate"]["reasons"] == report["views"][0]["reasons"]
+    assert short["coverageByView"]["past"]["after"]["status"] == "covered"
+    local_route = cli(*route_args, "--brief", script="sightline.py")
+    assert local_route["coverage"] == local["coverage"] and local_route["unchanged"] == ["gate", "past"]
 
     # No loaded models from the zone beyond the target, or outside its
     # small projected box, are needed. A rotated and scaled near zone
@@ -421,6 +471,33 @@ def zone_coverage(d):
     stale = compare([far, near], [far, off], "far/item", [dict(spec, name="gate")], world=world)
     assert stale["uncertain"] == ["gate"]
     assert stale["views"][0]["after"]["coverage"]["reason"] == "zoneMismatch"
+    assert brief_sightline(stale)["coverageByView"]["gate"]["after"]["reason"] == "zoneMismatch"
+
+    # Two failures at the tail of a long route must survive summarisation.
+    small = dict(spec, width=128, height=72)
+    cameras = [dict(small, name=f"view-{i}", eye=[11,1.6,4], fov=80) for i in range(126)]
+    cameras.extend([dict(small, name="off", target=[-15,1.8,4]), dict(small, name="loss")])
+    save(home/"walk.json", dict(views=cameras))
+    long_args = ["--watch", "far/item", "--views", home/"walk.json", "--brief", "--no-image"]
+    short = cli("--before", off, far, "--after", near, far, "--before-world", clear,
+                "--after-world", world, *long_args, "-o", home/"long", script="sightline.py")
+    full = read(Path(short["details"]))
+    assert short["total"] == len(full["views"]) == 128 and short["omitted"] == 125
+    assert short["counts"] == dict(regressed=1, uncertain=1, improved=0, unchanged=126)
+    assert short["regressed"] == full["regressed"] == ["loss"]
+    assert short["uncertain"] == full["uncertain"] == ["off"]
+    assert short["mainOccluder"]["loss"]["zone"] == "near"
+    assert short["coverageCounts"]["after"] == dict(covered=127, unknown=1)
+    assert short["issues"]["off"]["reasons"] == full["views"][-2]["reasons"]
+    assert len(json.dumps(short, separators=(",", ":"))) < 1800
+    save(home/"long/brief.json", short)
+    # A missing neighbour follows an earlier uncertainty of a different kind.
+    cameras.extend(dict(small, name=f"extra-{i}") for i in range(32))
+    missing = brief_sightline(compare([far], [far], "far/item", cameras, world=world))
+    assert missing["counts"]["uncertain"] == 34 and missing["reasonCounts"]["before:missingZones"] == 33
+    assert missing["coverageByView"]["loss"]["before"]["missingZones"] == ["near"]
+    assert missing["uncertain"] == ["off", "loss"] and len(missing["pixels"]) == 3
+    print("OK  long routes retain tail regression, uncertainty, missing zone and exact route counts")
 
     # The centre ray misses this thin zone. Some target pixels still cross it.
     entries[-1] = dict(id="strip", width=10, depth=.2, recipe="strip.json", position=[0,0,4.3])
