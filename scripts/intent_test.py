@@ -1,0 +1,99 @@
+"""Check author-supplied choices against actual world planning and exports."""
+import argparse
+from copy import deepcopy
+import json
+from pathlib import Path
+import subprocess
+from tempfile import TemporaryDirectory
+
+from focus import ROOT, read, rows, run, save
+from field_test import large_source
+
+
+def cli(*args):
+    return json.loads(run(*args))
+
+
+def gate():
+    data = cli("land","--example")
+    data["land"] = dict(roads=data["land"]["roads"])
+    data["scene"] = data["scene"][-1:]
+    data["scene"][0]["slots"][0]["position"] = [15,0,7]
+    return data
+
+
+def space(d):
+    src = d/"gate.json"
+    data = gate()
+    save(src,data)
+    before = src.read_bytes()
+    ask = dict(size=[2,3],points=[[15,7],[15,12],[0,0],[15,12]])
+    save(d/"ask.json",ask)
+    info = cli("land",src,"--space","@"+str(d/"ask.json"))
+    assert info==cli("land",src,"--space",json.dumps(ask))
+    road,free,edge,same = info["results"]
+    assert road["blockedBy"]=="road/link" and road["blockingBounds"]==[14,6,16,8]
+    assert edge["blockedBy"]=="boundary" and free==same and free["fits"]
+    assert free["position"]==[15,0,12] and info["freeTested"]==2
+    search = dict(size=[2,3],rect=[0,0,32,16],step=1,limit=4)
+    page = cli("land",src,"--space",json.dumps(search))
+    assert page["samples"]==434 and page["tested"]==4
+    assert [r["point"] for r in page["results"]]==[[x,1.5] for x in range(1,5)]
+    assert cli("land",src,"--space",json.dumps(dict(search,rect=[0,0,1,1])))["samples"]==0
+    assert cli("land",src,"--space",json.dumps(dict(search,rect=[0,6,18,9])))["results"]==[]
+    for bad,reason in [
+        (dict(search,step=.0001),"65536"),(dict(search,step=0),"step"),
+        (dict(search,limit=33),"limit"),(dict(ask,size=[0,1]),"width"),
+        (dict(ask,points=[[0,1]]*65),"64"),(dict(ask,points=[[1,2,3]]),"[x,z]"),
+        (dict(search,points=[[1,1]]),"points")]:
+        run("land",src,"--space",json.dumps(bad),error=reason)
+    assert src.read_bytes()==before
+    # Omitted objects leave no invisible footprint. Touching clearance is valid.
+    data["land"]=dict(terrain="hills",step=1,gap=.25,blocks=[[2,2,4,4]])
+    leader=data["scene"][0]
+    leader["reserve"]=1
+    leader["slots"].append(dict(key="other",position=[16.6,0,7]))
+    save(d/"pair.json",data)
+    req=dict(size=[1,1],points=[[16.75,7],[16.749,7],[17.5,7],[2,3]])
+    hit,blocked,far,block=cli("land",d/"pair.json","--space",json.dumps(req))["results"]
+    assert hit["fits"] and far["fits"] and blocked["blockedBy"]=="avenue/gate"
+    assert hit["height"]==cli("land",d/"pair.json","--point","16.75","7")["height"]
+    assert far["position"][1]>0 and far["slotPosition"]==[17.5,0,7]
+    data["scene"].append(dict(id="fresh",asset="pine",slots=[dict(key="hand",position=far["slotPosition"])]))
+    save(d/"insert.json",data)
+    cli("world-plan",d/"insert.json",d/"insert")
+    actual=next(s for s in read(d/"insert/slots.json")["slots"] if s["id"]=="fresh/hand")
+    assert actual["world"]["position"]==far["position"]
+    assert blocked["blockingBounds"]==[14,6,16,8] and block["blockedBy"]=="block/0"
+    run("land",d/"pair.json","--space",json.dumps(dict(req,gap=.1)),error="gap")
+    for flag in ("--example","--grid-example"):
+        line=cli("world-plan",flag)
+        save(d/"raw.json",line)
+        hits=cli("land",d/"raw.json","--space",'{"size":[1,1],"points":[[1,2],[6,1]]}')["results"]
+        assert hits[0]["blockedBy"]=="lights/mark0" and hits[0]["height"] is None
+        if flag=="--example":
+            assert hits[1]["blockedBy"]=="boundary"
+    print("OK  road, block, boundary, gaps, skipped reserve, file input, points, search limits and both plain plans")
+
+
+def large(d):
+    data = large_source()
+    data["land"] = dict(terrain="hills",step=4,gap=.4)
+    save(d/"large.json",data)
+    packet = run("land",d/"large.json","--space",'{"size":[1,1],"rect":[400,100,500,200],"step":1,"limit":4}')
+    reply = json.loads(packet)
+    assert len(packet.encode())<1300 and len(reply["results"])==4
+    print("OK  128 zones, 4 independent openings",len(packet.encode()),"bytes")
+
+
+if __name__=="__main__":
+    parser=argparse.ArgumentParser()
+    parser.add_argument("--keep",type=Path)
+    keep=parser.parse_args().keep
+    subprocess.run(["moon","build","--target","native","--debug"],cwd=ROOT,check=True)
+    with TemporaryDirectory() as t:
+        dest=keep.resolve() if keep else Path(t)
+        if keep:
+            dest.mkdir()
+        space(dest)
+        large(dest)

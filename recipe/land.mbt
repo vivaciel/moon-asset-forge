@@ -125,7 +125,11 @@ priv struct Clearance {
 ///|
 /// Compare reservations in world XZ, independent of which zone will own
 /// the anchor. Only inspect buckets touched by the expanded footprint.
-fn Clearance::conflict(self : Clearance, b : Occupied) -> Occupied? raise {
+fn Clearance::conflict(
+  self : Clearance,
+  b : Occupied,
+  reserve~ : Bool = true,
+) -> Occupied? raise {
   let s = self.surface
   let gap = self.gap
   let l = b.left - gap
@@ -158,17 +162,34 @@ fn Clearance::conflict(self : Clearance, b : Occupied) -> Occupied? raise {
       }
       if self.occupied.get(j * s.nx + i) is Some(bucket) {
         self.work += bucket.length()
+        if self.work > 32000000 {
+          raise @forge.Invalid("land: clearance work budget exceeded")
+        }
         for other in bucket {
-          if l < other.right - 1.0e-8 &&
-            r > other.left + 1.0e-8 &&
-            t < other.front - 1.0e-8 &&
-            end > other.back + 1.0e-8 {
+          if b.overlaps(other, gap) {
             return Some(other)
           }
         }
       }
     }
   }
+  if reserve {
+    self.reserve_box(b)
+  }
+  None
+}
+
+///|
+fn Occupied::overlaps(self : Occupied, other : Occupied, gap : Double) -> Bool {
+  self.left - gap < other.right - 1.0e-8 &&
+  self.right + gap > other.left + 1.0e-8 &&
+  self.back - gap < other.front - 1.0e-8 &&
+  self.front + gap > other.back + 1.0e-8
+}
+
+///|
+fn Clearance::reserve_box(self : Clearance, b : Occupied) -> Unit {
+  let s = self.surface
   for j in s.row(b.back)..<(s.row(b.front) + 1) {
     for i in s.column(b.left)..<(s.column(b.right) + 1) {
       let n = j * s.nx + i
@@ -177,7 +198,6 @@ fn Clearance::conflict(self : Clearance, b : Occupied) -> Occupied? raise {
       self.occupied[n] = bucket
     }
   }
-  None
 }
 
 ///|

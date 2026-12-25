@@ -207,6 +207,15 @@ fn dispatch(args : Array[String], details : ReplyFile?) -> Unit raise {
         .expand_land(read(file), book)
         .stringify(escape_slash=false),
       )
+    [_, "land", file, "--space", query] => {
+      let request = if query.strip_prefix("@") is Some(path) {
+        read(path.to_owned())
+      } else {
+        @json.parse(query, reject_duplicate_keys=true)
+      }
+      let report = discover(missing=[]).query_space(read(file), request, book)
+      println(report.stringify(escape_slash=false))
+    }
     [_, "land", file, "--candidates"] => {
       let report = discover(missing=[]).land_candidates(read(file), book)
       println(report.stringify(escape_slash=false))

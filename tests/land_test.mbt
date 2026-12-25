@@ -31,6 +31,17 @@ test "surface sampling follows rendered triangle diagonal and height origin" {
   guard sample is Object(probe) else { fail("missing point") }
   assert_eq(probe["height"], 6)
   assert_eq(probe["grade"], 1)
+  let ask = project.query_space(
+    source,
+    { "size": [1, 1], "points": [[2, -2], [1, 3]] },
+    book,
+  )
+  guard ask is Object(data) &&
+    data["results"] is Array([Object(busy), Object(free)]) else {
+    fail("expected two answers")
+  }
+  assert_eq(busy["blockedBy"], "trees/a")
+  assert_eq(free["slotPosition"], [1, 0, 3])
   let result = project.world_plan(source, book)
   assert_eq(result.instances, 3)
   guard result.slots[0] is Object(tree) &&

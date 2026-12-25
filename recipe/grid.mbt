@@ -167,16 +167,28 @@ fn Grid::envelopes(
   inputs : Array[RoutedSlot],
   calls : Map[String, Obj],
 ) -> Map[String, Occupied] raise {
+  envelopes(inputs, calls, grid=self)
+}
+
+///|
+fn envelopes(
+  inputs : Array[RoutedSlot],
+  calls : Map[String, Obj],
+  grid? : Grid,
+) -> Map[String, Occupied] raise {
   let boxes : Map[String, Occupied] = Map([])
   for input in inputs {
     let key = input.item.key
     let t = input.item.pose
     let p = t.position
     let id = input.batch + "/" + key
-    if p.x < self.origin.x - 1.0e-8 ||
-      p.z < self.origin.z - 1.0e-8 ||
-      p.x > self.origin.x + self.width + 1.0e-8 ||
-      p.z > self.origin.z + self.depth + 1.0e-8 {
+    if grid is Some(g) &&
+      (
+        p.x < g.origin.x - 1.0e-8 ||
+        p.z < g.origin.z - 1.0e-8 ||
+        p.x > g.origin.x + g.width + 1.0e-8 ||
+        p.z > g.origin.z + g.depth + 1.0e-8
+      ) {
       raise @forge.Invalid(
         id + ": outside zone grid at " + p.to_json().stringify(),
       )

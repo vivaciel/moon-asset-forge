@@ -121,6 +121,8 @@ fn guide(book : @core.Catalog, file : String?) -> Unit raise {
     ],
     "land": {
       "start": "land --example",
+      "space": "land PLAN --space @FILE",
+      "ask": { "size": [2, 3], "points": [[15, 7], [15, 12]] },
       "terrain": "flat | hills | 高度二维数组",
       "roads": "auto 绕开 blocks | line 按控制点铺路",
       "avoid": "skip 跳过冲突 | error 拒绝冲突 | off 用自己的选择",

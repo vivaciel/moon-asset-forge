@@ -166,13 +166,7 @@ fn Project::plan_with_capture(
     Some(grid) => grid.partition(inputs, calls, indices)
     None => sample.explicit
   }
-  let rows : Array[Json] = []
-  for i, item in specs {
-    let at = "zones[\{i}]"
-    let spec = obj(item, at, "id width depth position yaw scale").copy()
-    spec["recipe"] = Json::string("zones/" + identifier(spec, at) + ".json")
-    rows.push(Json::object(spec))
-  }
+  let rows = zone_rows(specs)
   let manifest : Json = {
     "format": 1,
     "seed": seed(raw, "plan"),
@@ -475,4 +469,16 @@ pub fn Project::land_candidates(
   }
   let (_, report) = field.place(sample.items, sample.calls, inspect=true)
   report
+}
+
+///|
+fn zone_rows(specs : Array[Json]) -> Array[Json] raise {
+  let rows : Array[Json] = []
+  for i, item in specs {
+    let at = "zones[\{i}]"
+    let spec = obj(item, at, "id width depth position yaw scale").copy()
+    spec["recipe"] = Json::string("zones/" + identifier(spec, at) + ".json")
+    rows.push(Json::object(spec))
+  }
+  rows
 }
