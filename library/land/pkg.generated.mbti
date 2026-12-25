@@ -29,6 +29,7 @@ pub fn Surface::height(Self, Double, Double) -> Double raise
 pub fn Surface::new(@moon_asset_forge.Vec, Double, Double, Int32, terrain? : @json.Json, step? : Double, relief? : Double) -> Self raise
 pub fn Surface::obstacle(Self, Int32, Int32) -> String
 pub fn Surface::pave(Self, Array[@json.Json], keepout? : Array[@json.Json], max_grade? : Double) -> Unit raise
+pub fn Surface::probe(Self, Double, Double) -> @json.Json raise
 pub fn Surface::row(Self, Double) -> Int32
 pub fn Surface::tile(Self, @moon_asset_forge.Vec, Double, Double) -> (@moon_asset_forge.Vec, @json.Json) raise
 

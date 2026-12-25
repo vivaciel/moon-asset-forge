@@ -3,7 +3,7 @@
 在目标项目目录运行 `forge guide [FILE]`。检查 `cwd`、已发现的 `sources`、项目资产数 `assets`、收录数 `kept` 和编译登记数 `compiled`。换工作目录会换库。下列命令中的大写词换成实际值，输出用新路径。Python 脚本路径相对于工具仓库。
 
 1. **发现**　`forge search 关键词`，按 `next` 取样例或版本。查已有实例用 `forge locate FILE 关键词`。已有自算点位看 `forge slots --example`。
-2. **建造**　[地形、道路和避让](land.md)从 `land --example` 开始，用 `land FILE --expand` 展开高度和路线，`land FILE --candidates` 查占地与冲突。[按区域摆放](regions.md)看 `guide` 的 `placement`，选现成规则、交给自己的脚本，或 `slots FILE BATCH` 只接管一批。按 `guide` 的 `kind` 选入口。普通配方 `recipe` 用 `overview FILE`、`pack FILE DIR`。全局计划 `plan` 先 `world-plan PLAN NEW`，再用 `NEW/world.json`。世界清单 `world` 用 `overview WORLD ZONE`、`world-pack WORLD DIR ZONE`。记住生成计划的脚本和输入。
+2. **建造**　[地形、道路和避让](land.md)从 `land --example` 开始，用 `land FILE --expand` 展开高度和路线，`land FILE --id BATCH/KEY` 查单件占地与冲突，`--near X Z R --skipped` 查附近被筛掉的主件，`--point X Z` 查地面。[按区域摆放](regions.md)看 `guide` 的 `placement`，选现成规则、交给自己的脚本，或 `slots FILE BATCH` 只接管一批。按 `guide` 的 `kind` 选入口。普通配方 `recipe` 用 `overview FILE`、`pack FILE DIR`。全局计划 `plan` 先 `world-plan PLAN NEW`，再用 `NEW/world.json`。世界清单 `world` 用 `overview WORLD ZONE`、`world-pack WORLD DIR ZONE`。记住生成计划的脚本和输入。
 3. **观察定位**　[观察器](observation.md) 用 `--brief`。按坐标 `locate WORLD --near X Z R`，跨区 `locate WORLD 关键词` 或 `locate WORLD --id ID`，路径不含区键。只找一批根用 `--batch 摆位ID`。区内来源查 `world-find WORLD ZONE --id ID`，全局规则查 `trace PLAN ID`。
 4. **试改**　重名时加 `--zone ZONE`。检查试改范围再采用，保留原包和原样式。
 

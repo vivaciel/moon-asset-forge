@@ -162,3 +162,45 @@ pub fn Surface::expanded(self : Surface) -> Json {
 pub fn Surface::obstacle(self : Surface, x : Int32, z : Int32) -> String {
   self.cells[z * self.nx + x]
 }
+
+///|
+/// Grades of the two rendered triangles, below and above the XZ diagonal.
+fn Surface::grades(self : Surface, x : Int32, z : Int32) -> (Double, Double) {
+  let a = self.heights[z][x]
+  let b = self.heights[z + 1][x]
+  let c = self.heights[z + 1][x + 1]
+  let d = self.heights[z][x + 1]
+  (
+    @math.hypot((d - a) / self.dx, (c - d) / self.dz),
+    @math.hypot((c - b) / self.dx, (b - a) / self.dz),
+  )
+}
+
+///|
+pub fn Surface::probe(self : Surface, x : Double, z : Double) -> Json raise {
+  let y = self.height(x, z)
+  let i = self.column(x)
+  let j = self.row(z)
+  let (a, b) = self.grades(i, j)
+  let lower = (x - self.origin.x) / self.dx - i.to_double() >=
+    (z - self.origin.z) / self.dz - j.to_double()
+  let ox = self.origin.x + self.dx * i.to_double()
+  let oz = self.origin.z + self.dz * j.to_double()
+  let obstacle = self.obstacle(i, j)
+  {
+    "point": [x, z],
+    "height": y,
+    "grade": if lower {
+      a
+    } else {
+      b
+    },
+    "maxCellGrade": a.max(b),
+    "bounds": [ox, oz, ox + self.dx, oz + self.dz],
+    "obstacle": if obstacle == "" {
+      Json::null()
+    } else {
+      Json::string(obstacle)
+    },
+  }
+}

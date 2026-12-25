@@ -189,6 +189,37 @@ def stress(d):
         a, b = before[k]["world"], row["world"]
         assert a["position"][::2] == b["position"][::2]
         assert a["scale"] == b["scale"] and a["rotation"] == b["rotation"]
+    src = d / "large.json"
+    key = "test2/r67c4"
+    run("trace", src, key, error="land PLAN --id " + key)
+    raw = run("land", src, "--candidates")
+    single = run("land", src, "--id", key)
+    assert len(single.encode()) < 1100 and len(raw.encode()) > 7000000
+    row, = json.loads(single)["candidates"]
+    full = json.loads(raw)["candidates"]
+    expected = next(r for r in full if r["id"] == key)
+    assert all(row[k] == v for k,v in expected.items()) and row["seed"] == before[key]["seed"]
+    assert row["blockedBy"] == "road/westEast" and row["blockingBounds"] == [528,272,532,276]
+    assert row["ground"]["obstacle"] is None and row["ground"]["height"] == row["world"]["position"][1]
+    assert get("land", src, "--point", "530", "274")["obstacle"] == row["blockedBy"]
+    assert get("land", src, "--point", "510", "250")["obstacle"] == "block/0"
+    opts = ["--batch", "test2", "--near", "530", "270", "100", "--skipped", "--limit", "2"]
+    scope = [r for r in full if r["id"].startswith("test2/") and r["blockedBy"]
+             and math.dist(r["world"]["position"][::2], [530,270]) <= 100]
+    assert len(scope) > 4
+    for start in [0, 2, len(scope)]:
+        page = get("land", src, *opts, "--offset", str(start))
+        assert page["total"] == len(scope) and page["remaining"] == max(0, len(scope)-start-2)
+        assert [r["id"] for r in page["candidates"]] == [r["id"] for r in scope[start:start+2]]
+        if page["remaining"]:
+            assert page["nextOffset"] == start + 2
+    assert get("land", src, "--id", "test2/absent")["total"] == 0
+    run("land", src, "--point", "-1", "0", error="outside terrain")
+    run("land", src, "--id", "test2", error="BATCH/KEY")
+    run("land", src, "--limit", "101", error="limit")
+    run("land", src, "--skipped", "--skipped", error="duplicate")
+    run("land", src, "--near", "0", "1", "-1", error="radius")
+    print("OK  bounded candidate query", len(raw.encode()), "->", len(single.encode()), "bytes")
     w = d / "large/world.json"
     assert get("locate", w, "--near", "479", "238", "4")["scannedZones"] == 1
     assert get("world-build", w, d / "one", "r3c7")["zones"] == 1

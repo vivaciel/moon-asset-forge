@@ -37,6 +37,19 @@ d=$(mktemp -d)
 }
 ```
 
+## 只查一件或一个地点
+
+```sh
+"$forge" land "$d/source.json" --id avenue/gate
+"$forge" land "$d/source.json" --near 16 7 10 --batch west --skipped --limit 2
+"$forge" land "$d/source.json" --point 16 14
+```
+
+- `--id` 用主槽完整键，已过滤对象仍能查。查世界 XZ 锚点半径用 `--near X Z R`，可叠加主批次 `--batch` 和仅查跳过的 `--skipped`。按避让优先级列出 `candidates`，看 `total`、`remaining` 和 `nextOffset`，下一页加 `--offset N`。默认 5 项，`--limit` 可取 1–100。
+- `world` 含贴地，`bounds` 是主件和跟随层的合并占地。即使锚点所在格没有路，计入 `gap` 后也可能碰路。看首个 `blockedBy` 和 `blockingBounds`，后者是阻挡物占地或发生冲突的一个地格。手动 omit 没有阻挡范围。
+- 单独用 `--point X Z` 查世界地面高度、落点三角面坡度 `grade`、两面最大坡度 `maxCellGrade` 与地格覆盖 `obstacle`。坡度为升高量与水平距离之比。格界取正方向一侧，最外缘取末格，对角线取格内 X 比例不小于 Z 比例的一面。道路交叉时显示最后铺的路。
+- MoonBit 用 `project.query_land(input, {"near":[16,7,10],"batch":"west","skipped":true,"limit":2}, book)`，单查用 `{"id":"avenue/gate"}` 或 `{"point":[16,14]}`。仍全局采样与选路，查候选还会计算全局避让。只为当页构造候选 JSON，未跑分区或精修回放。128 区实测完整候选 7,411,634 字节，查一个被路阻挡的主槽 720 字节。
+
 ## 只接管想改的部分
 
 以下命令接着用前面的临时目录。让工具先算一版，把一个地形顶点抬高半米，给道路换一条折线，再让脚本额外留出一个空位。也可只复制展开结果中的 `terrain` 或某一条路到源计划，保持其他步骤自动求值。

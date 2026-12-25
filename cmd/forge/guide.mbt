@@ -39,7 +39,9 @@ fn plan_report(
       "kept": m["kept"],
       "skipped": rows.length(),
       "first": rows[:rows.length().min(3)].to_owned(),
-      "inspect": ["land", file, "--candidates"],
+      "inspect": ["land", file, "--skipped"],
+      "query": ["land", file, "--id", "BATCH/KEY"],
+      "all": ["land", file, "--candidates"],
     }
   }
   Json::object(info)
@@ -122,7 +124,10 @@ fn guide(book : @core.Catalog, file : String?) -> Unit raise {
       "roads": "auto 绕开 blocks | line 按控制点铺路",
       "avoid": "skip 跳过冲突 | error 拒绝冲突 | off 用自己的选择",
       "edit": "land FILE --expand",
-      "inspect": "land FILE --candidates",
+      "inspect": "land FILE --id BATCH/KEY",
+      "near": "land FILE --near X Z R [--batch NAME] [--skipped] [--limit N] [--offset N]",
+      "point": "land FILE --point X Z",
+      "all": "land FILE --candidates",
       "build": "world-plan FILE NEW",
       "more": "docs/land.md",
     },

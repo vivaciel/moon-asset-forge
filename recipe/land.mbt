@@ -118,7 +118,7 @@ priv struct Clearance {
 ///|
 /// Compare reservations in world XZ, independent of which zone will own
 /// the anchor. Only inspect buckets touched by the expanded footprint.
-fn Clearance::conflict(self : Clearance, b : Occupied) -> String? raise {
+fn Clearance::conflict(self : Clearance, b : Occupied) -> Occupied? raise {
   let s = self.surface
   let gap = self.gap
   let l = b.left - gap
@@ -141,7 +141,13 @@ fn Clearance::conflict(self : Clearance, b : Occupied) -> String? raise {
         r > x + 1.0e-8 &&
         t < z + s.dz - 1.0e-8 &&
         end > z + 1.0e-8 {
-        return Some(name)
+        return Some({
+          id: name,
+          left: x,
+          back: z,
+          right: x + s.dx,
+          front: z + s.dz,
+        })
       }
       if self.occupied.get(j * s.nx + i) is Some(bucket) {
         self.work += bucket.length()
@@ -150,7 +156,7 @@ fn Clearance::conflict(self : Clearance, b : Occupied) -> String? raise {
             r > other.left + 1.0e-8 &&
             t < other.front - 1.0e-8 &&
             end > other.back + 1.0e-8 {
-            return Some(other.id)
+            return Some(other)
           }
         }
       }
@@ -175,6 +181,7 @@ fn Landscape::place(
   inputs : Array[RoutedSlot],
   calls : Map[String, Obj],
   inspect~ : Bool = false,
+  page? : LandPage,
 ) -> (Array[RoutedSlot], Json) raise {
   let s = self.surface
   let m = self.options
@@ -205,29 +212,46 @@ fn Landscape::place(
       let b = boxes[id]
       let p = item.pose.position
       let y = if absolute.contains(batch) { 0.0 } else { s.height(p.x, p.z) }
-      let reason = if omit.contains(id) {
+      let blocker = if omit.contains(id) {
         omit.remove(id)
-        Some("omit")
+        Some({ ..b, id: "omit", })
       } else if policy == "off" {
         None
       } else {
         index.conflict(b)
       }
-      if inspect {
+      let reason = blocker.map(o => o.id)
+      if inspect &&
+        (
+          page is None ||
+          (page is Some(q) && q.matches(id, batch, p, reason is Some(_)))
+        ) {
         let world = { ..item.pose, position: @forge.vec(p.x, p.y + y, p.z), }
-        candidates.push({
+        let candidate : Obj = {
           "id": id,
           "asset": input.asset,
           "world": transform_json(world),
-          "bounds": [b.left, b.back, b.right, b.front],
+          "bounds": b.bounds(),
           "blockedBy": reason.map(Json::string).unwrap_or(Json::null()),
-        })
+        }
+        if page is Some(_) {
+          candidate["seed"] = Json::number(input.branch.to_double())
+          candidate["ground"] = s.probe(p.x, p.z)
+          candidate["absolute"] = Json::boolean(absolute.contains(batch))
+          candidate["protected"] = Json::boolean(priority)
+          if blocker is Some(by) && by.id != "omit" {
+            candidate["blockingBounds"] = by.bounds()
+          }
+        }
+        candidates.push(Json::object(candidate))
       }
       if reason is Some(by) {
         if !inspect && (priority || (policy == "error" && by != "omit")) {
           raise @forge.Invalid("land: " + id + " conflicts with " + by)
         }
-        skipped.push({ "id": id, "blockedBy": by })
+        if page is None {
+          skipped.push({ "id": id, "blockedBy": by })
+        }
       } else {
         shifts[id] = y
       }
@@ -235,6 +259,24 @@ fn Landscape::place(
   }
   for name, _ in omit {
     raise @forge.Invalid("land.omit: missing leader " + name)
+  }
+  if page is Some(q) {
+    let left = (q.total - q.offset - candidates.length()).max(0)
+    let short : Obj = {
+      "total": q.total,
+      "offset": q.offset,
+      "remaining": left,
+      "candidates": candidates,
+      "avoid": policy,
+      "gap": index.gap,
+      "scope": "global sampling before partition and edits",
+    }
+    if left > 0 {
+      short["nextOffset"] = Json::number(
+        (q.offset + candidates.length()).to_double(),
+      )
+    }
+    return ([], Json::object(short))
   }
   let kept = []
   for input in inputs {

@@ -142,12 +142,8 @@ pub fn Surface::pave(
   }
   fn steep(x : Int32, z : Int32) -> Bool {
     guard max_grade is Some(limit) else { return false }
-    let a = self.heights[z][x]
-    let b = self.heights[z + 1][x]
-    let c = self.heights[z + 1][x + 1]
-    let d = self.heights[z][x + 1]
-    @math.hypot((c - b) / self.dx, (b - a) / self.dz) > limit ||
-    @math.hypot((d - a) / self.dx, (c - d) / self.dz) > limit
+    let (a, b) = self.grades(x, z)
+    a.max(b) > limit
   }
   // Rectangular prefix sums give a constant-time clearance check even
   // when a single road covers many columns. Roads may meet or cross.

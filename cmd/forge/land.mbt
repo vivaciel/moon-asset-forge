@@ -39,3 +39,38 @@ fn land_example() -> Json {
     ],
   }
 }
+
+///|
+fn land_flags(args : ArrayView[String]) -> Json raise {
+  let flags : @core.Params = Map([])
+  let mut i = 0
+  while i < args.length() {
+    let flag = args[i]
+    guard flag.has_prefix("--") else {
+      raise @core.Invalid("unexpected land argument " + flag)
+    }
+    let key = flag[2:].to_owned()
+    if flags.contains(key) {
+      raise @core.Invalid("duplicate option " + flag)
+    }
+    i += 1
+    let count = match key {
+      "skipped" => 0
+      "id" | "batch" | "offset" | "limit" => 1
+      "point" => 2
+      "near" => 3
+      _ => raise @core.Invalid("unknown land option " + flag)
+    }
+    guard i + count <= args.length() else {
+      raise @core.Invalid("missing value for " + flag)
+    }
+    flags[key] = match key {
+      "skipped" => true
+      "id" | "batch" => Json::string(args[i])
+      "offset" | "limit" => @json.parse(args[i])
+      _ => Json::array(args[i:i + count].to_owned().map(v => @json.parse(v)))
+    }
+    i += count
+  }
+  Json::object(flags)
+}

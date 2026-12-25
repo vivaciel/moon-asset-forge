@@ -7,7 +7,7 @@ description: 在 MoonAssetForge 中查找、编写和复用 MoonBit 部件与布
 
 在项目根目录运行 `moon build --target native --debug`。以下 forge 指 `_build/native/debug/build/cmd/forge/forge.exe`。先用 `forge guide [FILE]` 查看项目目录、输入类型和下一步。按任务找命令看[接手速查](docs/quick.md)。
 
-- [地形、道路和跨区避让](docs/land.md)看 `guide` 的 `land`。先用 `forge land --example` 取全局计划。给道路端点和禁区，用 `protect` 指定优先保留的批次。`forge overview PLAN` 看冲突摘要，`forge world-plan PLAN NEW` 写出各区和 NEW/land.json。只接管高度和路线用 `forge land PLAN --expand > NEW.json`。自写取舍先读 `forge land PLAN --candidates` 的实际占地，再用 `omit` 指定舍弃的键。大数组先存文件。
+- [地形、道路和跨区避让](docs/land.md)看 `guide` 的 `land`。先用 `forge land --example` 取全局计划。给道路端点和禁区，用 `protect` 指定优先保留的批次。`forge overview PLAN` 看冲突摘要，`forge world-plan PLAN NEW` 写出各区和 NEW/land.json。只接管高度和路线用 `forge land PLAN --expand > NEW.json`。查消失主件用 `land PLAN --id BATCH/KEY`，附近用 `--near X Z R --skipped`，地面用 `--point X Z`。自写取舍先读 `forge land PLAN --candidates` 的实际占地，再用 `omit` 指定舍弃的键。大数组先存文件。
 - [从零布置不同区域](docs/regions.md)先看 `guide` 的 `placement`。共用一份资产，各批用 `override` 调颜色和高度。野外用 `forge/field@1`，只给矩形也能散布，`params.grid` 可留路。格心用 `forge/mask@1`，指定树池或自写算法用 `slots`。先跑 `forge show forge/field@1 --example`。
 - 部分接管用 `forge slots FILE BATCH > NEW.json`，只把一个顶层规则展开成世界点位。保留原稿和稳定键。想只改外观时直接用编辑。需要复用算法时看[登记入口](docs/authoring.md)。
 - 加载区可以后划。用 `forge world-plan --grid-example` 取自动划区输入，用 `forge locate WORLD --near X Z R` 按米查附近，可加 `--batch ID`。风景区域名用批次 ID，重划加载区后继续用原批次名。

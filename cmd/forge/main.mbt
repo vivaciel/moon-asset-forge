@@ -201,9 +201,17 @@ fn dispatch(args : Array[String], details : ReplyFile?) -> Unit raise {
       let report = discover(missing=[]).land_candidates(read(file), book)
       println(report.stringify(escape_slash=false))
     }
+    [_, "land", file, .. flags] if !flags.is_empty() => {
+      let report = discover(missing=[]).query_land(
+        read(file),
+        land_flags(flags),
+        book,
+      )
+      println(report.stringify(escape_slash=false))
+    }
     [_, "land", ..] =>
       raise @core.Invalid(
-        "land --example | land FILE --expand | land FILE --candidates | world-plan FILE NEW",
+        "land --example | land FILE --expand | land FILE --candidates | land FILE --id BATCH/KEY | land FILE --near X Z R | land FILE --point X Z | world-plan FILE NEW",
       )
     [_, "world-plan", "--example"] =>
       println(world_plan_example().stringify(escape_slash=false))

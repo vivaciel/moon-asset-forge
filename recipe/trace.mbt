@@ -136,5 +136,24 @@ pub fn Project::trace_plan(
     }
     return Json::object(result)
   }
+  if plan.land is Some(_) {
+    let calls = arr(obj(input, "plan", ""), "scene", "plan")
+    let mut leader = batch.to_owned()
+    for call in calls {
+      if call is Object(m) &&
+        m.get("id") == Some(Json::string(leader)) &&
+        m.get("follow") is Some(String(name)) {
+        leader = name
+        break
+      }
+    }
+    raise @forge.Invalid(
+      id +
+      ": no such slot in plan; inspect land PLAN --id " +
+      leader +
+      "/" +
+      key.to_owned(),
+    )
+  }
   raise @forge.Invalid(id + ": no such slot in plan")
 }

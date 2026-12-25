@@ -1,0 +1,89 @@
+///|
+priv struct LandPage {
+  id : String?
+  batch : String?
+  near : Near?
+  skipped : Bool
+  offset : Int32
+  limit : Int32
+  mut total : Int32
+}
+
+///|
+fn LandPage::matches(
+  self : LandPage,
+  id : String,
+  batch : String,
+  p : @forge.Vec,
+  blocked : Bool,
+) -> Bool {
+  if (self.id is Some(key) && key != id) ||
+    (self.batch is Some(name) && name != batch) ||
+    (self.skipped && !blocked) ||
+    (self.near is Some(area) && !area.contains(p.x, p.z)) {
+    return false
+  }
+  let index = self.total
+  self.total += 1
+  index >= self.offset && index < self.offset + self.limit
+}
+
+///|
+fn Occupied::bounds(self : Occupied) -> Json {
+  [self.left, self.back, self.right, self.front]
+}
+
+///|
+/// Evaluate global routing and reservations, but build JSON only for the
+/// requested page. As with land_candidates, no partition or edit replay.
+pub fn Project::query_land(
+  self : Project,
+  input : Json,
+  request : Json,
+  book : @forge.Catalog,
+) -> Json raise {
+  let q = obj(request, "land query", "point id batch near skipped offset limit")
+  let sample = self.sample_plan(input, book)
+  guard sample.land is Some(field) else {
+    raise @forge.Invalid("expected land in source plan")
+  }
+  if q.contains("point") {
+    guard q.length() == 1 && q["point"] is Array([x, z]) else {
+      raise @forge.Invalid("land: use --point X Z alone")
+    }
+    return field.surface.probe(
+      @forge.number(x, "x", -1.0e12, 1.0e12),
+      @forge.number(z, "z", -1.0e12, 1.0e12),
+    )
+  }
+  let id = q.get("id").map(_ => str(q, "id", "land"))
+  let batch = q.get("batch").map(_ => str(q, "batch", "land"))
+  if id is Some(key) {
+    guard key.split("/").collect() is [a, b] && a != "" && b != "" else {
+      raise @forge.Invalid("land --id expects BATCH/KEY")
+    }
+    if sample.calls.get(a.to_owned()) is Some(m) &&
+      m.get("follow") is Some(String(leader)) {
+      raise @forge.Invalid("land: query leader " + leader + "/" + b.to_owned())
+    }
+  }
+  if batch is Some(name) {
+    guard sample.calls.get(name) is Some(m) && !m.contains("follow") else {
+      raise @forge.Invalid("land: expected a leader batch, got " + name)
+    }
+  }
+  guard q.get_or_default("skipped", false) is (true | false) else {
+    raise @forge.Invalid("land.skipped: expected boolean")
+  }
+  let page : LandPage = {
+    id,
+    batch,
+    near: read_near(q),
+    skipped: q.get("skipped") == Some(true),
+    offset: page_number(q, "offset", 0, 0, 200000),
+    limit: page_number(q, "limit", 5, 1, 100),
+    total: 0,
+  }
+  let (_, report) = field.place(sample.items, sample.calls, inspect=true, page~)
+  report
+}
