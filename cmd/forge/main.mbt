@@ -129,6 +129,9 @@ fn execute(args : Array[String]) -> Unit raise {
     }
     [_, "world-impact", file, key, field, value, .. flags] =>
       world_impact(book, file, key, field, value, flags)
+    [_, "world-plan", "--example"] =>
+      println(world_plan_example().stringify(escape_slash=false))
+    [_, "world-plan", file, dir] => world_plan(book, file, dir)
     [_, "world", file, dir] => world_export(book, file, dir, None, false, draft)
     [_, "world", file, dir, key] =>
       world_export(book, file, dir, Some(key), false, draft)

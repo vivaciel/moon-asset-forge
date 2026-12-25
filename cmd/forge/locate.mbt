@@ -12,6 +12,9 @@ fn locate_help() -> Unit {
   println(
     "slots --example 自写算法将 key 和 position 写入摆位的 slots，可继续用 follow",
   )
+  println(
+    "world-plan --example | world-plan PLAN.json NEW 全程布点并分区 | world NEW/world.json DIR [区键]",
+  )
   println("keep PICK或INTENT 名称@版本 [--style FILE] [--about JSON]")
   println(
     "place 名称@版本 FILE或- NEW [摆位JSON] [--style FILE] | borrow 名称@版本 FILE NEW [--style FILE] [--edit] (--to PICK... | --ids ID... | --set SET)",

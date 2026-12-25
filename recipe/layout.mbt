@@ -252,6 +252,7 @@ fn Scene::expand_child(
   inherited : Obj,
   options : Obj,
   seed : Int32,
+  route? : (String, @forge.Placement, String, Int32) -> Unit raise,
 ) -> Unit raise {
   let path = child.path
   self.calls += 1
@@ -368,6 +369,15 @@ fn Scene::expand_child(
     // Record the actual call, including nested rules and refined slots.
     // Descendants do not inherit the label of the batch.
     let member_id = id + "/" + item.key
+    if route is Some(emit) {
+      emit(
+        id,
+        { key: item.key, pose, },
+        chosen,
+        @forge.derive_seed(branch, member_id),
+      )
+      continue
+    }
     self.batches[member_id] = id
     self.place(
       member_id,

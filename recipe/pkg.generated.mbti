@@ -54,6 +54,7 @@ pub fn Project::new() -> Self
 pub fn Project::search(Self, String, Map[String, @moon_asset_forge.Entry]) -> Array[@json.Json]
 pub fn Project::show(Self, String, Map[String, @moon_asset_forge.Entry]) -> @json.Json raise
 pub fn Project::world_impact(Self, World, String, String, @json.Json, Map[String, @moon_asset_forge.Entry], (String, String) -> (@json.Json, Bool) raise, geometry? : Bool, all? : Bool) -> @json.Json raise
+pub fn Project::world_plan(Self, @json.Json, Map[String, @moon_asset_forge.Entry]) -> WorldPlan raise
 
 pub struct Reuse {
   report : @json.Json
@@ -96,6 +97,15 @@ pub struct World {
 pub fn World::new(@json.Json) -> Self raise
 pub fn World::overview(Self) -> @json.Json
 pub fn World::zone(Self, String) -> Zone raise
+
+pub struct WorldPlan {
+  world : @json.Json
+  recipes : Map[String, @json.Json]
+  slots : Array[@json.Json]
+  positions : Int32
+  instances : Int32
+  warnings : Array[String]
+}
 
 pub struct Zone {
   id : String

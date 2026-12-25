@@ -28,6 +28,7 @@ jobs:
           python3 scripts/handoff_test.py
           python3 scripts/adopt_test.py
           python3 scripts/slots_test.py
+          python3 scripts/world_plan_test.py
           python3 studies/transfer/scene.py
           python3 scripts/refinement.py
           python3 scripts/focus.py

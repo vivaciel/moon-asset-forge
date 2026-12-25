@@ -149,9 +149,12 @@ fn Zone::build_trial(
 ) -> Scene raise {
   let doc = obj(data, self.id, "").copy()
   let base = seed(doc, self.id)
-  doc["seed"] = Json::number(
-    @forge.derive_seed(self.seed, base.to_string()).to_double(),
-  )
+  // Materialized global plans already have a single world-wide stream.
+  if doc.get("seedScope") != Some("shared") {
+    doc["seed"] = Json::number(
+      @forge.derive_seed(self.seed, base.to_string()).to_double(),
+    )
+  }
   let edits = if doc.contains("edits") {
     arr(doc, "edits", self.id).copy()
   } else {
@@ -186,41 +189,52 @@ fn Zone::build_trial(
 ///|
 fn Zone::check_bounds(self : Zone, scene : Scene) -> Unit raise {
   for n in scene.nodes {
-    let path = n.id
     let b = n.bounds
-    let t = n.world
-    t.validate(path)
-    if b.size is Some(s) {
-      for x in [-s.x / 2, s.x / 2] {
-        for y in [0.0, s.y] {
-          for z in [-s.z / 2, s.z / 2] {
-            if !inside(t.apply(@forge.vec(x, y, z)), self.area) {
-              raise @forge.Invalid(path + ": outside zone")
-            }
+    self.check_footprint(n.world, b, n.id)
+    if b.size is None &&
+      b.radius is None &&
+      n.part is Some(part) &&
+      (part.draw is Some(_) || part.external is Some(_)) {
+      raise @forge.Invalid(n.id + ": missing extent for zone")
+    }
+  }
+}
+
+///|
+fn Zone::check_footprint(
+  self : Zone,
+  t : @forge.Transform,
+  b : @forge.Footprint,
+  path : String,
+) -> Unit raise {
+  t.validate(path)
+  if b.size is Some(s) {
+    for x in [-s.x / 2, s.x / 2] {
+      for y in [0.0, s.y] {
+        for z in [-s.z / 2, s.z / 2] {
+          if !inside(t.apply(@forge.vec(x, y, z)), self.area) {
+            raise @forge.Invalid(path + ": outside zone")
           }
         }
       }
-    } else if b.radius is Some(r) {
-      if b.cylinder_height is Some(h) {
-        if !t.cylinder_inside(r, h, p => inside(p, self.area)) {
-          raise @forge.Invalid(path + ": outside zone")
-        }
-        continue
+    }
+  } else if b.radius is Some(r) {
+    if b.cylinder_height is Some(h) {
+      if !t.cylinder_inside(r, h, p => inside(p, self.area)) {
+        raise @forge.Invalid(path + ": outside zone")
       }
-      if t.axis.x.abs() + t.axis.z.abs() > 1.0e-8 {
-        raise @forge.Invalid(
-          path + ": tilted disc cannot guarantee zone clearance",
-        )
+      return
+    }
+    if t.axis.x.abs() + t.axis.z.abs() > 1.0e-8 {
+      raise @forge.Invalid(
+        path + ": tilted disc cannot guarantee zone clearance",
+      )
+    }
+    for sign in [-1.0, 1.0] {
+      let delta = sign * t.scale * r
+      if !inside(t.position.plus(@forge.vec(delta, 0, delta)), self.area) {
+        raise @forge.Invalid(path + ": outside zone")
       }
-      for sign in [-1.0, 1.0] {
-        let delta = sign * t.scale * r
-        if !inside(t.position.plus(@forge.vec(delta, 0, delta)), self.area) {
-          raise @forge.Invalid(path + ": outside zone")
-        }
-      }
-    } else if n.part is Some(part) &&
-      (part.draw is Some(_) || part.external is Some(_)) {
-      raise @forge.Invalid(path + ": missing extent for zone")
     }
   }
 }

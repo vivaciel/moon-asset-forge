@@ -149,3 +149,70 @@ test "a disc without axial extent may only stand upright in a zone" {
     "cylinder height",
   )
 }
+
+///|
+test "world planning samples a custom rule once, routes mixed slots and never draws" {
+  let book = @project.catalog()
+  let mut calls = 0
+  let mut draws = 0
+  @forge.register(book, {
+    ..center(),
+    id: "demo/windows@1",
+    algorithm: Rule((_, _, _, _) => {
+      calls += 1
+      {
+        placements: [
+          { key: "north", pose: @forge.at(1, 0, 2), },
+          { key: "south", pose: @forge.at(8, 0, 2), },
+        ],
+        warnings: [],
+      }
+    }),
+  })
+  @forge.register(
+    book,
+    component("demo/counted@1", (c, _) => {
+      c.part(@forge.footprint(size=@forge.vec(1, 1, 1)), draw=() => {
+        draws += 1
+        @library.box(@forge.vec(1, 1, 1), @forge.vec(0, 1, 2))
+      })
+    }),
+  )
+  let plan = @recipe.Project::new().world_plan(
+    {
+      "format": 1,
+      "seed": 17,
+      "assets": [
+        { "id": "a", "source": "demo/counted@1" },
+        { "id": "b", "source": "demo/counted@1" },
+      ],
+      "zones": [
+        { "id": "left", "width": 4, "depth": 5 },
+        { "id": "right", "width": 6, "depth": 5, "position": [4, 0, 0] },
+      ],
+      "scene": [
+        {
+          "id": "posts",
+          "rule": "demo/windows@1",
+          "width": 10,
+          "depth": 5,
+          "reserve": [1, 1, 1],
+          "mix": [{ "asset": "a" }, { "asset": "b" }],
+        },
+        { "id": "caps", "follow": "posts", "asset": "a", "scale": 0.5 },
+      ],
+    },
+    book,
+  )
+  assert_eq(calls, 1)
+  assert_eq(draws, 0)
+  assert_eq(plan.positions, 2)
+  assert_eq(plan.instances, 4)
+  let world = @recipe.World::new(plan.world)
+  let z = world.zone("right")
+  let scene = z.build(plan.recipes[z.file], book)
+  assert_eq(scene.count(), 2)
+  assert_eq(scene.find("caps/south", frame=z.frame).length(), 1)
+  assert_eq(calls, 1)
+  assert_eq(draws, 0)
+}

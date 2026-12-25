@@ -159,11 +159,15 @@ fn assemble(
   data : Json,
   book : @forge.Catalog,
   replay? : (String, String, Invocation),
+  route? : (String, @forge.Placement, String, Int32) -> Unit raise,
 ) -> Scene raise {
   let root = obj(
-    data, "recipe", "format seed assets scene edits about namespace version spaces refine",
+    data, "recipe", "format seed seedScope assets scene edits about namespace version spaces refine",
   )
   ignore(@forge.number(value(root, "format"), "format", 1, 1))
+  if root.contains("seedScope") && root.get("seedScope") != Some("shared") {
+    raise @forge.Invalid("seedScope: expected shared")
+  }
   let base = seed(root, "recipe")
   let edits : Map[String, Edit] = Map([])
   let runtime = @forge.Runtime::new(book, patch=(id, source) => {
@@ -284,6 +288,7 @@ fn assemble(
       Map([]),
       Map([]),
       base,
+      route?,
     )
   }
   for id, r in scene.refinements.singles {
