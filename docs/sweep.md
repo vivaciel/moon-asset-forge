@@ -1,0 +1,77 @@
+# 扫掠、放样与局部材质
+
+`forge/sweep@1` 把命名截面沿一条开放路径展开，在给定的站点之间放样。直梁和弯边可以引用同一个版本，只改路径、截面比例和取样。先用已有 CLI 找到它。
+
+```sh
+moon build --target native --debug
+f=_build/native/debug/build/cmd/forge/forge.exe
+"$f" search 扫掠
+d=$(mktemp -d)
+"$f" show forge/sweep@1 --example > "$d/sample.json"
+"$f" check "$d/sample.json"
+"$f" pack "$d/sample.json" "$d/pack"
+```
+
+默认实例 `sample` 有两个可寻址子件。两端用 `sample/face`，所有侧边用 `sample/rim`。用 [pack 样式](pack.md) 的 `slots` 绑定材质，`paths` 可单独指定某件上的一条边带。顶点色默认为白色。
+
+## 同一个截面用在两条路上
+
+把下面这份定义存入自己的项目 `project/trim.json`。逆时针轮廓包含两条凸边和内凹面。每个 `bands[i]` 命名从第 i 个点到下一个点的侧边，末边回到第一个点。同名边自动归成一个子件。端面始终归 `face`。
+
+```json
+{
+  "assets": [{
+    "id":"mould", "source":"forge/sweep@1",
+    "params":{
+      "profiles":{
+        "lip":[[-0.1,-0.05],[0.1,-0.05],[0.1,0.065],[0.075,0.065],[0.075,0.035],[-0.075,0.035],[-0.075,0.065],[-0.1,0.065]]
+      },
+      "path":[[0,0,0],[0,0,2]],
+      "stations":[{"at":0,"profile":"lip"},{"at":1,"profile":"lip"}],
+      "bands":["body","rim","rim","rim","face","rim","rim","rim"],
+      "steps":4
+    }
+  }]
+}
+```
+
+下面是引用这个版本的普通配方。改 `stations` 时可用 `profiles` 中的其他轮廓，只要顶点数量相同、对应顺序一致。保存为 `two.json`。
+
+```json
+{
+  "format":1,"seed":11,
+  "assets":[
+    {"id":"straight","ref":"trim:mould@1"},
+    {"id":"curved","ref":"trim:mould@1","params":{
+      "path":[[0,0,0],[0,0,1],[0.4,0.15,1],[0.4,0.15,2]],"bezier":true,"steps":16,
+      "stations":[{"at":0,"profile":"lip"},{"at":0.37,"profile":"lip","scale":1.25},{"at":1,"profile":"lip","scale":0.63}]
+    }}
+  ],
+  "scene":[{"id":"a","asset":"straight"},{"id":"b","asset":"curved","position":[1,0,0],"yaw":45}]
+}
+```
+
+将下列样式存为 `style.json`，再运行 `forge pack two.json NEW style.json`。只有弯边的凸缘使用哑光材质。检查 `pack.json` 中 `b/rim` 和 `b/face` 的 `material`、`mesh`，高光到目标宿主复查。
+
+```json
+{
+  "materials":{
+    "jade":{"baseColor":[0.4,0.9,0.7],"roughness":0.65},
+    "metal":{"baseColor":[0.9,0.65,0.15],"roughness":0.2,"metallic":1},
+    "paint":{"baseColor":[0.9,0.65,0.15],"roughness":0.9,"metallic":0}
+  },
+  "slots":{"face":{"material":"jade"},"rim":{"material":"metal"}},
+  "paths":{"b/rim":{"material":"paint"}}
+}
+```
+
+## 几何与装配范围
+
+- 坐标单位为米，`up` 默认为 +Y，投影到初始截面作为 V 轴，U 轴为 V 叉乘前进方向。竖直路径可指定 `"up":[0,0,1]`。沿程在相邻切向间做最小旋转，折角取单位切向的角平分方向。路径为 2–257 点折线，或 `bezier:true` 的 3n+1 点三次贝塞尔链。
+- `steps` 为每段的等参数取样数，折线 1–256，曲线 2–256。2–64 个站点的 `at` 从 0 严格递增至 1，表示采样折线的弧长比例。另插入非采样站点。先按各站点的 `scale` 等比缩放，再逐顶点线性插值。控制点顺序和相同顶点的对应关系由作者给定。
+- 每份资产支持 1–32 个命名轮廓，各有 3–96 个点，不重复首点，不支持孔洞、连续共线点和自交轮廓。端面用耳切法三角化。初始采样至多 2,049 点，连同预留插入站点至多 32,768 个截面顶点，材质槽至多 8 个。拒绝反向折返、采样处轮廓退化及沿程顶点倒退。极紧折角需缩小截面、减少折线分段或改用平滑曲线。未做全路径自交或任意曲面碰撞检测。
+- 占地为实际采样顶点的矩形包围盒，自动移到底面中心。路径控制点是造型局部坐标，整体平移用场景 `position`。连接点 `start`、`end` 给出路径起点和终点在底面中心坐标系中的位置，旋转为单位旋转。改变路径或采样后需重新核对占地。各材质区共用完整包围盒和连接点。布局阶段测量各环与接缝，出包时才生成三角网格。
+- 每个材质区都是单独的 `forge/sweep-band@1` 调用，`region` 指向一个命名区域。独立区域可以是开放表面。局部可以改 `color`，修改几何参数应选父件，避免单改一条边带造成裂缝。多个区域会重复求值，增加区数和分段都会增加成本。
+- MoonBit 直接调用 [`@library.sweep`](../library/sweep.mbt) 返回完整局部网格，可传 `region` 只取一个材质区。截面表为 `Map[String, Array[(Double, Double)]]`，站点是弧长比例、截面名和缩放三元组。可编译调用和对登记算法的逐面核对见 [SDK 测试](../tests/sweep_test.mbt)。
+
+复验 `python3 scripts/sweep_test.py --keep DIR`。测试另加第二种截面。直线 76 面，三站曲线 284 面，拼回全部材质区后逐边检查正反向各一次。只给 `b/rim` 换材质时，其余 7 条实例和全部 6 份原型文件不变。另测冻结、独立改色、拒绝破缝和 16 个退化输入。

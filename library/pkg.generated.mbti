@@ -18,6 +18,8 @@ pub fn rounded_box(@moon_asset_forge.Vec, @moon_asset_forge.Vec, bevel~ : Double
 
 pub fn rounded_normal(@moon_asset_forge.Vec, @moon_asset_forge.Vec, Double) -> @moon_asset_forge.Vec raise
 
+pub fn sweep(Array[@moon_asset_forge.Vec], profiles~ : Map[String, Array[(Double, Double)]], stations~ : Array[(Double, String, Double)], steps? : Int32, bezier? : Bool, up? : @moon_asset_forge.Vec, bands? : Array[String], color? : @moon_asset_forge.Vec, region? : String) -> @moon_asset_forge.Mesh raise
+
 // Errors
 
 // Types and methods
