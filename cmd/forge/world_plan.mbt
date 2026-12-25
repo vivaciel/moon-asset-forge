@@ -85,6 +85,9 @@ fn write_plan(
     report["skipped"] is Array(skipped) &&
     summary is Object(m) {
     m["land"] = Json::string(dir + "/land.json")
+    if report.get("resolved") is Some(Array(items)) {
+      m["resolved"] = Json::number(items.length().to_double())
+    }
     m["skipped"] = Json::number(skipped.length().to_double())
   }
   summary

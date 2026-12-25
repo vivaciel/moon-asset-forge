@@ -1,6 +1,7 @@
 ///|
 priv struct Intent {
   required : Bool
+  steps : Array[Alternative]
 }
 
 ///|
@@ -22,12 +23,15 @@ fn read_intents(
     guard land.get("avoid") != Some("off") else {
       raise @forge.Invalid(path + ": incompatible with avoid off")
     }
-    let m = obj(rule, path, "onFail")
+    let m = obj(rule, path, "onFail try")
     let action = str(m, "onFail", path)
     guard action == "error" || action == "skip" else {
       raise @forge.Invalid(path + ".onFail: use error or skip")
     }
-    result[key] = { required: action == "error", }
+    result[key] = {
+      required: action == "error",
+      steps: read_alternatives(m, path),
+    }
   }
   result
 }
@@ -60,6 +64,8 @@ fn edited_leaders(
 ///|
 priv struct LandReview {
   mut stage : String
+  resolved : Array[Json]
+  mut edit_warning : String
   mut placed : Int32
   mut skipped : Int32
   mut blocked : Int32
@@ -74,6 +80,8 @@ priv struct LandReview {
 fn LandReview::new() -> LandReview {
   {
     stage: "sampling",
+    resolved: [],
+    edit_warning: "",
     placed: 0,
     skipped: 0,
     blocked: 0,
@@ -140,12 +148,25 @@ pub fn Project::preflight(
     if input is Object(source) && source.get("land") is Some(Object(land)) {
       reply["terrain"] = true
       reply["avoid"] = land.get_or_default("avoid", "skip")
-      reply["inspect"] = "land PLAN --id BATCH/KEY"
+      reply["inspect"] = if review.blocked > 0 {
+        Json::string("land PLAN --status blocked")
+      } else if !review.resolved.is_empty() {
+        Json::string("land PLAN --status resolved")
+      } else {
+        Json::string("land PLAN --id BATCH/KEY")
+      }
     } else {
       reply["terrain"] = false
       reply["avoid"] = "off"
     }
     reply["placed"] = Json::number(review.placed.to_double())
+    reply["resolved"] = Json::number(review.resolved.length().to_double())
+    reply["resolvedExamples"] = Json::array(
+      review.resolved[:review.resolved.length().min(3)].to_owned(),
+    )
+    if review.edit_warning != "" {
+      reply["editWarning"] = Json::string(review.edit_warning)
+    }
     reply["blocked"] = Json::number(review.blocked.to_double())
     reply["skipped"] = Json::number(review.skipped.to_double())
     reply["explicitSkips"] = Json::number(review.explicit_skips.to_double())

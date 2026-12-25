@@ -1,6 +1,7 @@
 ///|
 priv struct Landscape {
   surface : @land.Surface
+  boundary : Occupied
   options : Obj
   boxes : Map[String, Occupied]
   moves : Obj
@@ -42,6 +43,7 @@ fn landscape(
   let boxes = grid.envelopes(inputs, calls)
   let result : Landscape = {
     surface,
+    boundary: grid.boundary(),
     options: m,
     boxes,
     moves,
@@ -219,6 +221,7 @@ fn Landscape::place(
   inspect~ : Bool = false,
   alternatives~ : Bool = false,
   page? : LandPage,
+  capture? : (RoutedSlot) -> Unit,
   review~ : LandReview = LandReview::new(),
 ) -> (Array[RoutedSlot], Json) raise {
   let s = self.surface
@@ -230,13 +233,13 @@ fn Landscape::place(
   let fixed = self.names("protect", calls)
   let absolute = self.names("absolute", calls)
   let omit = self.names("omit", calls)
-  let boxes = self.boxes
   let index : Clearance = {
     surface: s,
     gap: @forge.number(m.get_or_default("gap", 0), "land.gap", 0, 10000),
     occupied: Map([]),
     work: 0,
   }
+  let trials = self.settle(inputs, calls, index, fixed, omit, policy)
   let mut failure = ""
   let shifts : Map[String, Double] = Map([])
   let skipped : Array[Json] = []
@@ -249,22 +252,33 @@ fn Landscape::place(
         calls[batch].contains("follow") {
         continue
       }
-      let b = boxes[id]
-      let p = item.pose.position
+      let actual = trials.replaced.get_or_default(id, input)
+      let b = trials.boxes.get_or_default(id, self.boxes[id])
+      let p = actual.item.pose.position
       let y = if absolute.contains(batch) { 0.0 } else { s.height(p.x, p.z) }
-      let blocker = if omit.contains(id) {
-        omit.remove(id)
-        Some({ ..b, id: "omit", })
-      } else if policy == "off" {
-        None
-      } else {
-        index.conflict(b)
-      }
+      let blocker = trials.failures.get(id)
       let reason = blocker.map(o => o.id)
-      let intent = if self.intents.contains(id) {
-        self.intents.get(id)
-      } else {
-        self.intents.get(batch)
+      let intent = self.strategy(batch, id)
+      let resolved = trials.boxes.contains(id)
+      if resolved {
+        let reasons = trials.attempts[id]
+        let before = self.grounded(input, absolute.contains(batch))
+        let after = self.grounded(actual, absolute.contains(batch))
+        review.resolved.push({
+          "id": id,
+          "step": reasons.length(),
+          "blockedBy": reasons[0],
+          "from": before.position.to_json(),
+          "to": after.position.to_json(),
+          "scale": after.scale,
+        })
+        if review.edit_warning == "" && self.edited.get(id) is Some(edit) {
+          review.edit_warning = "land.intent: existing edit " +
+            edit +
+            " follows alternative " +
+            id +
+            ", verify in world space"
+        }
       }
       let required = priority ||
         self.moves.contains(id) ||
@@ -274,12 +288,21 @@ fn Landscape::place(
           None => policy == "error" && reason != Some("omit")
         })
       let manual = calls[batch].contains("slots")
+      let status = if resolved {
+        "resolved"
+      } else if blocker is None {
+        "placed"
+      } else if required {
+        "blocked"
+      } else {
+        "skipped"
+      }
       if inspect &&
-        (
-          page is None ||
-          (page is Some(q) && q.matches(id, batch, p, reason is Some(_)))
-        ) {
-        let world = { ..item.pose, position: @forge.vec(p.x, p.y + y, p.z), }
+        (page is None || (page is Some(q) && q.matches(id, batch, p, status))) {
+        let world = {
+          ..actual.item.pose,
+          position: @forge.vec(p.x, p.y + y, p.z),
+        }
         let candidate : Obj = {
           "id": id,
           "asset": input.asset,
@@ -287,17 +310,20 @@ fn Landscape::place(
           "bounds": b.bounds(),
           "blockedBy": reason.map(Json::string).unwrap_or(Json::null()),
         }
+        if trials.attempts.get(id) is Some(reasons) {
+          candidate["rejected"] = Json::array(reasons.map(Json::string))
+          candidate["original"] = transform_json(
+            self.grounded(input, absolute.contains(batch)),
+          )
+          if resolved {
+            candidate["step"] = Json::number(reasons.length().to_double())
+          }
+        }
         if page is Some(_) {
           if self.moves.get(id) is Some(change) {
             candidate["move"] = change
           }
-          candidate["status"] = if blocker is None {
-            Json::string("placed")
-          } else if required {
-            Json::string("blocked")
-          } else {
-            Json::string("skipped")
-          }
+          candidate["status"] = Json::string(status)
           candidate["onFail"] = if policy == "off" {
             Json::string("off")
           } else if required {
@@ -357,7 +383,12 @@ fn Landscape::place(
           skipped.push({ "id": id, "blockedBy": by })
         }
       } else {
-        review.placed += 1
+        if !resolved {
+          review.placed += 1
+        }
+        if capture is Some(send) {
+          send(actual)
+        }
         shifts[id] = y
       }
     }
@@ -365,9 +396,6 @@ fn Landscape::place(
   review.stage = "placement"
   if !inspect && !alternatives && failure != "" {
     raise @forge.Invalid(failure)
-  }
-  for name, _ in omit {
-    raise @forge.Invalid("land.omit: missing leader " + name)
   }
   if page is Some(q) {
     let left = (q.total - q.offset - candidates.length()).max(0)
@@ -388,7 +416,11 @@ fn Landscape::place(
     return ([], Json::object(short))
   }
   let kept = []
-  for input in inputs {
+  for original in inputs {
+    let input = trials.replaced.get_or_default(
+      original.batch + "/" + original.item.key,
+      original,
+    )
     let { batch, item, .. } = input
     let leader = match calls[batch].get("follow") {
       Some(String(name)) => name
@@ -407,6 +439,9 @@ fn Landscape::place(
     "kept": shifts.length(),
     "skipped": skipped,
     "avoid": policy,
+  }
+  if !review.resolved.is_empty() {
+    report["resolved"] = Json::array(review.resolved)
   }
   if inspect {
     report["candidates"] = Json::array(candidates)

@@ -162,6 +162,9 @@ fn Project::plan_with_capture(
       let summary = review.unwrap_or(LandReview::new())
       let (kept, report) = field.place(sample.items, calls, review=summary)
       summary.stage = "replay"
+      if summary.edit_warning != "" {
+        sample.warnings.insert(0, summary.edit_warning)
+      }
       if summary.manual > 0 {
         sample.warnings.insert(0, summary.warning)
       }

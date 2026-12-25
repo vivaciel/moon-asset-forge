@@ -27,7 +27,17 @@ pub fn Project::ground_facts(
   }
   let absolute = field.names("absolute", sample.calls)
   let surface = field.surface
-  for input in sample.items {
+  // Capture the selected pose before adding height. Subtracting the
+  // sampled height again would lose precision on non-zero offsets.
+  let selected : Array[RoutedSlot] = []
+  ignore(
+    field.place(sample.items, sample.calls, capture=row => {
+      if targets.contains(row.batch + "/" + row.item.key) {
+        selected.push(row)
+      }
+    }),
+  )
+  for input in selected {
     let root = input.batch + "/" + input.item.key
     guard targets.get(root) is Some(ids) &&
       !absolute.contains(input.batch) &&

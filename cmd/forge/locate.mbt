@@ -55,7 +55,7 @@ fn locate_help() -> Unit {
     "world-plan --grid-example 自动分区。locate FILE [TEXT] --near X Z 半径 按世界坐标查锚点。",
   )
   println(
-    "land PLAN --preflight 预检，land.intent 按批次或主槽指定 onFail 为 error 或 skip。land PLAN --space @FILE 按 size 和 points 或 rect 试放。land --example 取地形、道路与跨区避让计划。land FILE --expand 展开高度和路线，land FILE --id BATCH/KEY 查冲突，--near X Z R [--skipped] 查附近，--point X Z 查地面，--candidates 导出全部。world-plan FILE NEW 分区。",
+    "land PLAN --preflight 预检，land.intent 指定 onFail 和可选 try。--status blocked 查阻断，resolved 查退让。land PLAN --space @FILE 按 size 和 points 或 rect 试放。land --example 取地形、道路与跨区避让计划。land FILE --expand 展开高度和路线，land FILE --id BATCH/KEY 查冲突，--near X Z R [--skipped] 查附近，--point X Z 查地面，--candidates 导出全部。world-plan FILE NEW 分区。",
   )
   println("list TEXT | show ID --brief | show ID --example")
 }

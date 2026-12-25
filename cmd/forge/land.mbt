@@ -56,7 +56,7 @@ fn land_flags(args : ArrayView[String]) -> Json raise {
     i += 1
     let count = match key {
       "skipped" => 0
-      "id" | "batch" | "offset" | "limit" => 1
+      "id" | "batch" | "status" | "offset" | "limit" => 1
       "point" => 2
       "near" => 3
       _ => raise @core.Invalid("unknown land option " + flag)
@@ -66,7 +66,7 @@ fn land_flags(args : ArrayView[String]) -> Json raise {
     }
     flags[key] = match key {
       "skipped" => true
-      "id" | "batch" => Json::string(args[i])
+      "id" | "batch" | "status" => Json::string(args[i])
       "offset" | "limit" => @json.parse(args[i])
       _ => Json::array(args[i:i + count].to_owned().map(v => @json.parse(v)))
     }

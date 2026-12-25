@@ -4,6 +4,7 @@ priv struct LandPage {
   batch : String?
   near : Near?
   skipped : Bool
+  status : String?
   offset : Int32
   limit : Int32
   mut total : Int32
@@ -15,11 +16,12 @@ fn LandPage::matches(
   id : String,
   batch : String,
   p : @forge.Vec,
-  blocked : Bool,
+  status : String,
 ) -> Bool {
   if (self.id is Some(key) && key != id) ||
     (self.batch is Some(name) && name != batch) ||
-    (self.skipped && !blocked) ||
+    (self.status is Some(filter) && filter != status) ||
+    (self.skipped && status != "blocked" && status != "skipped") ||
     (self.near is Some(area) && !area.contains(p.x, p.z)) {
     return false
   }
@@ -42,7 +44,9 @@ pub fn Project::query_land(
   request : Json,
   book : @forge.Catalog,
 ) -> Json raise {
-  let q = obj(request, "land query", "point id batch near skipped offset limit")
+  let q = obj(
+    request, "land query", "point id batch near skipped status offset limit",
+  )
   let sample = self.sample_plan(input, book)
   guard sample.land is Some(field) else {
     raise @forge.Invalid("expected land in source plan")
@@ -75,7 +79,18 @@ pub fn Project::query_land(
   guard q.get_or_default("skipped", false) is (true | false) else {
     raise @forge.Invalid("land.skipped: expected boolean")
   }
+  let status = q.get("status").map(_ => str(q, "status", "land"))
+  if status is Some(v) &&
+    v != "placed" &&
+    v != "resolved" &&
+    v != "blocked" &&
+    v != "skipped" {
+    raise @forge.Invalid(
+      "land.status: use placed, resolved, blocked or skipped",
+    )
+  }
   let page : LandPage = {
+    status,
     id,
     batch,
     near: read_near(q),

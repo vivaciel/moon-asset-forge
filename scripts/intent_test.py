@@ -8,6 +8,7 @@ from tempfile import TemporaryDirectory
 
 from focus import ROOT, read, rows, run, save
 from field_test import large_source
+from land_test import plan, live
 
 
 def cli(*args):
@@ -162,6 +163,108 @@ def policy(d):
     print("OK  default warning, mixed policies, many conflicts, fixed road, detour, edit, off and plain replay")
 
 
+def retry(d):
+    key="avenue/gate"
+    data=gate()
+    data["land"].update(terrain="hills",gap=.25)
+    data["land"]["roads"][0]["mode"]="line"
+    data["scene"][0]["slots"].append(dict(key="later",position=[15,0,12]))
+    plan(d,"without",data)
+    steps=[dict(offset=[0,0,5]),dict(position=[0,0,0]),dict(offset=[0,0,1.7]),
+           dict(offset=[0,.1,1.7],scale=.8),dict(position=[20,0,12])]
+    data["land"]["intent"]={"avenue":{"onFail":"error","try":steps}}
+    src=d/"retry.json"
+    save(src,data)
+    original=src.read_bytes()
+    result=cli("land",src,"--preflight")
+    assert result["ok"] and result["placed"]==result["resolved"]==1
+    decision,=result["resolvedExamples"]
+    assert decision["step"]==4 and decision["scale"]==.8
+    row,=cli("land",src,"--status","resolved","--near","15","8.7","0.01")["candidates"]
+    assert row["id"]==key and row["rejected"]==["road/link","avenue/later","boundary","road/link"]
+    assert row["original"]["position"]==decision["from"]
+    assert row["world"]["position"]==decision["to"]
+    assert row["world"]["position"]==[15,row["ground"]["height"]+.1,8.7]
+    assert cli("land",src,"--skipped")["total"]==0
+    assert cli("land",src,"--status","placed")["total"]==1
+    assert cli("land",src,"--space",'{"size":[0.1,0.1],"points":[[15,8.7]]}')["results"][0]["blockedBy"]==key
+    assert cli("world-plan",src,d/"retry")["resolved"]==1
+    assert read(d/"retry/land.json")["resolved"]==[decision]
+    assert live(d/"without")["avenue/later"]==live(d/"retry")["avenue/later"]
+    chosen=live(d/"retry")[key]
+    assert row["world"]==chosen["world"] and row["seed"]==chosen["seed"]
+    assert cli("land",src,"--expand")["land"]["roads"]==cli("land",d/"without.json","--expand")["land"]["roads"]
+    world=d/"retry/world.json"
+    pick=d/"pick"
+    cli("locate",world,"--id",key,"--save",pick)
+    pack=cli("world-pack",world,d/"original",chosen["zone"])
+    cli("try-edit",pick,'{"crownColor":[21,62,137]}',d/"trial")
+    adopted=cli("accept",d/"trial",pack["pack"],d/"adopted")
+    assert adopted["complete"]
+    record=Path(adopted["record"])
+    prior=record.read_bytes()
+    revised=cli("land",src,"--expand")
+    revised["zones"].update(rows=1,columns=1)
+    save(d/"flat.json",revised)
+    assert cli("rebuild",record,d/"flat.json",d/"newzone")["complete"]
+    revised["land"]["terrain"]=[[y+1 for y in r] for r in revised["land"]["terrain"]]
+    save(d/"up.json",revised)
+    assert not cli("rebuild",record,d/"up.json",d/"strict")["ok"]
+    up=cli("rebuild",record,d/"up.json",d/"up","--follow-ground")
+    proof,=up["ground"]
+    assert up["complete"] and proof["xz"]==[15,8.7] and abs(proof["deltaY"]-1)<1e-8
+    instance=rows(read(Path(up["pack"])))[key]
+    assert instance["params"]["crownColor"]==[21,62,137] and instance["scale"]==[.8]*3
+    assert abs(instance["position"][1]-decision["to"][1]-1)<1e-8
+    revised["land"]["intent"]["avenue"]["try"][3]["offset"]=[1,.1,1.7]
+    save(d/"drift.json",revised)
+    run("rebuild",record,d/"drift.json",d/"unsafe","--follow-ground",error="changed pre-ground pose")
+    assert src.read_bytes()==original and record.read_bytes()==prior and not (d/"unsafe/record.json").exists()
+    for bad in ([{}],[],steps*4,[dict(scale=0)],[dict(scale=2)],
+                [dict(offset=[0,0,1],position=[1,0,0])],[dict(offset=[0,1])]):
+        data["land"]["intent"][key]={"onFail":"skip","try":bad}
+        save(d/"bad.json",data)
+        assert not cli("land",d/"bad.json","--preflight")["ok"]
+        run("world-plan",d/"bad.json",d/"never",error="try")
+    for action in ("error","skip"):
+        data["land"]["intent"][key]={"onFail":action,"try":steps[:3]}
+        save(d/"exhaust.json",data)
+        report=cli("land",d/"exhaust.json","--preflight")
+        assert report["ok"]==(action=="skip") and report["resolved"]==0
+        assert report["blocked" if action=="error" else "skipped"]==1
+        result=cli("land",d/"exhaust.json","--id",key)["candidates"][0]
+        assert result["rejected"]==row["rejected"]
+    print("OK  ordered tries, all original winners first, exhausted, scaled tree, actual pack, adoption, new zones, +1 and drift")
+
+
+def family(d):
+    base=cli("world-plan","--grid-example")
+    base["land"]=dict(step=.5,terrain="hills")
+    plan(d,"family",base)
+    before=live(d/"family")
+    base["land"].update(blocks=[[6,1,7,3],[0,1,1,3]],
+                        intent={"lights":{"onFail":"error","try":[dict(scale=.5)]}})
+    report=plan(d,"slim",base)
+    assert report["resolved"]==2 and "existing edit" in report["warnings"][0]
+    after=live(d/"slim")
+    for key,a in before.items():
+        b=after[key]
+        if key.endswith(("mark0","mark2")):
+            assert b["seed"]==a["seed"] and b["asset"]==a["asset"]
+            p,q=a["world"],b["world"]
+            assert p["rotation"]==q["rotation"] and q["scale"]==p["scale"]*.5
+            head=before["lights/"+key.split("/")[1]]["world"]["position"]
+            assert all(abs((x+h)/2-y)<1e-8 for x,y,h in zip(p["position"],q["position"],head))
+        else:
+            assert b==a
+    shot=cli("world-pack",d/"slim/world.json",d/"actual",after["lights/mark2"]["zone"])
+    assert rows(read(Path(shot["pack"])))["lights/mark2"]["params"]["color"]==[218,36,73]
+    manual=cli("slots",d/"slim.json","lights")
+    plan(d,"fromslots",manual)
+    assert {k:dict(v,rule=after[k]["rule"]) for k,v in live(d/"fromslots").items()}==after
+    print("OK  rule-level shrink to fit, reserve, follower poses, old edit, other slots identical, manual replay")
+
+
 def large(d):
     data = large_source()
     data["land"] = dict(terrain="hills",step=4,gap=.4)
@@ -170,6 +273,30 @@ def large(d):
     reply = json.loads(packet)
     assert len(packet.encode())<1300 and len(reply["results"])==4
     print("OK  128 zones, 4 independent openings",len(packet.encode()),"bytes")
+    data["land"].update(blocks=[[500,240,524,272]],
+                        roads=[dict(id="westEast",points=[[6,258],[1018,258]],width=6)])
+    src=d/"pressure.json"
+    save(src,data)
+    tail=cli("land",src,"--skipped","--offset","674","--limit","7")
+    ids=[r["id"] for r in tail["candidates"]]
+    assert tail["total"]==681 and len(ids)==7
+    data["land"]["intent"]={k:dict(onFail="error") for k in ids}
+    save(src,data)
+    summary=cli("land",src,"--preflight")
+    assert summary["blocked"]==7 and summary["skipped"]==674 and summary["placed"]==23967
+    output=run("land",src,"--status","blocked","--limit","10")
+    assert len(output.encode())<6000 and [r["id"] for r in json.loads(output)["candidates"]]==ids
+    page=cli("land",src,"--batch","test3","--status","blocked","--near","940","260","300",
+             "--offset","3","--limit","2","--skipped")
+    assert page["total"]==7 and [r["id"] for r in page["candidates"]]==ids[3:5]
+    assert cli("land",src,"--status","skipped")["total"]==674
+    run("land",src,"--status","bogus",error="status")
+    print("OK  7 required among 681 conflicts",len(output.encode()),"bytes")
+    rules={row["id"]:{"onFail":"skip","try":[dict(scale=.6)]*16} for row in data["scene"]}
+    data["land"]=dict(step=4,blocks=[[0,0,1024,512]],intent=rules)
+    save(d/"budget.json",data)
+    report=cli("land",d/"budget.json","--preflight")
+    assert not report["ok"] and "retry budget exceeded" in report["error"]
 
 
 if __name__=="__main__":
@@ -183,4 +310,6 @@ if __name__=="__main__":
             dest.mkdir()
         space(dest)
         policy(dest)
+        retry(dest)
+        family(dest)
         large(dest)
