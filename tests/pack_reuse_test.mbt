@@ -353,3 +353,71 @@ test "kept recipe replays after its original project goes away" {
   )
   assert_true(borrowed.report is Object(m) && m["applied"] == 1)
 }
+
+///|
+test "shelf replay tolerates last-bit geometry only with evidence and preserves real keys" {
+  let book = @library.catalog()
+  let source = "demo/portable@1"
+  let mut width = 1.0
+  let mut tilt = 0.0
+  let mut red = 120.0
+  let mut flip = false
+  @forge.register(
+    book,
+    component(source, (c, _) => {
+      let size = @forge.vec(1, 1, 1)
+      c.part(@forge.footprint(size~), normal=_ => @forge.vec(tilt, 1, 0), draw=() => {
+        let mesh = @library.box(
+          @forge.vec(width, 1, 1),
+          @forge.vec(red, 80, 40),
+        )
+        if flip {
+          let (a, b, d) = mesh.faces[0]
+          mesh.faces[0] = (a, d, b)
+        }
+        mesh
+      })
+    }),
+  )
+  let project = @recipe.Project::new()
+  let doc = repeated_probe(source, ["unit"])
+  let scene = @recipe.build(doc, book)
+  let saved = project.keep(scene, doc, doc, "unit", book)
+  guard saved is Object(record) &&
+    record.get("meshChecksV1") is Some(Object(keys)) else {
+    fail("missing replay checks")
+  }
+  assert_eq(keys.length(), 1)
+  let snapshot = saved.stringify()
+  let legacy = record.copy()
+  legacy.remove("meshChecksV1")
+  ignore(@recipe.Kept::open(Json::object(legacy), book))
+  let original = scene.pack()
+  width = 0.9999999999999999
+  tilt = -3.9e-16
+  let current = @recipe.build(doc, book).pack()
+  assert_true(current.manifest != original.manifest)
+  assert_true(current.meshes != original.meshes)
+  ignore(@recipe.Kept::open(saved, book))
+  assert_eq(saved.stringify(), snapshot)
+  assert_eq(@recipe.build(doc, book).pack().meshes, current.meshes)
+  fn rejected(data : Json) -> Unit raise {
+    fails_with(
+      () => ignore(@recipe.Kept::open(data, book)),
+      "kept output changed",
+    )
+  }
+
+  rejected(Json::object(legacy))
+  width = 0.99999999
+  rejected(saved)
+  width = 1.0
+  tilt = 1.0e-8
+  rejected(saved)
+  tilt = 0.0
+  red = 120.00000000000001
+  rejected(saved)
+  red = 120.0
+  flip = true
+  rejected(saved)
+}

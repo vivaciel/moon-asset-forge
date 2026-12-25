@@ -211,7 +211,8 @@ fn Scene::keep_invocation(
     "materials": Json::object(materials),
   }
   let portable = build(recipe, book)
-  let isolated = look_index(portable.pack(style=bindings))
+  let checks : Obj = Map([])
+  let isolated = look_index(portable.pack_with_checks(bindings, None, checks~))
   let dest = portable.compatible(scene, source, "unit")
   for key, original in source {
     if root.invocation is None {
@@ -276,12 +277,15 @@ fn Scene::keep_invocation(
     "style": bindings,
     "edit": delta,
     "proof": isolated.pack.manifest,
+    "meshChecksV1": Json::object(checks),
   }
 }
 
 ///|
 pub fn Kept::open(record : Json, book : @forge.Catalog) -> Kept raise {
-  let m = obj(record, "kept", "format info recipe style edit proof")
+  let m = obj(
+    record, "kept", "format info recipe style edit proof meshChecksV1",
+  )
   guard m.get("format") == Some(1) else {
     raise @forge.Invalid("unsupported kept version")
   }
@@ -297,8 +301,17 @@ pub fn Kept::open(record : Json, book : @forge.Catalog) -> Kept raise {
   guard snapshot is Object(s) && s.get("assets") == data.get("assets") else {
     raise @forge.Invalid("unrelated kept definitions")
   }
-  let index = look_index(scene.pack(style=value(m, "style")))
-  if index.pack.manifest != value(m, "proof") {
+  let saved = params(m, "meshChecksV1", "kept")
+  let checks = saved.copy()
+  let style = value(m, "style")
+  let index = look_index(
+    if saved.is_empty() {
+      scene.pack(style~)
+    } else {
+      scene.pack_with_checks(style, None, checks~)
+    },
+  )
+  if !replay_matches(value(m, "proof"), index.pack.manifest, saved, checks) {
     raise @forge.Invalid(
       "kept output changed, check generator versions or keep a new revision",
     )

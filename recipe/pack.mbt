@@ -368,7 +368,17 @@ pub fn Scene::pack(
   style~ : Json = Json::empty_object(),
   zone? : Zone,
 ) -> Pack raise {
-  let (pack, _, _) = self.pack_visible(style, zone, Map([])) catch {
+  self.pack_with_checks(style, zone)
+}
+
+///|
+fn Scene::pack_with_checks(
+  self : Scene,
+  style : Json,
+  zone : Zone?,
+  checks? : Obj,
+) -> Pack raise {
+  let (pack, _, _) = self.pack_visible(style, zone, Map([]), checks?) catch {
     PackLimit(msg) => raise @forge.Invalid(msg)
     err => raise err
   }
@@ -390,6 +400,7 @@ fn Scene::pack_visible(
   style : Json,
   zone : Zone?,
   hide : Map[String, Bool],
+  checks? : Obj,
 ) -> (Pack, Int32, Int32) raise {
   let table : Obj = Map([])
   let blobs : Map[String, String] = Map([])
@@ -424,6 +435,11 @@ fn Scene::pack_visible(
       }
       blobs[key] = raw
       table[key] = Json::string("meshes/" + key + ".json")
+      // Only shelf capture and replay request this secondary comparison.
+      // A known byte key needs no extra encoding on replay.
+      if checks is Some(keys) && !keys.contains(key) {
+        keys[key] = Json::string(data.replay_key())
+      }
     }
     let cost = 24 * data.positions.length() + 4 * data.indices.length()
     if cost <= remaining && reuse.length() < 2048 && !reuse.contains(bucket) {

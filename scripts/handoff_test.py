@@ -1,5 +1,6 @@
 """Hand off a styled assembly to a project with no original files."""
 import argparse
+from copy import deepcopy
 import json
 from pathlib import Path
 import shutil
@@ -219,6 +220,53 @@ def dependency_checks(d):
     print("OK  missing generator and changed geometry fail before writing a candidate")
 
 
+def portable_chair(d):
+    # Exercise the fallback even on the machine that wrote the bundled file.
+    # Only the stored key changes here. The SDK test varies the actual mesh.
+    work = d / "portable"
+    path = work / "shelf/sea-seat@1.json"
+    path.parent.mkdir(parents=True)
+    record = read(ROOT / "shelf" / path.name)
+    proof = record["proof"]
+    legs = [r for r in proof["instances"] if "/leg" in r["id"]]
+    assert len(legs) == 4 and len({r["mesh"] for r in legs}) == 1
+    old, other = legs[0]["mesh"], "m0000000000000000"
+    proof["meshes"].pop(old)
+    proof["meshes"][other] = f"meshes/{other}.json"
+    for leg in legs:
+        leg["mesh"] = other
+    checks = record["meshChecksV1"]
+    checks[other] = checks.pop(old)
+    save(path, record)
+    original = path.read_bytes()
+    args = ("place", "sea-seat@1", "-")
+    assert json.loads(run(*args, "local", cwd=work))["exact"]
+    local = read(work / "local/pack.json")
+    assert other not in local["meshes"] and path.read_bytes() == original
+    assert all((work / "local" / p).is_file() for p in local["meshes"].values())
+
+    for case in ("missing", "wrong", "material", "pose", "alias", "path"):
+        bad = deepcopy(record)
+        manifest = bad["proof"]
+        leg = next(r for r in manifest["instances"] if "/leg" in r["id"])
+        if case == "missing":
+            del bad["meshChecksV1"]
+        elif case == "wrong":
+            bad["meshChecksV1"][other] = "mwrong"
+        elif case == "material":
+            bad["style"]["materials"]["default"]["roughness"] = .1
+        elif case == "pose":
+            leg["position"][0] += .001
+        elif case == "alias":
+            leg["mesh"] = next(k for k in checks if k != other)
+        else:
+            manifest["meshes"][other] = "meshes/not-the-recorded-file.json"
+        save(path, bad)
+        run(*args, case, cwd=work, error="kept output changed")
+        assert not (work / case).exists()
+    print("OK  shared mesh replay, local keys, strict fallback and six rejected changes")
+
+
 def chair(d):
     # New author starts with the project shelf alone, never the old town.
     new = d / "chair"
@@ -286,6 +334,7 @@ def chair(d):
 
 def verify(d):
     chair(d)
+    portable_chair(d)
     material_checks(d)
     doc = author(d)
     saved = contents(d / "new/shelf")
