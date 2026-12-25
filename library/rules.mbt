@@ -194,7 +194,7 @@ fn register_rules(book : @forge.Catalog) -> Unit raise {
   @forge.register(book, {
     id: "forge/scatter@1.0.0",
     purpose: "区域植被散布，限制尝试次数",
-    tags: ["scatter", "草", "树", "散布", "草地"],
+    tags: ["scatter", "草", "树", "散布", "草地", "随机"],
     contract: "圆形占地，底部落地，按候选点编号",
     fields: {
       "count": @forge.field(

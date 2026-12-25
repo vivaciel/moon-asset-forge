@@ -34,6 +34,7 @@ def catalog(folder):
         "海蓝坐垫": {"sea-seat@1"}, "沿路": {"studio/along@1"},
         "成团": {"forge/cluster@1", "studio/survey@1"},
         "草地": {"forge/grass@1.0.0"}, "散布": {"forge/scatter@1.0.0"},
+        "随机": {"forge/scatter@1.0.0"},
         "双砖": {"paths:pair@1", "weave:pair@1"},
     }
     for word, ids in expectations.items():
