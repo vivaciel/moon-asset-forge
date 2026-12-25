@@ -31,3 +31,5 @@ python3 "$A" impact large --road westEast
 新索引按实际状态记下对应区。--status edited 命中有编辑的所属根，editIds 列前三条路径。跟随件的编辑落在跟随批次上，保护、移动和退让取自其主槽。批次标注的 status 与内置状态同名时按并集筛选。早期缺状态目录的索引仍逐区过滤，重新 index 可缩小读取范围。
 
 `diff BEFORE AFTER --road lane --details NEW.json` 额外保存所有分类键、精修审计与预判。forecast.addedInBatches 是预判批次里新出现的键，missed 只含其他未覆盖的变化，unchangedCandidates 是事前候选中未变的旧键。仅换区单列，不计实际物件改变。Python 可用 `impact(Atlas("base"),"road","lane")` 取全量依赖。
+
+overview INDEX --batch NAME 在新索引里展示原项目引用、子件实现、批次标注与实际落点涉及的区域、分区。区域按主槽中心归属。未提供区域标注时不推断用途。

@@ -164,6 +164,7 @@ def statuses(row,meta):
 def compile_index(base,source,notes):
     summary=forge("world-plan",source,base,"--snapshot")
     plan=load(base/"plan.json")
+    refs={a["id"]:a["ref"] for a in load(source)["assets"] if "ref" in a}
     manifest=load(base/"world.json")
     land=plan.get("land",{})
     report=load(base/"land.json") if "land" in plan else {}
@@ -205,6 +206,22 @@ def compile_index(base,source,notes):
     for region in regions.values():
         region["zones"]=[k for k,z in zones.items() if touches(z["rect"],region["rect"])]
         region["neighbors"]=[k for k,v in regions.items() if v!=region and touches(v["rect"],region["rect"])]
+    # Region membership uses the same root-centre test as query.
+    tests=0
+    by_batch=defaultdict(set)
+    for name,region in regions.items():
+        for zone in region["zones"]:
+            for r in roots[zone].values():
+                tests+=1
+                if tests>32000000:
+                    raise ValueError("region membership budget exceeded, narrow notes")
+                x,_,z=r["world"]["position"]
+                if inside(region["rect"],x,z):
+                    by_batch[r["batch"]].add(name)
+    for call in plan["scene"]:
+        batch=batches[call["id"]]
+        batch["regions"]=sorted(by_batch[call["id"]])
+        batch["units"]=[r["asset"] for r in call.get("mix",[call])]
     cache=base/"atlas"
     cache.mkdir()
     hashes={}
@@ -231,7 +248,7 @@ def compile_index(base,source,notes):
             store("zone-"+zone,roots[zone])
     sources={a["id"]:a.get("source",a.get("external","group")) for a in plan["assets"]}
     store("catalog",dict(zones=zones,roads=roads,batches=batches,regions=regions,sources=sources,
-                         statusZones={k:sorted(v) for k,v in status_zones.items()}))
+                         refs=refs,statusZones={k:sorted(v) for k,v in status_zones.items()}))
     info=dict(format=1,zones=len(zones),roots=sum(z["count"] for z in zones.values()),
               nodes=summary["instances"]-(len(zones) if "land" in plan else 0),
               roads=len(roads),batches=len(batches),regions=len(regions),edits=len(plan.get("edits",[])),
@@ -398,10 +415,11 @@ def overview(index,args):
         key=getattr(args,kind)
         if key is not None:
             catalog=index.get("catalog")
-            row=catalog[kind+"s"][key]
+            row=catalog["batches" if kind=="batch" else kind+"s"][key]
             result={kind:key,"details":brief(row)}
             if kind=="batch":
                 result["sources"]={k:catalog["sources"].get(k) for k in row["assets"][:5]}
+                result["refs"]={k:catalog.get("refs",{}).get(k) for k in row.get("units",[])[:5]}
             if kind=="road":
                 result["zoneScope"]="road bounding rectangle"
                 result["contactsScope"]="touching paved cells, navigation unknown"

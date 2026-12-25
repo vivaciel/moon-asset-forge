@@ -43,6 +43,10 @@ def check(d):
     assert atlas("overview","base")["status"] is None
     assert atlas("overview","base","--region","west")["details"]["neighbors"]["examples"]==["east"]
     assert atlas("overview","base","--road","lane")["details"]["contacts"]["examples"]==["cross"]
+    batch=atlas("overview","base","--batch","chairs")
+    assert batch["details"]["regions"]["examples"]==["west"] and batch["details"]["status"]=="review"
+    assert batch["sources"]["cafe:cushion@1"]=="forge/rounded-box@1"
+    assert batch["refs"]["seat"]=="cafe:coralChair@1" and not batch["read"]["zonesRead"]
     reply=atlas("query","base","--region","west","--name","排椅","--near","6.5","16","0.2","--status","edited")
     assert reply["total"]==1 and reply["read"]["zonesRead"]==1
     for status in ["review","edited","missing"]:
