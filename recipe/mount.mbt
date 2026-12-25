@@ -1,7 +1,97 @@
 ///|
+/// Keep count mode compact even in an unused definition. The member key
+/// represents the actual station, so a changed count cannot transfer a
+/// bare recipe edit by index to a different part of the guide.
+priv enum MountPoints {
+  Single(Double)
+  Uniform(Int32, Double, Double)
+  Named(Array[(String, Double)])
+}
+
+///|
+fn MountPoints::length(self : MountPoints) -> Int32 {
+  match self {
+    Single(_) => 1
+    Uniform(n, _, _) => n
+    Named(rows) => rows.length()
+  }
+}
+
+///|
+fn MountPoints::point(self : MountPoints, i : Int32) -> (String, Double) {
+  match self {
+    Single(at) => ("", at)
+    Named(rows) => rows[i]
+    Uniform(n, start, end) => {
+      let at = if n == 1 {
+        (start + end) / 2
+      } else if i == 0 {
+        start
+      } else if i == n - 1 {
+        end
+      } else {
+        start + (end - start) * (i.to_double() / (n - 1).to_double())
+      }
+      (if at == 0 { "s0" } else { "s" + at.to_string() }, at)
+    }
+  }
+}
+
+///|
+fn read_mount_points(m : Obj, path : String) -> MountPoints raise {
+  guard m.get("stations") is Some(spec) else {
+    return Single(@forge.number(value(m, "at"), path + ".at", 0, 1))
+  }
+  let field = path + ".stations"
+  if m.contains("at") {
+    raise @forge.Invalid(field + ": use either at or stations")
+  }
+  if spec is Array(rows) {
+    if rows.is_empty() || rows.length() > 20000 {
+      raise @forge.Invalid(field + ": expected 1..20000 named points")
+    }
+    let names = Map([])
+    let out = []
+    for i, v in rows {
+      let loc = field + "[" + i.to_string() + "]"
+      let item = obj(v, loc, "key at")
+      let key = str(item, "key", loc)
+      if key == "." ||
+        key == ".." ||
+        key.trim().is_empty() ||
+        key.contains_any(chars="/\\\n\r\t\u0000") {
+        raise @forge.Invalid(loc + ".key: invalid station key " + key)
+      }
+      if names.contains(key) {
+        raise @forge.Invalid(loc + ".key: duplicate station " + key)
+      }
+      names[key] = true
+      out.push((key, @forge.number(value(item, "at"), loc + ".at", 0, 1)))
+    }
+    return Named(out)
+  }
+  let options = obj(spec, field, "count from to")
+  let n = @forge.number(value(options, "count"), field + ".count", 1, 20000)
+  if n != n.floor() {
+    raise @forge.Invalid(field + ".count: expected integer")
+  }
+  let start = @forge.number(
+    options.get_or_default("from", 0),
+    field + ".from",
+    0,
+    1,
+  )
+  let end = @forge.number(options.get_or_default("to", 1), field + ".to", 0, 1)
+  if start > end || (start == end && n > 1) {
+    raise @forge.Invalid(field + ": expected increasing interval")
+  }
+  Uniform(n.to_int(), start, end)
+}
+
+///|
 priv struct Mount {
   guide : String
-  fraction : Double
+  points : MountPoints
   orient : String
   offset : @forge.Vec
   lift : Double
@@ -14,7 +104,7 @@ fn read_mount(m : Obj, path : String) -> Mount raise {
   if guide.contains("/") || guide == identifier(m, path) {
     raise @forge.Invalid(path + ".mount: expected a different sibling")
   }
-  let fraction = @forge.number(value(m, "at"), path + ".at", 0, 1)
+  let points = read_mount_points(m, path)
   let orient = if m.contains("orient") {
     str(m, "orient", path)
   } else {
@@ -38,7 +128,7 @@ fn read_mount(m : Obj, path : String) -> Mount raise {
   if m.contains("pin") && m.get("pin") != Some("top") {
     raise @forge.Invalid(path + ".pin: expected top or omit for anchor")
   }
-  { guide, fraction, orient, offset, lift, pin_top: m.contains("pin"), }
+  { guide, points, orient, offset, lift, pin_top: m.contains("pin"), }
 }
 
 ///|
@@ -48,6 +138,7 @@ fn Scene::mount_pose(
   self : Scene,
   child : Child,
   mount : Mount,
+  fraction : Double,
   parent : Node?,
   id : String,
 ) -> @forge.Transform raise {
@@ -60,7 +151,7 @@ fn Scene::mount_pose(
       id + ".mount: expected non-mounted sibling with guide: " + key,
     )
   }
-  let frame = n.pose.compose(p.frame(mount.fraction))
+  let frame = n.pose.compose(p.frame(fraction))
   let point = frame
     .apply(mount.offset)
     .plus(@forge.vec(0, mount.lift * frame.scale, 0))
@@ -75,13 +166,16 @@ fn Scene::mount_pose(
     "guide": key,
     "asset": n.asset,
     "source": p.source,
-    "at": mount.fraction,
+    "at": fraction,
     "orient": mount.orient,
     "offset": mount.offset.to_json(),
     "lift": mount.lift,
     "adjust": transform_json(child.pose),
     "hostPose": transform_json(self.starts.get_or_default(key, n.pose)),
     "hostSeed": n.seed,
+  }
+  if self.batches.get(id) is Some(batch) {
+    binding["batch"] = Json::string(batch)
   }
   if mount.pin_top {
     binding["pin"] = "top"

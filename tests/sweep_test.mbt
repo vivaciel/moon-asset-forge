@@ -82,3 +82,63 @@ test "guide samples follow the anchor and can drive arbitrary SDK composition" {
   let other = runtime.run("other", "forge/block@1", {}, 5).place(p)
   assert_true(other.pose.apply(@forge.vec(0, 0, 1)).z.abs() < 1.0e-9)
 }
+
+///|
+test "station batches sample a registered guide through the public part API" {
+  let book = @library.catalog()
+  @forge.register(book, {
+    id: "demo/guide@1",
+    purpose: "linear provider",
+    tags: [],
+    contract: "local",
+    fields: Map([]),
+    algorithm: Component("test", (call, _) => {
+      call.part(@forge.footprint(size=@forge.vec(1, 1, 4)), guide=at => {
+        @forge.at(0, 0.5, at * 4 - 2)
+      })
+    }),
+  })
+  let input : Json = {
+    "format": 1,
+    "seed": 2,
+    "assets": [
+      { "id": "bar", "source": "demo/guide@1" },
+      {
+        "id": "tip",
+        "source": "forge/block@1",
+        "params": { "size": [0.25, 0.25, 0.25] },
+      },
+    ],
+    "scene": [
+      {
+        "id": "row",
+        "mount": "rail",
+        "asset": "tip",
+        "pin": "top",
+        "stations": { "count": 3 },
+      },
+      {
+        "id": "named",
+        "mount": "rail",
+        "asset": "tip",
+        "stations": [{ "key": "a", "at": 0.75 }],
+      },
+      { "id": "rail", "asset": "bar", "scale": 2 },
+    ],
+  }
+  let scene = @recipe.build(input, book)
+  assert_eq(scene.count(), 5)
+  for
+    (key, expected) in (
+      [
+        ("row/s0", [0, 0.5, -4]),
+        ("row/s0.5", [0, 0.5, 0]),
+        ("row/s1", [0, 0.5, 4]),
+        ("named/a", [0, 1, 2]),
+      ] : Array[(String, Json)]) {
+    guard scene.find(key, exact=true) is [Object(m)] else {
+      raise @forge.Invalid(key)
+    }
+    assert_eq(m["worldPosition"], expected)
+  }
+}

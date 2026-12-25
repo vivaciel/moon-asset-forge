@@ -91,7 +91,7 @@ fn read_child(
     item,
     path,
     if raw.contains("mount") {
-      "id asset mount at offset lift pin orient yaw pitch scale override seed"
+      "id asset mount at stations offset lift pin orient yaw pitch scale override seed"
     } else if has_rule {
       common + " rule params width depth space reserve mix"
     } else if has_slots {
@@ -290,37 +290,53 @@ fn Scene::expand_child(
   }
   let patch = overlay(child.patch, inherited)
   if child.layout is None && child.slots is None && child.follow is None {
-    let placement = match child.mount {
-      None => t
-      Some(m) => self.mount_pose(child, m, parent, id)
+    let count = match child.mount {
+      None => 1
+      Some(m) => m.points.length()
     }
-    let first = self.nodes.length()
-    if child.align_start {
-      self.starts[id] = placement
+    if count > 20000 - self.nodes.length() {
+      raise @forge.Invalid(path + " (" + id + "): instance budget exceeded")
     }
-    self.place(
-      id,
-      child.asset,
-      placement,
-      parent,
-      branch,
-      patch,
-      path,
-      pin_top=child.mount is Some(m) && m.pin_top,
-    )
-    let actual = self.nodes[first]
-    if child.mount is None && actual.part is Some(p) && p.guide is Some(_) {
-      self.guides[id] = actual
-    }
-    if child.align_start &&
-      parent is Some(group) &&
-      !fits_replacement(actual.pose, actual, group.bounds) {
-      raise @forge.Invalid(id + ": aligned guide exceeds group size")
-    }
-    if child.mount is Some(_) &&
-      parent is Some(group) &&
-      !fits_replacement(actual.pose, actual, group.bounds) {
-      raise @forge.Invalid(id + ": mounted component exceeds group size")
+    for i in 0..<count {
+      let (id, placement) = match child.mount {
+        None => (id, t)
+        Some(m) => {
+          let (key, fraction) = m.points.point(i)
+          let target = if key == "" { id } else { id + "/" + key }
+          if key != "" {
+            self.batches[target] = id
+          }
+          (target, self.mount_pose(child, m, fraction, parent, target))
+        }
+      }
+      let first = self.nodes.length()
+      if child.align_start {
+        self.starts[id] = placement
+      }
+      self.place(
+        id,
+        child.asset,
+        placement,
+        parent,
+        branch,
+        patch,
+        path,
+        pin_top=child.mount is Some(m) && m.pin_top,
+      )
+      let actual = self.nodes[first]
+      if child.mount is None && actual.part is Some(p) && p.guide is Some(_) {
+        self.guides[id] = actual
+      }
+      if child.align_start &&
+        parent is Some(group) &&
+        !fits_replacement(actual.pose, actual, group.bounds) {
+        raise @forge.Invalid(id + ": aligned guide exceeds group size")
+      }
+      if child.mount is Some(_) &&
+        parent is Some(group) &&
+        !fits_replacement(actual.pose, actual, group.bounds) {
+        raise @forge.Invalid(id + ": mounted component exceeds group size")
+      }
     }
     return
   }

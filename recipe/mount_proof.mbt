@@ -48,8 +48,14 @@ fn mount_compatible(old : Obj, fresh : Obj, id : String) -> Bool raise {
       before.contains("children") &&
       after.contains("children") {
       let m = obj(a[index], id, "")
-      let guide = str(params(m, "mount", id), "guide", id)
-      for path in [str(m, "id", id), guide] {
+      let mount = params(m, "mount", id)
+      let guide = str(mount, "guide", id)
+      let owner = if mount.contains("batch") {
+        str(mount, "batch", id)
+      } else {
+        str(m, "id", id)
+      }
+      for path in [owner, guide] {
         let key = path.split("/").collect().last().unwrap().to_owned()
         if params(before, "children", id).get(key) !=
           params(after, "children", id).get(key) {

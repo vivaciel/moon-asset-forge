@@ -25,6 +25,23 @@ d=$(mktemp -d)
 - frames 一次查 1 到 2048 个比例。local 在导向件锚点坐标系中，已计入底面中心。u、v、tangent 同属此局部坐标系。world 包含配方父链。外部脚本可直接给 world 增加 key 写入顶层 slots。截面站点上取真实环，环间按折线插值中心，切线归一插值并平行传输。未推断任意表面的接触、碰撞或无缝连接。
 - MoonBit 可用 `part.frame(0.4)` 和 `scene.frames("spine", [0.4])`。自写组件用 `call.part(bounds, guide=fraction => ...)` 提供锚点坐标系下的 Transform。旧 start、end 插口语义不变。测试见 tests/sweep_test.mbt 和 `python3 scripts/mount_test.py`。
 
+## 一条声明挂一批
+
+把单点的 at 换成 stations。以下两行各自可替换示例里的 fin，scene 与组合 children 通用。
+
+```json
+{"id":"ribs","asset":"tip","mount":"spine","orient":"path","stations":{"count":12,"from":0.1,"to":0.9}}
+```
+
+```json
+{"id":"ribs","asset":"tip","mount":"spine","pin":"top","stations":[{"key":"left","at":0.12},{"key":"main","at":0.51}]}
+```
+
+- count 为 1 到 20000 的整数，仍受实例总预算约束。默认区间 [0,1]，含两端，单点取中点，多点区间严格递增。等距按实际折线弧长比例，键由 s 加实际浮点比例生成，例如三点为 s0、s0.5、s1。用 `locate FILE --batch ribs` 取准确键，不要手算小数。改变数量后不再命中同一比例的原键会失效。
+- 需要自己算比例或长期精修时，用非空命名数组，每项一个不重复的 key 和 0 到 1 的 at。允许不同键共用比例。不可用斜杠、反斜杠、空白键、点或双点。用 `locate FILE --id ribs/main --save PICK` 选取，组合路径例如 rig/ribs/main/cap。find 精查挂件根的 mount。只改一件用 edits 或 try-edit。插入、重排其他键保持原有种子。
+- 两种形式均可配 pin、offset、lift 和嵌套组合。单个导向件仍须是同层独立实例。用于全局计划时把整组封装为带尺寸的组合，再按规则或 slots 放置。改名、改比例或换宿主时先在新源上 rebuild 检查，旧记录不按相邻位置匹配。直接编辑源文件的显式 edits 仍按所写 ID 生效。
+- `python3 scripts/delivery_test.py` 对照逐件写法与批量 OBJ，另测移位、缺键和跨项目重算。自定义导向件见 tests/sweep_test.mbt。
+
 ## 一次构建对齐真实起点
 
 在示例里把 spine 改成下面这行，无需预查 frames。省略 align 仍用原来的底面锚点。
