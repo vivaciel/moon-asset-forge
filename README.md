@@ -2,6 +2,8 @@
 
 MoonAssetForge 是给 Coding Agent 用的 MoonBit 三维建造工具。先从项目里找到可复用的部件，按地基和规则布置，把布置结果封装成新单元，再按稳定 ID 精修其中一个物体。可按区生成布局、带顶点色的 OBJ，或给实时宿主的共享网格、实例和材质清单。
 
+接手已有场景时，先看[项目结构与改稿入口](docs/architecture.md)，确认下一次重建从哪份文件开始、局部精修应保存在哪里。
+
 **第一次接手项目**　先用 [search](docs/search.md) 查项目、规则和作者收录的版本。运行 `moon run cmd/forge --target native -- search 沿路`，按返回的 `next` 取可运行配方。搜 `search 海蓝坐垫` 可以找到上一位作者调过的餐椅。用 `place` 放入新场景，用 `borrow` 改当前选择，用 [adopt](docs/adopt.md) 让整条规则今后也用这一版。多层资产要一起移动，在后续摆位写 [follow](docs/layers.md) 共用前一条规则的位置。详见[跨场景使用](docs/handoff.md)。
 
 **自己算位置**　运行 `forge slots --example`。用[带键点位](docs/slots.md)传入任意算法的坐标和朝向，继续用项目资产、混排、跟随和局部编辑。
