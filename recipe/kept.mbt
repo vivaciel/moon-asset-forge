@@ -319,12 +319,35 @@ pub fn Kept::place(
   book : @forge.Catalog,
   style~ : Json = {},
 ) -> Reuse raise {
-  let call = obj(placement, "placement", "id position yaw pitch scale seed").copy()
+  let call = obj(
+    placement, "placement", "id position yaw pitch scale seed absolute",
+  ).copy()
   let key = identifier(call, "placement")
   if key == "." || key == ".." {
     raise @forge.Invalid("invalid placement id")
   }
   let doc = obj(raw, "recipe", "").copy()
+  if call.contains("absolute") {
+    guard doc.contains("zones") &&
+      doc.get("land") is Some(Object(options)) &&
+      call["absolute"] is (true | false) else {
+      raise @forge.Invalid(
+        "placement.absolute requires a land plan and boolean",
+      )
+    }
+    if call["absolute"] == true {
+      let land = options.copy()
+      let names = if land.contains("absolute") {
+        arr(land, "absolute", "land").copy()
+      } else {
+        []
+      }
+      names.push(Json::string(key))
+      land["absolute"] = Json::array(names)
+      doc["land"] = Json::object(land)
+    }
+    call.remove("absolute")
+  }
   // Materialize one world-space slot. Keep the root pose on the batch,
   // so position, yaw, pitch, scale and seed use the regular placement rules.
   let id = if doc.contains("zones") {
@@ -365,13 +388,7 @@ pub fn Kept::place(
     // Validate each complete plan, but draw only the destination zone.
     let before = project.world_plan(raw, book)
     let after = project.world_plan(result, book)
-    guard after.slots.last() is Some(Object(item)) &&
-      item.get("id") == Some(Json::string(id)) &&
-      item.get("zone") is Some(String(region)) &&
-      after.slots.length() == before.slots.length() + 1 &&
-      after.slots[:before.slots.length()].to_owned() == before.slots else {
-      raise @forge.Invalid(id + ": existing world slots changed")
-    }
+    let region = placement_region(before, after, id)
     fn replay(plan : WorldPlan) -> (Scene, Zone) raise {
       let zone = World::new(plan.world).zone(region)
       (zone.build(project.expand(plan.recipes[zone.file]), book), zone)
@@ -510,4 +527,55 @@ fn Kept::import_definitions(
     doc["about"] = Json::object(metadata)
   }
   (kept_name, unit)
+}
+
+///|
+/// A plan can append generated terrain slots after real objects. Compare
+/// under stable IDs, including seeds, assets, transforms and zone owners.
+fn placement_region(
+  before : WorldPlan,
+  after : WorldPlan,
+  id : String,
+) -> String raise {
+  let prior = World::new(before.world)
+  let current = World::new(after.world)
+  let slots = Map([])
+  for slot in after.slots {
+    let key = str(obj(slot, "slot", ""), "id", "slot")
+    if slots.contains(key) {
+      raise @forge.Invalid("duplicate slot " + key)
+    }
+    slots[key] = slot
+  }
+  guard slots.get(id) is Some(Object(item)) &&
+    item.get("zone") is Some(String(region)) else {
+    raise @forge.Invalid(
+      id + ": no new placement" + skipped_reason(after.land, id),
+    )
+  }
+  for z in prior.zones {
+    if !same_region(z, current.zone(z.id)) {
+      raise @forge.Invalid(
+        id +
+        ": would change automatic boundary of " +
+        z.id +
+        ", move away from the seam or replan the grid first",
+      )
+    }
+  }
+  for slot in before.slots {
+    let key = str(obj(slot, "slot", ""), "id", "slot")
+    if slots.get(key) != Some(slot) {
+      raise @forge.Invalid(
+        id +
+        ": existing world slot changed " +
+        key +
+        ", try a different position",
+      )
+    }
+  }
+  if before.slots.length() + 1 != after.slots.length() {
+    raise @forge.Invalid(id + ": expected only one added placement")
+  }
+  region
 }

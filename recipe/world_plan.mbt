@@ -241,7 +241,8 @@ fn Project::plan_with_capture(
     let id = str(obj(item, "edit", ""), "id", "edit")
     guard id.split("/").take(2).collect() is [batch, key] &&
       owners.get(batch.to_owned() + "/" + key.to_owned()) is Some(part) else {
-      raise @forge.Invalid("stale target " + id)
+      let root = id.split("/").take(2).collect().join("/")
+      raise @forge.Invalid("stale target " + id + skipped_reason(report, root))
     }
     part.edits.push(item)
   }

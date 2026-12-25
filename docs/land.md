@@ -90,3 +90,9 @@ MoonBit 调用同一组 API。用 `project.expand_land(input, book)` 取可改�
 ## 回归
 
 `python3 scripts/land_test.py` 从 4 份区内 OBJ 还原世界三角面，核对 512 平方米地面、72 平方米路面、区界顶点高度和物件落点。另测脚本改选另一侧的物件、严格冲突、无路可走和 4 区改 2 区后的单件精修。128 区压力测试复用原散布输入，24,648 个候选跳过 681 个，保留的 23,967 件逐项核对 XZ、朝向、缩放、资产和种子。此处测的是离线工具。
+
+## 把已收录的单件放进地形
+
+`forge place small@1 src.json NEW '{"id":"added","position":[2,0,13]}'` 把当前项目 shelf 的版本放到主槽 `added/one`。输入是全局计划，结果用 `world-plan NEW/result.json NEXT` 继续。已有样式时传 `--style FILE`。按世界 XZ 采样，Y 默认是额外高度。若要固定世界高度，在放置参数加 `"absolute":true`，工具会将新批次列入 `land.absolute`。高度不会绕过水平避让。
+
+按完整键核对已有摆位、世界姿态、种子、资产与所属区，并检查目标区实际包的旧实例和网格。插入会被过滤或令自动区界移动时拒绝，保留输入。换到空地或远离区界，确需重划请先在新计划调整分区后再放置。该操作沿用 [place](handoff.md) 的复用范围，不会继承旧采用目录的历史。可用已有记录对新计划运行 [rebuild](accept.md)。

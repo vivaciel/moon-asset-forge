@@ -171,6 +171,49 @@ def refine(d, data):
     print("OK  accepted tree edit, terrain and all placement decisions stable after 4 -> 2 zones")
 
 
+
+def land_place(d, sample):
+    def cli(*args):
+        return json.loads(run(*args, cwd=d))
+
+    cli("keep", "kept/pick.json", "small@1")
+    blank = dict(sample, land={}, assets=[], scene=[])
+    save(d / "blank.json", blank)
+    cli("world-plan", "blank.json", "blank")
+    for name, source, old, absolute in [
+        ("bare", "blank.json", "blank", False), ("hill", "base.json", "base", False),
+        ("adopted", "kept/plan.json", "kept", False), ("air", "base.json", "base", True)
+    ]:
+        inp = (d/source).read_bytes()
+        pose = dict(id="added", position=[2, 6 if absolute else 0, 13])
+        if absolute:
+            pose["absolute"] = True
+        placed = cli("place", "small@1", source, name, json.dumps(pose))
+        assert placed["id"] == "added/one" and placed["impact"]["changed"] == 1
+        assert (d/source).read_bytes() == inp
+        cli("world-plan", placed["copy"], name + "-plan")
+        slots = live(d/(name+"-plan"))
+        x,y,z = slots.pop("added/one")["world"]["position"]
+        assert (x,z) == (2,13) and slots == live(d/old)
+        assert y == (6 if absolute else cli("land",source,"--point","2","13")["height"])
+        zone = placed["zone"]
+        before = cli("world-pack", old+"/world.json", name+"-old", zone)["pack"]
+        after = cli("world-pack", name+"-plan/world.json", name+"-new", zone)["pack"]
+        assert read(d/after) == read(d/placed["pack"])
+        a, b = read(d/before), read(d/after)
+        assert [r for r in b["instances"] if r["id"]!="added/one"] == a["instances"]
+        for mesh in a["meshes"].values():
+            assert (d/before).parent.joinpath(mesh).read_bytes() == (d/after).parent.joinpath(mesh).read_bytes()
+        assert next(r for r in b["instances"] if r["id"]=="added/one")["params"]["crownColor"] == [21,62,137]
+        if name == "adopted":
+            assert read(d/placed["copy"])["edits"][0] == read(d/source)["edits"][0]
+    for src, point, reason in [("base.json",[1,0,7],"blocked by road/link"),
+                               ("blank.json",[16,0,13],"automatic boundary")]:
+        run("place","small@1",src,"failed",json.dumps(dict(id="added",position=point)),cwd=d,error=reason)
+        assert not (d/"failed").exists()
+    print("OK  shelf to flat and hills, adopted edits, absolute Y, old meshes, road and changing seam")
+
+
 def stress(d):
     data = large_source()
     flat = plan(d, "flat", data)
@@ -235,4 +278,5 @@ if __name__ == "__main__":
         check_mesh(dest, sample)
         clearance(dest)
         refine(dest, sample)
+        land_place(dest, sample)
         stress(dest)

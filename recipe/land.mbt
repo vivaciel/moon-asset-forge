@@ -330,3 +330,19 @@ fn Landscape::ground(self : Landscape, zone : Zone) -> (Json, Json) raise {
   }
   (asset, call)
 }
+
+///|
+fn skipped_reason(report : Json?, root : String) -> String {
+  if report is Some(Object(m)) && m.get("skipped") is Some(Array(items)) {
+    for item in items {
+      if item is Object(row) &&
+        row.get("id") == Some(Json::string(root)) &&
+        row.get("blockedBy") is Some(String(by)) {
+        return " (blocked by " +
+          by +
+          ", check land PLAN --point X Z or choose another position)"
+      }
+    }
+  }
+  ""
+}
