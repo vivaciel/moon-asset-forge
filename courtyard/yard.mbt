@@ -207,6 +207,12 @@ pub fn recipe(width : Double) -> Json raise {
   {
     "format": 1,
     "seed": 202612,
+    "about": {
+      "pine": {
+        "purpose": "松树预设，可调树冠收窄比例",
+        "tags": ["松树", "针叶树"],
+      },
+    },
     "assets": assets,
     "scene": scene,
     "edits": [
