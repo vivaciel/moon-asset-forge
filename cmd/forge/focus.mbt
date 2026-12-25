@@ -230,64 +230,16 @@ fn revise_zone(
   changes : Array[Json],
   swapped : Bool,
 ) -> (Json, Json, String?) raise {
-  let inherited : Map[String, Bool] = Map([])
-  if selection.template is Object(t) && t.get("edits") is Some(Array(edits)) {
-    for edit in edits {
-      inherited[edit_id(edit)] = true
-    }
-  }
-  let zone_edits = []
-  let shared = []
-  for e in changes {
-    if inherited.contains(edit_id(e)) {
-      shared.push(e)
-    } else {
-      zone_edits.push(e)
-    }
-  }
-  let template = if shared.is_empty() {
-    selection.template
-  } else {
-    @recipe.merge_edits(selection.template, shared)
-  }
   let name = copy.rev_after("/").map(s => s.to_owned()).unwrap_or(copy)
-  let fork = if shared.is_empty() && !swapped {
-    None
-  } else {
-    Some(name.strip_suffix(".json").unwrap().to_owned() + ".zone.json")
-  }
-  guard selection.source is Object(source) &&
-    source.get("zones") is Some(Array(zones)) else {
-    raise @core.Invalid("invalid world")
-  }
-  let world = source.copy()
-  let rows = zones.copy()
-  for i, row in zones {
-    if row is Object(m) && m.get("id") == Some(Json::string(zone)) {
-      let item = m.copy()
-      if fork is Some(path) {
-        item["recipe"] = Json::string(path)
-      }
-      rows[i] = if zone_edits.is_empty() {
-        Json::object(item)
-      } else {
-        @recipe.merge_edits(Json::object(item), zone_edits)
-      }
-    }
-    if row is Object(z) && z.get("recipe") is Some(String(path)) {
-      let normalized = path
-        .split("/")
-        .filter(part => part != "." && part != "")
-        .map(part => part.to_owned())
-        .collect()
-        .join("/")
-      if normalized == name || Some(normalized) == fork {
-        raise @core.Invalid(path + ": destination reserved by world template")
-      }
-    }
-  }
-  world["zones"] = Json::array(rows)
-  (Json::object(world), template, fork.map(s => folder(copy) + s))
+  let (world, template, fork) = @recipe.revise_zone(
+    selection.source,
+    selection.template,
+    zone,
+    name,
+    changes,
+    swapped~,
+  )
+  (world, template, fork.map(s => folder(copy) + s))
 }
 
 ///|

@@ -1,4 +1,21 @@
 ///|
+/// A material query pins its style. Reuse it when omitted, and never silently
+/// switch bindings between selecting, capturing and applying a selection.
+fn selection_style(saved : Json, style : Json?) -> Json? raise {
+  if saved is Object(m) &&
+    m.get("query") is Some(Object(q)) &&
+    q.get("style") is Some(String(file)) {
+    let bindings = read(file)
+    if style is Some(s) && s != bindings {
+      raise @core.Invalid("style differs from selection " + file)
+    }
+    Some(bindings)
+  } else {
+    style
+  }
+}
+
+///|
 fn take_basis(
   book : @core.Catalog,
   pick : Json,
@@ -6,18 +23,18 @@ fn take_basis(
   look~ : Bool = false,
 ) -> (Selection, String, String, Json) raise {
   let (selection, id, file) = resolve_pick(book, "source", pick)
-  guard selection.region is None else {
-    raise @core.Invalid("take expects a recipe, not a zone")
-  }
   let writes = match work {
     Null => None
     String(dir) => {
       let job = load_workspace(book, dir, Some(file), false)
-      guard job.swap is None && job.zone is None else {
-        raise @core.Invalid("expected parameter edits in a recipe")
+      guard job.swap is None && job.zone == selection.region.map(z => z.id) else {
+        raise @core.Invalid(
+          "expected parameter edits in the same recipe or zone",
+        )
       }
       let trial = evaluate_edit(book, job, false)
-      if trial.result != selection.source {
+      if trial.result != selection.source ||
+        trial.template != selection.template {
         raise @core.Invalid("source differs from adopted work")
       }
       if @fs.path_exists(dir + "/report.json") {
@@ -28,6 +45,9 @@ fn take_basis(
     _ => raise @core.Invalid("invalid work")
   }
   let basis = selection.scene.take(id, writes?)
+  if basis is Object(m) && selection.region is Some(z) {
+    m["zone"] = Json::string(z.id)
+  }
   if look && basis is Object(m) {
     if work != Json::null() {
       raise @core.Invalid("choose either --look or --work")
@@ -83,10 +103,12 @@ fn reuse_edit(
   let mut i = 0
   let mut style = None
   let mut file = None
+  let mut copy = None
   while i + 1 < flags.length() {
     match flags[i] {
       "--style" if style is None => style = Some(read(flags[i + 1]))
       "--file" if file is None => file = Some(flags[i + 1])
+      "--copy" if copy is None => copy = Some(flags[i + 1])
       _ => break
     }
     i += 2
@@ -98,15 +120,20 @@ fn reuse_edit(
       (flags[i] == "--set" && i + 2 == flags.length())
     ) else {
     raise @core.Invalid(
-      "reuse INTENT NEW [--style FILE] [--file FILE] (--to PICK... | --ids ID... | --set SET)",
+      "reuse INTENT NEW [--style FILE] [--file FILE] [--copy NEW_WORLD.json] (--to PICK... | --ids ID... | --set SET)",
     )
   }
-  let (original, id, origin, look, edit) = read_intent(book, path)
+  let intent = read(path)
+  let (original, id, origin, look, edit) = read_intent(book, intent)
+  if intent is Object(m) && m.get("pick") is Some(pick) {
+    style = selection_style(pick, style)
+  }
+  let zone = original.region.map(z => z.id)
   let input = file.unwrap_or(origin)
   let selection = if input == origin {
     original
   } else {
-    let candidate = select_instance(book, input, None, id)
+    let candidate = select_instance(book, input, zone, id)
     guard candidate.context is Object(c) && original.context is Object(o) else {
       raise @core.Invalid("missing selection")
     }
@@ -119,27 +146,32 @@ fn reuse_edit(
   }
   apply_reuse(
     book,
-    selection.source,
-    selection.expanded,
-    selection.scene,
+    {
+      raw: selection.source,
+      template: selection.template,
+      expanded: selection.expanded,
+      scene: selection.scene,
+      zone,
+      input,
+    },
     id,
     edit,
     look,
     style,
-    input,
     flags[i:],
     path,
     dir,
     None,
+    copy,
   )
 }
 
 ///|
 fn read_intent(
   book : @core.Catalog,
-  path : String,
+  intent : Json,
 ) -> (Selection, String, String, Bool, Json) raise {
-  guard read(path) is Object(m) &&
+  guard intent is Object(m) &&
     m.get("format") == Some(1) &&
     m.get("pick") is Some(pick) &&
     m.get("work") is Some(work) &&
@@ -172,56 +204,106 @@ fn read_intent(
 }
 
 ///|
+priv struct ReuseInput {
+  input : String
+  raw : Json
+  template : Json
+  expanded : Json
+  scene : @recipe.Scene
+  zone : String?
+}
+
+///|
 fn apply_reuse(
   book : @core.Catalog,
-  raw : Json,
-  expanded : Json,
-  scene : @recipe.Scene,
+  target : ReuseInput,
   id : String,
   edit : Json,
   look : Bool,
   style : Json?,
-  input : String,
   flags : ArrayView[String],
   path : String,
   dir : String,
   donor : @recipe.Kept?,
+  copy : String?,
 ) -> Unit raise {
+  let { raw, template, expanded, scene, zone, input, } = target
   let i = 0
+  let mut bindings = style
   let targets = []
   let mut skipped = false
   for arg in flags[i + 1:] {
     if flags[i] == "--set" {
-      for key in resolve_set(book, arg, input, raw) {
+      let saved = read(arg)
+      for key in resolve_set(book, arg, saved, input, raw, expected_zone?=zone) {
         if donor is None && key == id {
           skipped = true
         } else {
           targets.push(key)
         }
       }
+      bindings = selection_style(saved, bindings)
       if targets.is_empty() {
         raise @core.Invalid("only the source matched")
       }
     } else if flags[i] == "--to" {
-      let (dest, key, f) = resolve_pick(book, arg, read(arg))
-      if f != input || dest.region is Some(_) || dest.source != raw {
-        raise @core.Invalid(arg + ": target belongs to another recipe")
+      let pick = read(arg)
+      let (dest, key, f) = resolve_pick(book, arg, pick)
+      bindings = selection_style(pick, bindings)
+      if f != input ||
+        dest.region.map(z => z.id) != zone ||
+        dest.source != raw ||
+        dest.template != template {
+        raise @core.Invalid(arg + ": target belongs to another recipe or zone")
       }
       targets.push(key)
     } else {
       targets.push(arg)
     }
   }
+  let dest = match zone {
+    None => {
+      if copy is Some(_) {
+        raise @core.Invalid("--copy requires a world")
+      }
+      None
+    }
+    Some(_) => {
+      let target = copy.unwrap_or(
+        input.strip_suffix(".json").map(s => s.to_owned()).unwrap_or(input) +
+        ".reuse.json",
+      )
+      guard target.has_suffix(".json") &&
+        @fs.identity(folder(target)) == @fs.identity(folder(input)) else {
+        raise @core.Invalid("choose a .json world copy beside original")
+      }
+      ensure_new(target)
+      check_destination(target)
+      Some(target)
+    }
+  }
+  let world = match (zone, dest) {
+    (Some(key), Some(target)) =>
+      Some(
+        (
+          raw,
+          key,
+          target.rev_after("/").map(s => s.to_owned()).unwrap_or(target),
+        ),
+      )
+    _ => None
+  }
   let batch = scene.reuse(
-    raw,
+    template,
     expanded,
     book,
     id,
     edit,
     targets,
-    style?,
+    style?=bindings,
     look~,
     donor?,
+    world?,
   )
   guard batch.report is Object(report) else {
     raise @core.Invalid("invalid reuse report")
@@ -236,13 +318,15 @@ fn apply_reuse(
   }
   if look {
     report["mode"] = "look"
-    report["styleInput"] = if style is None {
+  }
+  if look || zone is Some(_) {
+    report["styleInput"] = if bindings is None {
       Json::string("default")
     } else {
       Json::string("provided")
     }
   }
-  write_reuse(batch, path, dir, flags[i] == "--set")
+  write_reuse(batch, path, dir, flags[i] == "--set", world_copy?=dest)
 }
 
 ///|
@@ -251,6 +335,7 @@ fn write_reuse(
   path : String,
   dir : String,
   group : Bool,
+  world_copy? : String,
 ) -> Unit raise {
   guard batch.report is Object(report) &&
     report.get("targets") is Some(Array(rows)) else {
@@ -258,9 +343,26 @@ fn write_reuse(
   }
   @fs.create_dir(dir)
   if batch.copy is Some(doc) && batch.pack is Some(pack) {
-    let copy = dir + "/result.json"
+    let copy = world_copy.unwrap_or(dir + "/result.json")
+    let fork = batch.fork.map(pair => folder(copy) + pair.0)
+    if fork is Some(path) && batch.fork is Some((_, template)) {
+      save_new(path, template)
+      report["templateCopy"] = Json::string(path)
+    }
+    errdefer (if fork is Some(file) { @fs.remove_file(file) catch { _ => () } })
+    if fork is Some(file) &&
+      batch.fork is Some((_, template)) &&
+      read(file) != template {
+      raise @core.Invalid("candidate template mismatch")
+    }
     save_new(copy, doc)
-    let (manifest, _) = write_pack(pack, dir, "", exclusive=true)
+    errdefer (@fs.remove_file(copy) catch { _ => () })
+    let suffix = if report.get("zone") is Some(String(key)) {
+      "-" + key
+    } else {
+      ""
+    }
+    let (manifest, _) = write_pack(pack, dir, suffix, exclusive=true)
     verify_pack(manifest, pack)
     if read(copy) != doc {
       raise @core.Invalid("candidate copy mismatch")

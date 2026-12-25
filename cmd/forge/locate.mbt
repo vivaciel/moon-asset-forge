@@ -182,6 +182,10 @@ fn locate_request(
         },
         "layout": scene.layout(),
       }
+      if snapshot is Object(m) && region is Some(z) {
+        m["zone"] = Json::string(z.id)
+        m["template"] = raw
+      }
       if snapshot is Object(m) && style is Some(bindings) {
         m["style"] = bindings
       }
@@ -221,7 +225,7 @@ fn locate(
   args : ArrayView[String],
 ) -> Unit raise {
   if args is ["--check-set", path] {
-    let ids = resolve_set(book, path, file, read(file))
+    let ids = resolve_set(book, path, read(path), file, read(file))
     let report : Json = {
       "checked": path,
       "total": ids.length(),
@@ -268,13 +272,12 @@ fn locate(
   if members &&
     (
       options.contains("--save") ||
-      options.contains("--zone") ||
       q.contains("offset") ||
       q.is_empty() ||
       (q.length() == 1 && q.contains("limit"))
     ) {
     raise @core.Invalid(
-      "--save-set needs a recipe filter without --zone, --save or --offset",
+      "--save-set needs a recipe filter without --save or --offset",
     )
   }
   let dest = options.get(if members { "--save-set" } else { "--save" })
@@ -310,10 +313,11 @@ fn locate(
 fn resolve_set(
   book : @core.Catalog,
   path : String,
+  saved : Json,
   file : String,
   source : Json,
+  expected_zone? : String,
 ) -> Array[String] raise {
-  let saved = read(path)
   guard saved is Object(m) &&
     m.get("file") == Some(Json::string(file)) &&
     (m.get("format") == Some(1) || m.get("format") == Some(2)) &&
@@ -328,10 +332,14 @@ fn resolve_set(
   } else {
     None
   }
+  let zone = if m.get("zone") is Some(String(key)) { Some(key) } else { None }
+  if expected_zone is Some(_) && expected_zone != zone {
+    raise @core.Invalid(path + ": set belongs to another zone")
+  }
   let current = locate_request(
     book,
     file,
-    None,
+    zone,
     labels,
     query,
     false,

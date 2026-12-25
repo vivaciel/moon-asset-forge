@@ -23,6 +23,8 @@ pub fn overlay_focus(@json.Json, @json.Json) -> @json.Json raise
 
 pub fn preview_focus(@json.Json, @json.Json, Map[String, @moon_asset_forge.Entry]) -> (Scene, Array[@json.Json]) raise
 
+pub fn revise_zone(@json.Json, @json.Json, String, String, Array[@json.Json], swapped? : Bool) -> (@json.Json, @json.Json, String?) raise
+
 pub fn slots_json(Array[@moon_asset_forge.Placement]) -> @json.Json raise
 
 // Errors
@@ -72,6 +74,7 @@ pub struct Reuse {
   copy : @json.Json?
   pack : Pack?
   style : @json.Json?
+  fork : (String, @json.Json)?
 }
 
 pub struct Scene {
@@ -97,7 +100,7 @@ pub fn Scene::overview(Self) -> @json.Json
 pub fn Scene::pack(Self, style? : @json.Json, zone? : Zone) -> Pack raise
 pub fn Scene::pack_impact(Self, Self, String, Pack, Pack) -> @json.Json raise
 pub fn Scene::reapply(Self, Self, @json.Json) -> @json.Json raise
-pub fn Scene::reuse(Self, @json.Json, @json.Json, Map[String, @moon_asset_forge.Entry], String, @json.Json, Array[String], style? : @json.Json, look? : Bool, donor? : Kept) -> Reuse raise
+pub fn Scene::reuse(Self, @json.Json, @json.Json, Map[String, @moon_asset_forge.Entry], String, @json.Json, Array[String], style? : @json.Json, look? : Bool, donor? : Kept, world? : (@json.Json, String, String)) -> Reuse raise
 pub fn Scene::swap(Self, @json.Json, String, @json.Json, zone? : @json.Json) -> (@json.Json, @json.Json?) raise
 pub fn Scene::take(Self, String, writes? : Array[@json.Json]) -> @json.Json raise
 

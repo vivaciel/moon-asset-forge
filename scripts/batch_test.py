@@ -80,7 +80,11 @@ def nested(folder):
     assert hit["id"] == rule + "/r0c0" and hit["batch"] == rule and hit["parent"] == parent
     query("none", world, "极光灯", *east)
     query("none", world, "潮汐灯", *east, "--under", "lights/mark0")
-    refuse(world, "潮汐灯", *east, "--save-set", folder / "bad")
+    group = folder / "lamp-set"
+    query("unique", world, "潮汐灯", *east, "--save-set", group)
+    assert read(group)["ids"] == [hit["id"]] and read(group)["zone"] == "east0"
+    run("locate", world, "--check-set", group)
+    refuse(world, "潮汐灯", *east, "--offset", "0", "--save-set", folder / "bad")
     cafe = query("multiple", ROOT / "examples/cafe.json", "--batch", "tables")
     assert [hit["asset"] for hit in cafe["hits"]] == ["table", "table", "window", "table"]
     print("OK  nested rule follows actual parent and zone, refinement keeps source batch")

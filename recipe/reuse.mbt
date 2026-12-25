@@ -128,11 +128,14 @@ pub struct Reuse {
   copy : Json?
   pack : Pack?
   style : Json?
+  fork : (String, Json)?
 }
 
 ///|
 /// Isolated replays preflight each target. Only the safe, disjoint
 /// selections are merged. One final rebuild and pair of packs per batch.
+/// With world=(manifest, zone ID, new world basename), raw and expanded are
+/// the zone template. copy is the world and fork is an optional new template.
 pub fn Scene::reuse(
   self : Scene,
   raw : Json,
@@ -144,6 +147,7 @@ pub fn Scene::reuse(
   style~ : Json = Json::empty_object(),
   look~ : Bool = false,
   donor? : Kept,
+  world? : (Json, String, String),
 ) -> Reuse raise {
   let origin = match donor {
     Some(item) => item.scene
@@ -265,15 +269,39 @@ pub fn Scene::reuse(
       ["visibility", "appearance"]
     },
   }
+  if world is Some((_, zone, _)) {
+    info["zone"] = Json::string(zone)
+  }
   let report = Json::object(info)
   if accepted.is_empty() {
-    return { report, copy: None, pack: None, style: None, }
+    return { report, copy: None, pack: None, style: None, fork: None, }
   }
-  let result = if changes.is_empty() { raw } else { merge_edits(raw, changes) }
-  let next = if changes.is_empty() {
-    self
-  } else {
-    build(merge_edits(expanded, changes), book)
+  let (result, next, region, fork) = match world {
+    None =>
+      if changes.is_empty() {
+        (raw, self, None, None)
+      } else {
+        (
+          merge_edits(raw, changes),
+          build(merge_edits(expanded, changes), book),
+          None,
+          None,
+        )
+      }
+    Some((manifest, key, name)) => {
+      let (world, template, fork) = revise_zone(
+        manifest, raw, key, name, changes,
+      )
+      let zone = World::new(world).zone(key)
+      let data = if fork is Some(_) {
+        let doc = obj(expanded, key, "").copy()
+        doc["edits"] = value(obj(template, key, ""), "edits")
+        Json::object(doc)
+      } else {
+        expanded
+      }
+      (world, zone.build(data, book), Some(zone), fork.map(f => (f, template)))
+    }
   }
   let roots = accepted.keys().collect()
   self.check_branches(next, roots, false, false)
@@ -304,7 +332,7 @@ pub fn Scene::reuse(
     Some(index) => index.with_bindings(style, bindings)
     None => None
   }
-  let after = next.pack(style=revised.unwrap_or(style))
+  let after = next.pack(style=revised.unwrap_or(style), zone?=region)
   if reference is Some(index) {
     let final_index = look_index(after)
     for target in roots {
@@ -320,5 +348,5 @@ pub fn Scene::reuse(
     }
   }
   info["impact"] = self.pack_diff(next, roots, before, after)
-  { report, copy: Some(result), pack: Some(after), style: revised, }
+  { report, copy: Some(result), pack: Some(after), style: revised, fork, }
 }

@@ -57,7 +57,7 @@ fn keep_item(
   let saved = read(input)
   let (picked, id, file, edit, kind) = if saved is Object(m) &&
     m.contains("basis") {
-    let (selection, id, file, look, patch) = read_intent(book, input)
+    let (selection, id, file, look, patch) = read_intent(book, saved)
     (
       selection,
       id,
@@ -77,12 +77,15 @@ fn keep_item(
     let (selection, id, file) = resolve_pick(book, input, saved)
     (selection, id, file, None, "overrides")
   }
-  if picked.region is Some(_) {
-    raise @core.Invalid("keep expects an independent recipe")
+  let pick = if saved is Object(r) {
+    r.get_or_default("pick", saved)
+  } else {
+    saved
   }
+  style = selection_style(pick, style)
   let record = discover(missing=[]).keep(
     picked.scene,
-    picked.source,
+    picked.template,
     picked.expanded,
     id,
     book,
@@ -94,6 +97,11 @@ fn keep_item(
   }
   info["id"] = Json::string(key)
   info["kind"] = "kept"
+  if picked.region is Some(region) {
+    info["zone"] = Json::string(region.id)
+    info["template"] = Json::string(region.file)
+    info["styleInput"] = if style is Some(_) { "provided" } else { "default" }
+  }
   info["version"] = Json::string(key.rev_after("@").unwrap().to_owned())
   info["editMode"] = Json::string(kind)
   info["origin"] = Json::string(
@@ -215,6 +223,8 @@ fn use_item(
   ensure_new(dir)
   let kept = @recipe.Kept::open(shelf_record(key), book)
   let mut i = 0
+  let mut zone = None
+  let mut copy = None
   let mut input_style = None
   let mut placement : Json = { "id": "item" }
   if op == "place" && flags.length() > 0 && !flags[0].has_prefix("--") {
@@ -228,6 +238,14 @@ fn use_item(
       "--style" if style is None && i + 1 < flags.length() => {
         input_style = Some(flags[i + 1])
         style = Some(read(flags[i + 1]))
+        i += 2
+      }
+      "--zone" if op == "borrow" && zone is None && i + 1 < flags.length() => {
+        zone = Some(flags[i + 1])
+        i += 2
+      }
+      "--copy" if op == "borrow" && copy is None && i + 1 < flags.length() => {
+        copy = Some(flags[i + 1])
         i += 2
       }
       "--edit" if look && op == "borrow" => {
@@ -280,15 +298,30 @@ fn use_item(
         (flags[i] == "--set" && i + 2 == flags.length())
       ) else {
       raise @core.Invalid(
-        "borrow NAME@VERSION FILE NEW [--style FILE] [--edit] (--to PICK... | --ids ID... | --set SET)",
+        "borrow NAME@VERSION FILE NEW [--zone KEY] [--copy NEW_WORLD.json] [--style FILE] [--edit] (--to PICK... | --ids ID... | --set SET)",
       )
     }
-    let expanded = expand_recipe(raw)
+    let region = match zone {
+      Some(key) => Some(@recipe.World::new(raw).zone(key))
+      None => {
+        if raw is Object(doc) && doc.contains("zones") {
+          raise @core.Invalid("borrow into a world with --zone KEY")
+        }
+        None
+      }
+    }
+    let template = match region {
+      Some(z) => read(folder(file) + z.file)
+      None => raw
+    }
+    let expanded = expand_recipe(template)
+    let scene = match region {
+      Some(z) => z.build(expanded, book)
+      None => @recipe.build(expanded, book)
+    }
     apply_reuse(
       book,
-      raw,
-      expanded,
-      @recipe.build(expanded, book),
+      { raw, template, expanded, scene, input: file, zone, },
       "unit",
       if look {
         Json::empty_object()
@@ -297,11 +330,11 @@ fn use_item(
       },
       look,
       style,
-      file,
       flags[i:],
       key,
       dir,
       Some(kept),
+      copy,
     )
   }
 }

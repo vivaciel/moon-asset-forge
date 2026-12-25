@@ -31,7 +31,7 @@ fn compact_set(full : Json) -> Json raise {
     raise @core.Invalid("expected a set snapshot")
   }
   let digest = snapshot_digest(full)
-  {
+  let saved : Json = {
     "format": 2,
     "file": fields["file"],
     "query": fields["query"],
@@ -39,6 +39,10 @@ fn compact_set(full : Json) -> Json raise {
     "ids": fields["ids"],
     "sha256": digest,
   }
+  if saved is Object(m) && fields.get("zone") is Some(key) {
+    m["zone"] = key
+  }
+  saved
 }
 
 ///|

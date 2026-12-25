@@ -196,6 +196,7 @@ pub fn Kept::adopt(
   {
     report,
     copy: Some(result),
+    fork: None,
     pack: Some(pack.pack),
     style: if style == Json::empty_object() {
       None

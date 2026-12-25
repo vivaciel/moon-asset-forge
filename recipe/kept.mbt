@@ -112,6 +112,13 @@ pub fn Project::keep(
   let portable = build(recipe, book)
   let isolated = look_index(portable.pack(style=bindings))
   let dest = portable.compatible(scene, source, "unit")
+  for key, original in source {
+    guard original.config == dest[key].config else {
+      raise @forge.Invalid(
+        original.id + ": parameters differ after isolated replay",
+      )
+    }
+  }
   ignore(
     previous.compare(
       source,
@@ -262,7 +269,13 @@ pub fn Kept::place(
     )
     r["moreMaterials"] = Json::number((names.length() - 6).max(0).to_double())
   }
-  { report, copy: Some(result), pack: Some(after.pack), style: revised, }
+  {
+    report,
+    copy: Some(result),
+    pack: Some(after.pack),
+    style: revised,
+    fork: None,
+  }
 }
 
 ///|
