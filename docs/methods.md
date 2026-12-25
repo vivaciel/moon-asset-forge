@@ -22,3 +22,5 @@ forge method-use lane@1 custom '{"batches":{"trees":{"rule":"studio/along@1","pa
 - method-use 最后一个参数可为 `@patch.json`。roads、batches、spaces、assets 按 ID 合并，不能改 ID。params 与 override 按字段覆盖，换 rule 清旧 params，换成 slots 清原规则和变换。指定新 source、ref 或 children 时替换整个资产定义。land 和网格 zones 按字段覆盖，seed、moves、edits 整项替换。不会把替换内容写回方法。新 ref 由当前项目提供。
 - 默认 live 会重算。--freeze 仅把顶层规则的采样结果变成 slots，后续贴地、筛选、混合选型、避让、精修和分区照常执行。要单独固定路线可先 land PLAN --expand。只接管一个批次用 slots PLAN BATCH。产物 NEW/plan.json 可继续编辑或收录新版本。
 - 保存时以空 Project 回放，对比主槽、分区和配方。独立实现的版本号必须保留，未打包编译代码、外部资源或材质文件。摘要用于发现文件损坏，不证明外部算法实现没变。用法假设同版本实现兼容。method-use 有原始 edits 时返回 audit，发现移位等问题仍保留新副本供核对，只有 audit.ok 与 complete 均为真才算通过该检查。缺键或失效绑定拒绝生成。核对实物仍需 world-pack，跨轮保留用 [accept 和 rebuild](accept.md)。目录检索读取本地方法文件，宜只放所需版本。
+
+search 与 guide 跳过损坏的单份方法，在 invalidMethods 中报告数量和最多三个文件。method 和 method-use 对指定版本仍严格校验。

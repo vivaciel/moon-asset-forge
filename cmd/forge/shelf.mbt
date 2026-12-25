@@ -388,14 +388,16 @@ fn shelf_index() -> Array[@core.Params] raise {
 ///|
 fn search(book : @core.Catalog, text : String, offset : Int32) -> Unit raise {
   let missing = []
+  let issues = []
   let result = discover(missing~).discover(
     text,
     book,
     kept=shelf_index(),
-    methods=method_index(),
+    methods=method_index(issues),
     offset~,
   )
   if result is Object(data) {
+    method_warnings(data, issues)
     data["locate"] = ["locate", "FILE", text]
     if !missing.is_empty() {
       data["missing"] = Json::array(

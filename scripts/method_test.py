@@ -67,6 +67,11 @@ def test(d):
     bad["plan"]["assets"].pop()
     save(blank/"methods/lane@2.json",bad)
     run("method-use","lane@2","missing",cwd=blank,error="dependency changed")
+    assert get("guide")["invalidMethods"]["total"]==1
+    valid=get("search","路边双排")
+    assert valid["total"]==1 and valid["invalidMethods"]["files"]==["methods/lane@2.json"]
+    assert get("search","临街")["total"]>0 and get("method","lane@1")["mode"]=="live"
+    run("method","lane@2",cwd=blank,error="dependency changed")
     print("OK  search, two standalone versions, nested edit, live vs slots, bend, custom rule, second accept, drift and missing dependencies")
 
 

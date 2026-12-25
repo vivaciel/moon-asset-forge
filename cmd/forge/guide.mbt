@@ -108,12 +108,13 @@ fn guide(book : @core.Catalog, file : String?) -> Unit raise {
   let sources = ["project", "examples", INDEX, "shelf", "methods"].filter(path => {
     @fs.path_exists(path)
   })
+  let issues = []
   let report : @core.Params = {
     "cwd": @env.current_dir().map(Json::string).unwrap_or(Json::null()),
     "sources": sources,
     "compiled": book.length(),
     "assets": project.asset_count(),
-    "methods": method_index().length(),
+    "methods": method_index(issues).length(),
     "reusePlan": "method-save PLAN NAME@VERSION [--freeze] | method NAME@VERSION | method-use NAME@VERSION NEW [@PATCH]",
     "kept": shelf_index().length(),
     "discover": ["search 关键词", "show ID --brief", "show ID --example"],
@@ -167,6 +168,7 @@ fn guide(book : @core.Catalog, file : String?) -> Unit raise {
     "reuse": ["keep PICK NAME@VERSION", "place NAME@VERSION - NEW"],
     "more": "docs/quick.md",
   }
+  method_warnings(report, issues)
   if !missing.is_empty() {
     report["missingCount"] = Json::number(missing.length().to_double())
     report["missing"] = Json::array(

@@ -37,7 +37,7 @@ fn read_method(key : String) -> @core.Params raise {
 }
 
 ///|
-fn method_index() -> Array[@core.Params] raise {
+fn method_index(issues : Array[String]) -> Array[@core.Params] raise {
   let rows = []
   if @fs.path_exists("methods") {
     guard @fs.kind("methods", follow_symlink=false) == @fs.Directory else {
@@ -46,9 +46,13 @@ fn method_index() -> Array[@core.Params] raise {
     let files = @fs.read_dir("methods").to_owned()
     files.sort()
     for name in files {
-      if name.strip_suffix(".json") is Some(key) &&
-        read_method(key.to_owned())["info"] is Object(m) {
-        rows.push(m)
+      guard name.strip_suffix(".json") is Some(key) else { continue }
+      try {
+        if read_method(key.to_owned())["info"] is Object(m) {
+          rows.push(m)
+        }
+      } catch {
+        _ => issues.push("methods/" + name)
       }
     }
   }
@@ -171,4 +175,14 @@ fn method_use(
     }
   }
   println(report.stringify(escape_slash=false))
+}
+
+///|
+fn method_warnings(report : @core.Params, issues : Array[String]) -> Unit {
+  if !issues.is_empty() {
+    report["invalidMethods"] = {
+      "total": issues.length(),
+      "files": issues[:issues.length().min(3)].to_owned(),
+    }
+  }
 }
