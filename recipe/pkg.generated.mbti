@@ -7,6 +7,8 @@ import {
 }
 
 // Values
+pub fn align_ground(Array[@json.Json], @json.Json, require_all? : Bool) -> (Array[@json.Json], Array[@json.Json]) raise
+
 pub fn bounds(@moon_asset_forge.Mesh) -> @json.Json
 
 pub fn build(@json.Json, Map[String, @moon_asset_forge.Entry], draft? : Bool) -> Scene raise
@@ -60,6 +62,7 @@ pub fn Project::collect(Self, @json.Json, String, Array[String], Map[String, @mo
 pub fn Project::discover(Self, String, Map[String, @moon_asset_forge.Entry], kept? : Array[Map[String, @json.Json]], offset? : Int32) -> @json.Json raise
 pub fn Project::expand(Self, @json.Json) -> @json.Json raise
 pub fn Project::expand_land(Self, @json.Json, Map[String, @moon_asset_forge.Entry]) -> @json.Json raise
+pub fn Project::ground_facts(Self, Array[@json.Json], @json.Json, Map[String, @moon_asset_forge.Entry]) -> @json.Json raise
 pub fn Project::keep(Self, Scene, @json.Json, @json.Json, String, Map[String, @moon_asset_forge.Entry], style? : @json.Json, edit? : @json.Json) -> @json.Json raise
 pub fn Project::land_candidates(Self, @json.Json, Map[String, @moon_asset_forge.Entry]) -> @json.Json raise
 pub fn Project::locate(Self, Scene, @json.Json, Map[String, @moon_asset_forge.Entry], @json.Json, zone? : Zone, labels? : @json.Json, roles? : @json.Json, members? : Bool, style? : @json.Json) -> @json.Json raise

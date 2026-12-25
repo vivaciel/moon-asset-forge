@@ -172,6 +172,72 @@ def refine(d, data):
 
 
 
+
+def ground_replay(d, data):
+    target = "avenue/gate"
+    old = d/"kept/record.json"
+    backup = old.read_bytes()
+    raised = get("land",d/"base.json","--expand")
+    raised["land"]["terrain"][7][8] += 1
+    save(d/"up.json",raised)
+    strict = get("rebuild",old,d/"up.json",d/"strict")
+    assert not strict["ok"] and strict["issues"][0]["kind"]=="moved"
+    assert not (d/"strict/record.json").exists()
+    first = get("rebuild",old,d/"up.json",d/"up","--follow-ground")
+    assert first["ok"] and first["ground"][0]["deltaY"]==1 and first["ground"][0]["id"]==target
+    assert read(Path(first["record"]))["rounds"] == read(old)["rounds"]
+    assert get("rebuild",first["record"],d/"up.json",d/"again")["complete"]
+    # The next accept uses a fresh pick. Hand off only the latest record.
+    get("try-edit",first["pick"],'{"trunkColor":[77,30,10]}',d/"more")
+    second = get("accept",d/"more",first["pack"],d/"twice")
+    assert second["rounds"]==2
+    other = d/"reader"
+    other.mkdir()
+    (other/"log").write_bytes(Path(second["record"]).read_bytes())
+    high = deepcopy(raised)
+    high["zones"]["rows"]=1
+    high["land"]["terrain"][7][8] += 1
+    save(other/"next.json",high)
+    result = json.loads(run("rebuild","log","next.json","actual","--follow-ground",cwd=other))
+    proof, = result["ground"]
+    assert proof["deltaY"]==1 and proof["oldGround"]==first["ground"][0]["newGround"]
+    assert result["verifiedFields"]==2 and result["zone"]!=first["zone"]
+    pack = read(other/result["pack"])
+    row = next(r for r in pack["instances"] if r["id"]==target)
+    assert row["params"]["trunkColor"]==[77,30,10] and row["params"]["crownColor"]==[21,62,137]
+    assert row["position"][1]+pack["zone"]["position"][1]==proof["newY"]
+    check = get("world-pack",other/result["copy"],d/"repack",result["zone"])
+    assert read(Path(check["pack"]))==pack
+    for file in pack["meshes"].values():
+        assert (Path(check["pack"]).parent/file).read_bytes()==((other/result["pack"]).parent/file).read_bytes()
+    down = get("rebuild",other/result["record"],d/"base.json",d/"down","--follow-ground")
+    assert down["complete"] and down["ground"][0]["deltaY"] == -2
+    # External writes survive. No promotion, even after a legitimate rise.
+    clash = dict(high,edits=[dict(id=target,asset="pine",params=dict(crownColor=[17,8,9]))])
+    save(d/"other.json",clash)
+    blocked = get("rebuild",second["record"],d/"other.json",d/"blocked","--follow-ground")
+    assert not blocked["ok"] and blocked["issues"][0]["field"]=="crownColor"
+    assert read(Path(blocked["plan"]))["edits"][0]["params"]==dict(crownColor=[17,8,9],trunkColor=[77,30,10])
+    assert not (d/"blocked/record.json").exists()
+    for field, value in [("position",[16,1,14]),("position",[17,0,14]),("yaw",25),("scale",1.25),("key","lost")]:
+        bad = deepcopy(raised)
+        bad["scene"][-1]["slots"][0][field]=value
+        save(d/"bad.json",bad)
+        run("rebuild",old,d/"bad.json",d/"unsafe","--follow-ground",error=target)
+    for bad in [dict(raised,land=dict(raised["land"],absolute=["avenue"])),
+                dict(raised,seed=777),dict(raised,moves=[dict(id=target,offset=[0,1,0])])]:
+        save(d/"bad.json",bad)
+        run("rebuild",old,d/"bad.json",d/"unsafe","--follow-ground",error=target)
+    replacement = deepcopy(raised)
+    replacement["assets"].append(dict(id="other",source="forge/tree@1.0.0"))
+    replacement["scene"][-1]["asset"]="other"
+    save(d/"bad.json",replacement)
+    run("rebuild",old,d/"bad.json",d/"unsafe","--follow-ground",error=target)
+    assert old.read_bytes()==backup and not (d/"unsafe").exists()
+    assert read(d/"base.json")==data
+    print("OK  strict drift, verified +1 +1 -2, handoff, two fields across zones, real pack, conflict and refusals")
+
+
 def land_place(d, sample):
     def cli(*args):
         return json.loads(run(*args, cwd=d))
@@ -367,6 +433,7 @@ if __name__ == "__main__":
         check_mesh(dest, sample)
         clearance(dest)
         refine(dest, sample)
+        ground_replay(dest, sample)
         land_place(dest, sample)
         corrections(dest)
         stress(dest)

@@ -12,7 +12,7 @@ description: 在 MoonAssetForge 中查找、编写和复用 MoonBit 部件与布
 - 部分接管用 `forge slots FILE BATCH > NEW.json`，只把一个顶层规则展开成世界点位。保留原稿和稳定键。想只改外观时直接用编辑。需要复用算法时看[登记入口](docs/authoring.md)。
 - 加载区可以后划。用 `forge world-plan --grid-example` 取自动划区输入，用 `forge locate WORLD --near X Z R` 按米查附近，可加 `--batch ID`。风景区域名用批次 ID，重划加载区后继续用原批次名。
 - 未知区键时用 `forge locate WORLD 关键词` 或 `forge locate WORLD --id ID --save PICK`。跨区默认返回前五项与总数，重名加 `--zone KEY`。全局摆位追溯用 `forge trace PLAN ID`。观察脚本加 `--brief --no-image -o NEW` 留明细，长路线先查 counts、reasonCounts。
-- 普通配方或全局计划用 `forge try-edit PICK @PATCH WORK --brief DETAIL`，核对后 `forge accept WORK ORIGINAL_PACK NEW [--style FILE]`。[接着改](docs/accept.md)用 `guide NEW` 和 NEW/pick.json。下一版运行 `rebuild NEW/record.json NEXT_INPUT OUT`，只推进 ok、complete 均为真的记录。
+- 普通配方或全局计划用 `forge try-edit PICK @PATCH WORK --brief DETAIL`，核对后 `forge accept WORK ORIGINAL_PACK NEW [--style FILE]`。[接着改](docs/accept.md)用 `guide NEW` 和 NEW/pick.json。下一版运行 `rebuild NEW/record.json NEXT_INPUT OUT`，只推进 ok、complete 均为真的记录。若仅地面升降，凭本版采用记录显式加 `--follow-ground`，核对 ground。
 - `forge show forge/sweep@1 --example` 取[曲线放样](docs/sweep.md)。用[实包查装配和近远景](docs/inspection.md)。可独立重放的 [SDK 子件](docs/handoff.md#只带走一个-sdk-子件)直接 keep，跨项目带上该 shelf 版本和所需实现。
 - 已有世界副本用 `forge world-preserve BASE ADOPTED --snapshot FILE` 留存已采用的编辑，再用 `forge world-preserve --from FILE NEXT-PLAN NEW`。检查 ok 和 complete 后从 NEW/plan.json 接着改。见[保留精修](docs/preserve.md)。
 - [世界收录](docs/world-keep.md)直接用采用稿的 PICK。世界批选用 `locate WORLD 关键词 --zone KEY --save-set SET`，同区 `reuse INTENT NEW --set SET`，跨区用 `borrow NAME@VERSION WORLD NEW --zone KEY --set SET`。

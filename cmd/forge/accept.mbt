@@ -66,6 +66,7 @@ fn accept_work(
       }
     }
   }
+  let carry : @core.Params = Map([])
   let mut parent_style = None
   if (if previous is Some(_) { previous } else { stored }) is Some(path) {
     let history = read_history(read(path))
@@ -79,6 +80,9 @@ fn accept_work(
     }
     rounds.append(history.rounds)
     snapshots.append(history.snapshots)
+    if m.get("groundBaseline") is Some(facts) {
+      carry["groundBaseline"] = facts
+    }
     parent_style = Some(history.style)
     prior = Json::string(snapshot_digest(rounds[rounds.length() - 1]))
   }
@@ -142,6 +146,9 @@ fn accept_work(
     snapshot_data.get("changes") is Some(Array([_, ..])) else {
     raise @core.Invalid("nothing safely adoptable; check changes and bindings")
   }
+  if plan is Some(_) && input is Object(doc) && doc.contains("land") {
+    snapshot_data["ground"] = project.ground_facts([snapshot], input, book)
+  }
   snapshots.push(snapshot)
   rounds.push({
     "number": rounds.length() + 1,
@@ -161,7 +168,7 @@ fn accept_work(
     rounds,
     snapshots,
     style: bindings,
-    meta: Map([]),
+    meta: carry,
   }
   let report : @core.Params = {
     "work": work,
@@ -192,6 +199,7 @@ fn rebuild_record(
   path : String,
   file : String,
   dir : String,
+  follow_ground~ : Bool = false,
 ) -> Unit raise {
   ensure_new(dir)
   let history = read_history(read(path))
@@ -201,8 +209,19 @@ fn rebuild_record(
   if world != is_plan(input) {
     raise @core.Invalid("record and rebuild input kinds differ")
   }
+  let (snapshots, proof) = if follow_ground {
+    guard world else {
+      raise @core.Invalid("--follow-ground requires a global land plan")
+    }
+    let facts = project.ground_facts(history.snapshots, input, book)
+    let (adjusted, proof) = @recipe.align_ground(history.snapshots, facts)
+    history.meta["groundBaseline"] = facts
+    (adjusted, Some(proof))
+  } else {
+    (history.snapshots, None)
+  }
   let (next, plan, report) = project.replay_edits(
-    history.snapshots,
+    snapshots,
     input,
     book,
     world~,
@@ -211,6 +230,9 @@ fn rebuild_record(
     raise @core.Invalid("missing adoption target")
   }
   report["record"] = Json::string(path)
+  if proof is Some(rows) {
+    report["ground"] = Json::array(rows)
+  }
   author_output(
     book,
     project,

@@ -147,7 +147,7 @@ fn guide(book : @core.Catalog, file : String?) -> Unit raise {
     ],
     "edit": [
       "try-edit PICK @PATCH WORK", "accept WORK PACK NEW [--style STYLE]", "guide NEW/record.json",
-      "rebuild RECORD NEXT_INPUT NEW",
+      "rebuild RECORD NEXT_INPUT NEW [--follow-ground]",
     ],
     "verify": [
       "check-edit WORK ORIGINAL_PACK", "world-audit BEFORE AFTER", "world-preserve BASE ADOPTED NEXT-PLAN NEW",

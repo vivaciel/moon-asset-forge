@@ -31,3 +31,17 @@ forge rebuild two/record.json two/result.json same
 本入口针对普通参数 edits。换件、模板改写、手写分区和样式迁移仍应单独核对，已有 [world-preserve](preserve.md)、focus-apply、check-edit 和整项 reapply 可继续使用。快照只证明相关字段和结构，未冻结整套项目库。重建会核对受影响各区字段，生成实包和新选择只针对最后目标所在区。遮挡与接触另做[观察和装配检查](inspection.md)。
 
 运行 `python3 scripts/accept_test.py`。复测包括旧颜色和新截面共存、65 项不变、红色或关平滑两条分支、另一个工作目录从零恢复、已有中间稿与最终稿、外部改值、改包和缺轮。
+
+## 地面升降后继续编辑
+
+适用于启用了 [land](land.md) 的全局计划。先用本版 `accept` 采用真实试稿，下一版用新目录。默认 `rebuild` 仍按原姿态检查。确认要让精修随地面升降时才运行下面的命令。
+
+```sh
+forge rebuild one/record.json raised.json up --follow-ground
+forge guide up
+```
+
+- 采用记录按目标保存贴地前主槽姿态、选型、种子、修正、地形格网和三角面采样高度。新输入须保持格网原点、覆盖范围和采样格数。可从自动地形展开后改高度表，也可重划加载区。
+- 只按新旧采样高度差平移该件和祖先的预期世界 Y，沿用原有绑定、姿态、字段和实包校验。支持主件及其子件。旧记录缺证据、任一目标属于 absolute 或 follow 批次、更改手写高度或 moves、换键、改种子等会拒绝或冲突。操作针对整份记录，有不适用的目标时可继续使用严格重建单独审查。排布源仍由作者维护。
+- 看 `ok`、`complete` 和 `groundCount`。回包 `ground` 预览最多三项，完整值在 `report.json`，含主槽 XZ、附加高度、原地面、新地面和该件预期 Y。冲突候选中的 Y 只是核对依据。新记录保留原采用轮次，另存最新贴地基线，后续可以继续采用、严格重建或再次显式跟地。
+- `scripts/land_test.py` 在新进程只带最新记录和新计划，验证连续升高 1 米、再升高 1 米、下降 2 米和跨区重打包。另见 `scripts/accept_test.py` 的嵌套招牌。

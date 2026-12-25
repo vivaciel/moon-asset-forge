@@ -53,7 +53,13 @@ fn read_history(doc : Json) -> History raise {
     snapshots.push(Json::object(item))
     prior = Json::string(snapshot_digest(row))
   }
-  { kind, rounds, snapshots, style: Json::object(style), meta: m, }
+  let current = if m.get("groundBaseline") is Some(facts) {
+    let (aligned, _) = @recipe.align_ground(snapshots, facts, require_all=false)
+    aligned
+  } else {
+    snapshots
+  }
+  { kind, rounds, snapshots: current, style: Json::object(style), meta: m, }
 }
 
 ///|
@@ -146,6 +152,10 @@ fn author_output(
     "conflicts": report["conflicts"],
     "unchecked": ["visibility", "assembly"],
   }
+  if report.get("ground") is Some(Array(rows)) {
+    summary["groundCount"] = Json::number(rows.length().to_double())
+    summary["ground"] = Json::array(rows[:rows.length().min(3)].to_owned())
+  }
   if report.get("matchedRounds") is Some(prefix) {
     summary["matchedRounds"] = prefix
   }
@@ -225,6 +235,9 @@ fn author_output(
       "pick": pick_file,
       "count": history.rounds.length(),
       "rounds": history.rounds,
+    }
+    if history.meta.get("groundBaseline") is Some(proof) {
+      meta["groundBaseline"] = proof
     }
     let record = Json::object(meta)
     let digest = snapshot_digest(record)

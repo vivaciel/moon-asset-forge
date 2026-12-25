@@ -110,6 +110,8 @@ def world(d):
     cli('locate', source, '--id', SIGN, '--save', 'initial')
     cli('try-edit', 'initial', json.dumps(BLUE), 'blue')
     a = cli('accept', 'blue', pack, 'a')
+    run("rebuild", a["record"], "plan.json", "unsafe", "--follow-ground", cwd=d, error="recorded automatic grounding")
+    assert not (d/"unsafe").exists()
     previous = (d / a['record']).read_bytes()
     assert a['rounds'] == 1 and a['verifiedFields'] == 3 and a['unchanged'] == 221
     cli('try-edit', a['pick'], json.dumps(dict(color=RED)), 'red')
@@ -178,6 +180,29 @@ def world(d):
 
 
 
+
+def nested_ground(d):
+    init(d)
+    cli = lambda *args: json.loads(run(*args, cwd=d))
+    start = plan()
+    start['zones'] = dict(width=18, depth=8, rows=1, columns=2)
+    start['land'] = dict(step=2)
+    save(d/'flat.json', start)
+    world = cli('world-plan', 'flat.json', 'flat')['world']
+    key = cli('locate', world, '--id', SIGN, '--save', 'sign')['zone']
+    original = cli('world-pack', world, 'initial', key)['pack']
+    cli('try-edit', 'sign', json.dumps(BLUE), 'blue')
+    kept = cli('accept', 'blue', original, 'adopted')
+    raised = cli('land', 'flat.json', '--expand')
+    raised['land']['terrain'][2][2] += 1
+    save(d/'next.json', raised)
+    result = cli('rebuild', kept['record'], 'next.json', 'next', '--follow-ground')
+    proof, = result['ground']
+    assert proof['id'] == SIGN and proof['deltaY'] == 1 and proof['oldY'] != 0
+    assert result['ok'] and rows(read(d/result['pack']))[SIGN]['params']['color'] == BLUE['color']
+    print('OK  grounded child and all ancestor poses', SIGN)
+
+
 def interleaved(d, world):
     """A and B came from different rounds. Regenerate B alone."""
     init(d)
@@ -242,3 +267,4 @@ if __name__ == '__main__':
         world(folder)
         interleaved(folder / 'pair', False)
         interleaved(folder / 'zones', True)
+        nested_ground(folder / 'nested')
