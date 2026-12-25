@@ -81,10 +81,93 @@ def geometry(d,call):
     print("OK  asymmetric cubic rib and upright cap meet real OBJ, nested transforms, custom slots and guards")
 
 
+def adoption(d,call):
+    data=call("mount","--example")
+    data["assets"][1]=dict(id="tip",source="forge/rounded-box@1",
+        params=dict(width=.21,height=.42,depth=.16,bevel=.04,segments=2,color=[12,44,155]))
+    data["assets"].append(dict(id="unit",size=[.3,.48,.3],children=[dict(id="cap",asset="tip")]))
+    children=data["scene"]
+    children[0]["position"]=[0,1,0]
+    for child in children[1:]:
+        child.update(asset="unit",offset=[0,.05,0])
+    data["assets"].append(dict(id="bar",size=[6,6,6],children=children))
+    data["scene"]=[dict(id="rig",asset="bar",yaw=20,scale=1.1),
+                   dict(id="spare",asset="tip",position=[3,0,2])]
+    save(d/"assembly.json",data)
+    target="rig/fin/cap"
+    call("locate","assembly.json","--id",target,"--save","pick")
+    base=call("pack","assembly.json","base")
+    def accept(pick,pack,patch,name):
+        report=call("try-edit",pick,json.dumps(patch),name+"-work")
+        assert report["changed"]==1
+        r=call("accept",name+"-work",pack,name)
+        assert r["complete"] and r["changed"]==1
+        return r
+    color=[215,34,51]
+    one=accept("pick",base["pack"],dict(color=color),"one")
+    two=accept(one["pick"],one["pack"],dict(segments=5),"two")
+    assert read(d/"two/result.json")["assets"]==data["assets"]
+    old=rows(read(d/base["pack"]))
+    prior=rows(read(d/two["pack"]))
+    assert all(old[k]==v for k,v in prior.items() if k!=target)
+    assert len({old[target]["mesh"],rows(read(d/one["pack"]))[target]["mesh"],prior[target]["mesh"]})==3
+    changed=deepcopy(data)
+    curve=changed["assets"][0]["params"]
+    curve.update(steps=17,path=[[0,0,0],[.3,.8,1],[1,.7,2],[1.2,.3,3]])
+    siblings=changed["assets"][-1]["children"]
+    siblings.reverse()
+    siblings.insert(0,dict(id="new",mount="spine",at=.19,asset="unit"))
+    save(d/"regen.json",changed)
+    record=two["record"]
+    assert not call("rebuild",record,"regen.json","strict")["ok"]
+    new=call("rebuild",record,"regen.json","live","--follow-mount")
+    assert new["complete"] and new["verifiedFields"]==2 and new["mountTargets"]==1
+    after=read(d/new["pack"])
+    nodes=rows(after)
+    shape=after["meshes"][nodes[target]["mesh"]]
+    assert (d/"live"/shape).read_bytes()==(d/"two"/shape).read_bytes()
+    assert nodes["spare"]==old["spare"] and nodes["rig/post/cap"]==old["rig/post/cap"]
+    assert nodes["rig/fin"]["position"]!=old["rig/fin"]["position"]
+    at=call("frames",new["copy"],"rig/spine","0.4")["frames"][0]
+    assert abs(dist(call("find",new["copy"],"--id",target)["worldPosition"],at["world"]["position"])-.055)<1e-8
+    assert call("rebuild",new["record"],"regen.json","again")["complete"]
+    three=accept(new["pick"],new["pack"],dict(color=[91,14,163]),"three")
+    assert call("rebuild",three["record"],"regen.json","third")["complete"]
+    call("build",new["copy"],"real")
+    cases={}
+    def variant(name):
+        v=deepcopy(data)
+        cases[name]=v
+        return v["assets"][-1]["children"]
+    swap=variant("wrong")
+    swap.append(dict(swap[0],id="alias"))
+    swap[1]["mount"]="alias"
+    variant("gone").pop(1)
+    variant("detached")[1]=dict(id="fin",asset="unit")
+    variant("otherFraction")[1]["at"]=.42
+    variant("editedOwner")[1]["lift"]=.08
+    variant("type")
+    cases["type"]["assets"][1]=dict(id="tip",source="forge/block@1",params=dict(size=[.21,.42,.16]))
+    variant("conflict")
+    cases["conflict"]["edits"]=[dict(id=target,asset="tip",params=dict(color=[10,20,90]))]
+    for key,v in cases.items():
+        save(d/"bad.json",v)
+        for label,flags in [("strict",[]),("follow",["--follow-mount"])]:
+            report=call("rebuild",record,"bad.json",key+"-"+label,*flags)
+            assert not report["ok"] and report["issues"][0]["id"]==target,(key,report)
+        if key=="wrong":
+            run("reapply",two["copy"],"bad.json","invalid.json",cwd=d,error=target)
+    save(d/"bad.json",dict(data,scene=data["scene"]*2))
+    run("check","bad.json",cwd=d,error="duplicate")
+    assert read(d/"assembly.json")==data
+    print("OK  nested name, two edits, follow, third adoption, geometry retained, unrelated stable, 14 strict and explicit conflicts")
+
+
 def verify(d):
     def call(*args):
         return json.loads(run(*args,cwd=d))
     geometry(d,call)
+    adoption(d,call)
 
 
 if __name__=="__main__":

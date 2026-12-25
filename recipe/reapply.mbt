@@ -22,6 +22,7 @@ pub fn Scene::reapply(
     }
     if n.asset != candidate.asset ||
       n.parent != candidate.parent ||
+      self.mount_chain(n.id) != regenerated.mount_chain(n.id) ||
       self.node_source(n) != regenerated.node_source(candidate) {
       raise @forge.Invalid(n.id + ": target changed in regenerated scene")
     }
@@ -46,6 +47,7 @@ pub fn Scene::check_reapplied(self : Scene, next : Scene) -> Unit raise {
     guard targets.get(n.id) is Some(candidate) &&
       candidate.asset == n.asset &&
       candidate.parent == n.parent &&
+      self.mount_chain(n.id) == next.mount_chain(n.id) &&
       candidate.world == n.world &&
       candidate.pose == n.pose &&
       candidate.seed == n.seed &&
@@ -57,4 +59,18 @@ pub fn Scene::check_reapplied(self : Scene, next : Scene) -> Unit raise {
       )
     }
   }
+}
+
+///|
+fn Scene::mount_chain(self : Scene, id : String) -> Array[Json] {
+  let out = []
+  let mut path = id
+  while true {
+    if self.mounts.get(path) is Some(row) {
+      out.push(row)
+    }
+    guard path.rev_before("/") is Some(p) else { break }
+    path = p.to_owned()
+  }
+  out
 }

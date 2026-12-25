@@ -22,3 +22,16 @@ d=$(mktemp -d)
 - 默认 upright 沿共同父件的 +Y 直立。path 将局部 X、Y、Z 对准截面 U、V、前进方向。offset 在这三个轴上偏移，lift 另沿共同父件 +Y 移动。两种偏移及部件尺寸都随导向件缩放。再应用挂件自身 yaw、pitch、scale。父组的旋转缩放作用于整体。放置的是部件锚点，需按需要给出偏移。
 - frames 一次查 1 到 2048 个比例。local 在导向件锚点坐标系中，已计入底面中心。u、v、tangent 同属此局部坐标系。world 包含配方父链。外部脚本可直接给 world 增加 key 写入顶层 slots。截面站点上取真实环，环间按折线插值中心，切线归一插值并平行传输。未推断任意表面的接触、碰撞或无缝连接。
 - MoonBit 可用 `part.frame(0.4)` 和 `scene.frames("spine", [0.4])`。自写组件用 `call.part(bounds, guide=fraction => ...)` 提供锚点坐标系下的 Transform。旧 start、end 插口语义不变。测试见 tests/sweep_test.mbt 和 `python3 scripts/mount_test.py`。
+
+## 让已采用的细节跟随重新造型
+
+普通配方使用 [accept](accept.md) 留存参数。以下命令可在 `python3 scripts/mount_test.py --keep DIR` 生成的 DIR 里复核，f 使用工具的绝对路径。
+
+```sh
+"$f" rebuild two/record.json regen.json follow --follow-mount
+"$f" find follow/result.json --id rig/fin/cap
+```
+
+默认 rebuild 和 reapply 仍检查原位。--follow-mount 只放行同名挂件随导向曲线发生的刚体运动。会重新解析整份普通配方，比较导向实例路径、资产、实现、可见的项目版本、种子、装配比例、朝向、偏移、挂件与下级实现、下级相对姿态及外层父链。可调路径和采样，重排或增删同层其他挂件。改宿主即使位置相同也会冲突。改 at 或 offset 需另行确认，原已有字段仍做三方合并。只在 ok 与 complete 均为真时接着改，旧稿和原始轮次保留，新记录另存随动基线。没有挂接证据的记录不自动放行。
+
+单条命令只处理普通配方的命名挂接，未支持世界区划随动、宿主整体改摆或任意重命名。可对改前、精修后和重生成的包用 [observe](observation.md) 复用 camera.json 同机位复查。

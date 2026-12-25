@@ -53,7 +53,12 @@ fn read_history(doc : Json) -> History raise {
     snapshots.push(Json::object(item))
     prior = Json::string(snapshot_digest(row))
   }
-  let current = if m.get("groundBaseline") is Some(facts) {
+  let current = if m.get("mountBaseline") is Some(facts) {
+    guard kind == "recipe" && !m.contains("groundBaseline") else {
+      raise @core.Invalid("unexpected mount baseline")
+    }
+    @recipe.align_mount(snapshots, facts)
+  } else if m.get("groundBaseline") is Some(facts) {
     let (aligned, _) = @recipe.align_ground(snapshots, facts, require_all=false)
     aligned
   } else {
@@ -158,6 +163,9 @@ fn author_output(
     "conflicts": report["conflicts"],
     "unchecked": ["visibility", "assembly"],
   }
+  if report.get("mountBaseline") is Some(Object(facts)) {
+    summary["mountTargets"] = Json::number(facts.length().to_double())
+  }
   if report.get("ground") is Some(Array(rows)) {
     summary["groundCount"] = Json::number(rows.length().to_double())
     summary["ground"] = Json::array(rows[:rows.length().min(3)].to_owned())
@@ -241,6 +249,9 @@ fn author_output(
       "pick": pick_file,
       "count": history.rounds.length(),
       "rounds": history.rounds,
+    }
+    if history.meta.get("mountBaseline") is Some(proof) {
+      meta["mountBaseline"] = proof
     }
     if history.meta.get("groundBaseline") is Some(proof) {
       meta["groundBaseline"] = proof

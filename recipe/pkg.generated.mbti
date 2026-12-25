@@ -9,6 +9,8 @@ import {
 // Values
 pub fn align_ground(Array[@json.Json], @json.Json, require_all? : Bool) -> (Array[@json.Json], Array[@json.Json]) raise
 
+pub fn align_mount(Array[@json.Json], @json.Json) -> Array[@json.Json] raise
+
 pub fn bounds(@moon_asset_forge.Mesh) -> @json.Json
 
 pub fn build(@json.Json, Map[String, @moon_asset_forge.Entry], draft? : Bool) -> Scene raise
@@ -69,6 +71,7 @@ pub fn Project::land_candidates(Self, @json.Json, Map[String, @moon_asset_forge.
 pub fn Project::locate(Self, Scene, @json.Json, Map[String, @moon_asset_forge.Entry], @json.Json, zone? : Zone, labels? : @json.Json, roles? : @json.Json, members? : Bool, style? : @json.Json) -> @json.Json raise
 pub fn Project::locate_world(Self, World, Map[String, @moon_asset_forge.Entry], @json.Json, (String) -> @json.Json raise, labels? : @json.Json, roles? : @json.Json) -> @json.Json raise
 pub fn Project::materialize_slots(Self, @json.Json, String, Map[String, @moon_asset_forge.Entry]) -> @json.Json raise
+pub fn Project::mount_facts(Self, Array[@json.Json], @json.Json, Map[String, @moon_asset_forge.Entry]) -> @json.Json raise
 pub fn Project::new() -> Self
 pub fn Project::plan_snapshot(Self, @json.Json, Map[String, @moon_asset_forge.Entry]) -> (@json.Json, WorldPlan, Array[@json.Json]) raise
 pub fn Project::preflight(Self, @json.Json, Map[String, @moon_asset_forge.Entry]) -> @json.Json raise

@@ -83,6 +83,9 @@ fn accept_work(
     if m.get("groundBaseline") is Some(facts) {
       carry["groundBaseline"] = facts
     }
+    if m.get("mountBaseline") is Some(facts) {
+      carry["mountBaseline"] = facts
+    }
     parent_style = Some(history.style)
     prior = Json::string(snapshot_digest(rounds[rounds.length() - 1]))
   }
@@ -200,6 +203,7 @@ fn rebuild_record(
   file : String,
   dir : String,
   follow_ground~ : Bool = false,
+  follow_mount~ : Bool = false,
 ) -> Unit raise {
   ensure_new(dir)
   let history = read_history(read(path))
@@ -209,7 +213,14 @@ fn rebuild_record(
   if world != is_plan(input) {
     raise @core.Invalid("record and rebuild input kinds differ")
   }
-  let (snapshots, proof) = if follow_ground {
+  let (snapshots, proof) = if follow_mount {
+    guard !world else {
+      raise @core.Invalid("--follow-mount requires an ordinary recipe")
+    }
+    let facts = project.mount_facts(history.snapshots, input, book)
+    history.meta["mountBaseline"] = facts
+    (@recipe.align_mount(history.snapshots, facts), None)
+  } else if follow_ground {
     guard world else {
       raise @core.Invalid("--follow-ground requires a global land plan")
     }
@@ -230,6 +241,9 @@ fn rebuild_record(
     raise @core.Invalid("missing adoption target")
   }
   report["record"] = Json::string(path)
+  if follow_mount {
+    report["mountBaseline"] = history.meta["mountBaseline"]
+  }
   if proof is Some(rows) {
     report["ground"] = Json::array(rows)
   }

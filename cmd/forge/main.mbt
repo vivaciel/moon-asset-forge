@@ -58,6 +58,8 @@ fn dispatch(args : Array[String], details : ReplyFile?) -> Unit raise {
       atlas_trial(book, file, zone, id, patch, dir)
     [_, "accept", work, pack, dir, .. flags] =>
       accept_work(book, work, pack, dir, flags)
+    [_, "rebuild", record, input, dir, "--follow-mount"] =>
+      rebuild_record(book, record, input, dir, follow_mount=true)
     [_, "rebuild", record, input, dir, "--follow-ground"] =>
       rebuild_record(book, record, input, dir, follow_ground=true)
     [_, "rebuild", record, input, dir] =>

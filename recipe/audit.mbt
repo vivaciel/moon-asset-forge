@@ -110,6 +110,9 @@ fn Evidence::identity(self : Evidence, target : Node) -> Array[Json] {
       "asset": n.asset,
       "source": self.scene.node_source(n),
     }
+    if self.mount_binding(n) is Some(host) {
+      row["mount"] = host
+    }
     if n.invocation is Some(_) {
       if self.refs.get(n.asset) is Some(link) {
         row["ref"] = link
