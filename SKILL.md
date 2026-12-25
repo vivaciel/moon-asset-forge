@@ -9,6 +9,8 @@ description: 在 MoonAssetForge 中查找、编写和复用 MoonBit 部件与布
 
 ## 按需查详细用法
 
+- [曲面、风格与远近两档](docs/creator-upgrades.md)可顺次使用。`surface --example` 取可改的贴面和直立挂件。`search 画风` 找风格卡，`style FILE CARD NEW` 从原稿派生。保留 NEW/result.json 和 NEW/style.json，`detail NEW/result.json FAR --style NEW/style.json --level far` 出远包。回近景从同一份配方重出，勿把包当作源文件。
+
 完整 `forge guide [FILE]` 可查看项目与输入详情，可能重算布局。另见[接手速查](docs/quick.md)。
 
 - 建模前用 [空间试算](docs/intent.md) `land PLAN --space '{"size":[2,3],"points":[[15,7],[15,12]]}'` 或 `--space @FILE`。默认各点独立，rect 加 separate:true 可一起选。自动贴地的无变换主批次用返回的 slotPosition。

@@ -41,6 +41,7 @@ pub fn Project::save_construction(
   }
   let assets = []
   let sweeps = []
+  let surfaces = []
   let mounts = []
   fn inspect(v : Json, prefix : String) -> Unit raise {
     let row = obj(v, key, "")
@@ -59,6 +60,8 @@ pub fn Project::save_construction(
       require_code(name)
       if name == "forge/sweep@1" {
         sweeps.push(id)
+      } else if name == "forge/surface@1" {
+        surfaces.push(id)
       }
     }
     if row.contains("children") {
@@ -84,6 +87,10 @@ pub fn Project::save_construction(
   meta["edits"] = Json::number(original.overrides.length().to_double())
   meta["requires"] = Json::array(requires.keys().map(Json::string).collect())
   meta["verified"] = "standalone layout + pack at save, external resources unchecked"
+  let inputs : Obj = { "assets": assets, "sweeps": sweeps, "mounts": mounts }
+  if !surfaces.is_empty() {
+    inputs["surfaces"] = Json::array(surfaces.map(Json::string))
+  }
   {
     "format": "forge-construction@1",
     "info": Json::object(meta),
@@ -92,7 +99,7 @@ pub fn Project::save_construction(
       "refs": Json::object(refs),
       "code": Json::object(requires),
     },
-    "inputs": { "assets": assets, "sweeps": sweeps, "mounts": mounts },
+    "inputs": Json::object(inputs),
   }
 }
 

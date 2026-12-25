@@ -1,0 +1,14 @@
+{
+  "format": "forge-style@1",
+  "id": "curved-glaze@1",
+  "purpose": "双向曲面抬高两角并换成琥珀色釉面",
+  "tags": ["画风", "风格", "曲面釉", "起翘", "琥珀"],
+  "materials": {"amber": {"baseColor": [1, 0.82, 0.6], "roughness": 0.22}},
+  "layers": [
+    {
+      "source": "forge/surface@1",
+      "params": {"lift": 0.95, "color": [195, 100, 46], "edgeColor": [242, 172, 79]},
+      "material": "amber"
+    }
+  ]
+}

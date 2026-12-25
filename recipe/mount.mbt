@@ -1,117 +1,85 @@
 ///|
-/// Keep count mode compact even in an unused definition. The member key
-/// represents the actual station, so a changed count cannot transfer a
-/// bare recipe edit by index to a different part of the guide.
-priv enum MountPoints {
-  Single(Double)
-  Uniform(Int32, Double, Double)
-  Named(Array[(String, Double)])
+priv enum MountAt {
+  Along(Double)
+  UV(Double, Double)
 }
 
 ///|
-fn MountPoints::length(self : MountPoints) -> Int32 {
-  match self {
-    Single(_) => 1
-    Uniform(n, _, _) => n
-    Named(rows) => rows.length()
-  }
-}
-
-///|
-fn MountPoints::point(self : MountPoints, i : Int32) -> (String, Double) {
-  match self {
-    Single(at) => ("", at)
-    Named(rows) => rows[i]
-    Uniform(n, start, end) => {
-      let at = if n == 1 {
-        (start + end) / 2
-      } else if i == 0 {
-        start
-      } else if i == n - 1 {
-        end
-      } else {
-        start + (end - start) * (i.to_double() / (n - 1).to_double())
-      }
-      (if at == 0 { "s0" } else { "s" + at.to_string() }, at)
-    }
+fn read_mount_at(value : Json, path : String) -> MountAt raise {
+  match value {
+    Array([u, v]) =>
+      UV(
+        @forge.number(u, path + "[0]", 0, 1),
+        @forge.number(v, path + "[1]", 0, 1),
+      )
+    Array(_) => raise @forge.Invalid(path + ": expected [u,v]")
+    _ => Along(@forge.number(value, path, 0, 1))
   }
 }
 
 ///|
-fn read_mount_points(m : Obj, path : String) -> MountPoints raise {
-  guard m.get("stations") is Some(spec) else {
-    return Single(@forge.number(value(m, "at"), path + ".at", 0, 1))
-  }
-  let field = path + ".stations"
-  if m.contains("at") {
-    raise @forge.Invalid(field + ": use either at or stations")
-  }
-  if spec is Array(rows) {
-    if rows.is_empty() || rows.length() > 20000 {
-      raise @forge.Invalid(field + ": expected 1..20000 named points")
-    }
-    let names = Map([])
-    let out = []
-    for i, v in rows {
-      let loc = field + "[" + i.to_string() + "]"
-      let item = obj(v, loc, "key at")
-      let key = str(item, "key", loc)
-      if key == "." ||
-        key == ".." ||
-        key.trim().is_empty() ||
-        key.contains_any(chars="/\\\n\r\t\u0000") {
-        raise @forge.Invalid(loc + ".key: invalid station key " + key)
-      }
-      if names.contains(key) {
-        raise @forge.Invalid(loc + ".key: duplicate station " + key)
-      }
-      names[key] = true
-      out.push((key, @forge.number(value(item, "at"), loc + ".at", 0, 1)))
-    }
-    return Named(out)
-  }
-  let options = obj(spec, field, "count from to")
-  let n = @forge.number(value(options, "count"), field + ".count", 1, 20000)
+priv struct MountAxis {
+  count : Int32
+  start : Double
+  end : Double
+}
+
+///|
+fn read_mount_axis(
+  count : Json,
+  start : Json,
+  end : Json,
+  path : String,
+) -> MountAxis raise {
+  let n = @forge.number(count, path + ".count", 1, 20000)
   if n != n.floor() {
-    raise @forge.Invalid(field + ".count: expected integer")
+    raise @forge.Invalid(path + ".count: expected integer")
   }
-  let start = @forge.number(
-    options.get_or_default("from", 0),
-    field + ".from",
-    0,
-    1,
-  )
-  let end = @forge.number(options.get_or_default("to", 1), field + ".to", 0, 1)
+  let start = @forge.number(start, path + ".from", 0, 1)
+  let end = @forge.number(end, path + ".to", 0, 1)
   if start > end || (start == end && n > 1) {
-    raise @forge.Invalid(field + ": expected increasing interval")
+    raise @forge.Invalid(path + ": expected increasing interval")
   }
-  Uniform(n.to_int(), start, end)
+  { count: n.to_int(), start, end, }
 }
 
 ///|
-priv struct Mount {
-  guide : String
-  points : MountPoints
+fn MountAxis::value(self : MountAxis, i : Int32) -> Double {
+  let start = self.start
+  let end = self.end
+  let n = self.count
+  if n == 1 {
+    (start + end) / 2
+  } else if i == 0 {
+    start
+  } else if i == n - 1 {
+    end
+  } else {
+    start + (end - start) * (i.to_double() / (n - 1).to_double())
+  }
+}
+
+///|
+priv struct MountAdjust {
   orient : String
   offset : @forge.Vec
   lift : Double
-  pin_top : Bool
 }
 
 ///|
-fn read_mount(m : Obj, path : String) -> Mount raise {
-  let guide = str(m, "mount", path)
-  if guide.contains("/") || guide == identifier(m, path) {
-    raise @forge.Invalid(path + ".mount: expected a different sibling")
-  }
-  let points = read_mount_points(m, path)
+fn read_mount_adjust(
+  m : Obj,
+  path : String,
+  surface : Bool,
+) -> MountAdjust raise {
   let orient = if m.contains("orient") {
     str(m, "orient", path)
   } else {
     "upright"
   }
-  if orient != "upright" && orient != "path" {
-    raise @forge.Invalid(path + ".orient: expected upright or path")
+  let aligned = if surface { "surface" } else { "path" }
+  if orient != "upright" && orient != aligned {
+    raise @forge.Invalid(path + ".orient: expected upright or " + aligned)
   }
   let offset = @forge.vector(
     m.get_or_default("offset", [0, 0, 0]),
@@ -125,10 +93,154 @@ fn read_mount(m : Obj, path : String) -> Mount raise {
     -100000,
     100000,
   )
+  { orient, offset, lift, }
+}
+
+///|
+/// Keep count mode compact even in an unused definition. Each key follows
+/// the actual coordinates, never the array index or tessellation.
+priv enum MountPoints {
+  Single(MountAt, MountAdjust)
+  Uniform(MountAxis, MountAdjust)
+  Grid(MountAxis, MountAxis, MountAdjust)
+  Named(Array[(String, MountAt, MountAdjust)])
+}
+
+///|
+fn MountPoints::length(self : MountPoints) -> Int32 {
+  match self {
+    Single(_, _) => 1
+    Uniform(axis, _) => axis.count
+    Grid(u, v, _) => u.count * v.count
+    Named(rows) => rows.length()
+  }
+}
+
+///|
+fn point_key(x : Double) -> String {
+  if x == 0 {
+    "0"
+  } else {
+    x.to_string()
+  }
+}
+
+///|
+fn MountPoints::point(
+  self : MountPoints,
+  i : Int32,
+) -> (String, MountAt, MountAdjust) {
+  match self {
+    Single(at, adjust) => ("", at, adjust)
+    Named(rows) => rows[i]
+    Uniform(axis, adjust) => {
+      let at = axis.value(i)
+      ("s" + point_key(at), Along(at), adjust)
+    }
+    Grid(x, y, adjust) => {
+      let u = x.value(i % x.count)
+      let v = y.value(i / x.count)
+      ("u" + point_key(u) + "v" + point_key(v), UV(u, v), adjust)
+    }
+  }
+}
+
+///|
+fn read_mount_points(m : Obj, path : String) -> MountPoints raise {
+  guard m.get("stations") is Some(spec) else {
+    let at = read_mount_at(value(m, "at"), path + ".at")
+    return Single(at, read_mount_adjust(m, path, at is UV(_, _)))
+  }
+  let field = path + ".stations"
+  if m.contains("at") {
+    raise @forge.Invalid(field + ": use either at or stations")
+  }
+  if spec is Array(rows) {
+    if rows.is_empty() || rows.length() > 20000 {
+      raise @forge.Invalid(field + ": expected 1..20000 named points")
+    }
+    let names = Map([])
+    let out : Array[(String, MountAt, MountAdjust)] = []
+    let mut defaults = None
+    for i, v in rows {
+      let loc = field + "[" + i.to_string() + "]"
+      let item = obj(v, loc, "key at orient offset lift")
+      let key = str(item, "key", loc)
+      if key == "." ||
+        key == ".." ||
+        key.trim().is_empty() ||
+        key.contains_any(chars="/\\\n\r\t\u0000") {
+        raise @forge.Invalid(loc + ".key: invalid station key " + key)
+      }
+      if names.contains(key) {
+        raise @forge.Invalid(loc + ".key: duplicate station " + key)
+      }
+      names[key] = true
+      let at = read_mount_at(value(item, "at"), loc + ".at")
+      if i > 0 && (at is UV(_, _)) != (out[0].1 is UV(_, _)) {
+        raise @forge.Invalid(loc + ".at: cannot mix path and surface stations")
+      }
+      let surface = at is UV(_, _)
+      if i == 0 {
+        defaults = Some(read_mount_adjust(m, path, surface))
+      }
+      let adjust = if item.length() > 2 {
+        read_mount_adjust(merge(m, item), loc, surface)
+      } else {
+        defaults.unwrap()
+      }
+      out.push((key, at, adjust))
+    }
+    return Named(out)
+  }
+  let options = obj(spec, field, "count from to")
+  let count = value(options, "count")
+  if count is Array(_) {
+    guard count is Array([x, y]) &&
+      options.get_or_default("from", [0, 0]) is Array([a, b]) &&
+      options.get_or_default("to", [1, 1]) is Array([c, d]) else {
+      raise @forge.Invalid(
+        field + ": expected count, from and to as [u,v] pairs",
+      )
+    }
+    let u = read_mount_axis(x, a, c, field + ".u")
+    let v = read_mount_axis(y, b, d, field + ".v")
+    if u.count * v.count > 20000 {
+      raise @forge.Invalid(
+        field + ".count: surface station budget exceeds 20000",
+      )
+    }
+    return Grid(u, v, read_mount_adjust(m, path, true))
+  }
+  Uniform(
+    read_mount_axis(
+      count,
+      options.get_or_default("from", 0),
+      options.get_or_default("to", 1),
+      field,
+    ),
+    read_mount_adjust(m, path, false),
+  )
+}
+
+///|
+priv struct Mount {
+  guide : String
+  points : MountPoints
+  pin_top : Bool
+}
+
+///|
+fn read_mount(m : Obj, path : String) -> Mount raise {
+  let guide = str(m, "mount", path)
+  if guide.contains("/") || guide == identifier(m, path) {
+    raise @forge.Invalid(path + ".mount: expected a different sibling")
+  }
+  let points = read_mount_points(m, path)
   if m.contains("pin") && m.get("pin") != Some("top") {
     raise @forge.Invalid(path + ".pin: expected top or omit for anchor")
   }
-  { guide, points, orient, offset, lift, pin_top: m.contains("pin"), }
+  { guide, points, pin_top: m.contains("pin"), }
 }
 
 ///|
@@ -138,7 +250,8 @@ fn Scene::mount_pose(
   self : Scene,
   child : Child,
   mount : Mount,
-  fraction : Double,
+  at : MountAt,
+  adjust : MountAdjust,
   parent : Node?,
   id : String,
 ) -> @forge.Transform raise {
@@ -151,11 +264,20 @@ fn Scene::mount_pose(
       id + ".mount: expected non-mounted sibling with guide: " + key,
     )
   }
-  let frame = n.pose.compose(p.frame(fraction))
+  let (sampled, coordinate) = try {
+    match at {
+      Along(t) => (p.frame(t), Json::number(t))
+      UV(u, v) => (p.sample(u, v).frame, ([u, v] : Json))
+    }
+  } catch {
+    @forge.Invalid(msg) => raise @forge.Invalid(id + ".mount: " + msg)
+    err => raise err
+  }
+  let frame = n.pose.compose(sampled)
   let point = frame
-    .apply(mount.offset)
-    .plus(@forge.vec(0, mount.lift * frame.scale, 0))
-  let base = if mount.orient == "path" {
+    .apply(adjust.offset)
+    .plus(@forge.vec(0, adjust.lift * frame.scale, 0))
+  let base = if adjust.orient != "upright" {
     { ..frame, position: point, }
   } else {
     @forge.transform(point, scale=frame.scale)
@@ -166,10 +288,10 @@ fn Scene::mount_pose(
     "guide": key,
     "asset": n.asset,
     "source": p.source,
-    "at": fraction,
-    "orient": mount.orient,
-    "offset": mount.offset.to_json(),
-    "lift": mount.lift,
+    "at": coordinate,
+    "orient": adjust.orient,
+    "offset": adjust.offset.to_json(),
+    "lift": adjust.lift,
     "adjust": transform_json(child.pose),
     "hostPose": transform_json(self.starts.get_or_default(key, n.pose)),
     "hostSeed": n.seed,
@@ -244,6 +366,40 @@ pub fn Scene::frames(
       .unit()
       .to_json(),
       "world": transform_json(n.world.compose(frame)),
+    })
+  }
+  { "id": id, "frames": rows }
+}
+
+///|
+/// Parameter directions can be oblique. Keep the orthonormal transform
+/// separate from the two true unit tangents so world can be a slot.
+pub fn Scene::surface_frames(
+  self : Scene,
+  id : String,
+  points : Array[(Double, Double)],
+) -> Json raise {
+  guard !points.is_empty() && points.length() <= 2048 else {
+    raise @forge.Invalid(id + ": expected 1..2048 surface points")
+  }
+  guard self.nodes.iter().find_first(n => n.id == id) is Some(n) &&
+    n.part is Some(p) else {
+    raise @forge.Invalid(id + ": expected an instance with a surface provider")
+  }
+  let rotation = { ..n.world, position: @forge.vec(0, 0, 0), scale: 1, }
+  let rows : Array[Json] = []
+  for (u, v) in points {
+    let q = p.sample(u, v)
+    rows.push({
+      "at": [u, v],
+      "local": transform_json(q.frame),
+      "du": q.du.to_json(),
+      "dv": q.dv.to_json(),
+      "normal": q.normal.to_json(),
+      "world": transform_json(n.world.compose(q.frame)),
+      "worldDu": rotation.apply(q.du).to_json(),
+      "worldDv": rotation.apply(q.dv).to_json(),
+      "worldNormal": rotation.apply(q.normal).to_json(),
     })
   }
   { "id": id, "frames": rows }

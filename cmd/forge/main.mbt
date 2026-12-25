@@ -52,6 +52,9 @@ fn dispatch(args : Array[String], details : ReplyFile?) -> Unit raise {
   }
   let book = @project.catalog()
   match args {
+    [_, "surface", .. rest] => surface_command(book, rest)
+    [_, "style", .. rest] => style_command(book, rest)
+    [_, "detail", .. rest] => detail_command(book, rest)
     [_, "mount"] | [_, "mount", "--help"] => mount_help()
     [_, "method"] | [_, "method", "--help"] => method_help()
     [_, "mount", "--example"] => mount_example(book)

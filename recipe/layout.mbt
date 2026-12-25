@@ -301,12 +301,12 @@ fn Scene::expand_child(
       let (id, placement) = match child.mount {
         None => (id, t)
         Some(m) => {
-          let (key, fraction) = m.points.point(i)
+          let (key, at, adjust) = m.points.point(i)
           let target = if key == "" { id } else { id + "/" + key }
           if key != "" {
             self.batches[target] = id
           }
-          (target, self.mount_pose(child, m, fraction, parent, target))
+          (target, self.mount_pose(child, m, at, adjust, parent, target))
         }
       }
       let first = self.nodes.length()
@@ -324,7 +324,14 @@ fn Scene::expand_child(
         pin_top=child.mount is Some(m) && m.pin_top,
       )
       let actual = self.nodes[first]
-      if child.mount is None && actual.part is Some(p) && p.guide is Some(_) {
+      if child.mount is None &&
+        actual.part is Some(p) &&
+        (p.guide is Some(_) || p.surface is Some(_)) {
+        if p.surface is Some(_) &&
+          parent is Some(group) &&
+          !fits_replacement(actual.pose, actual, group.bounds) {
+          raise @forge.Invalid(id + ": surface exceeds group size")
+        }
         self.guides[id] = actual
       }
       if child.align_start &&

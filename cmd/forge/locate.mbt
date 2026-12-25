@@ -1,6 +1,9 @@
 ///|
 fn locate_help() -> Unit {
   println(
+    "曲面装配 surface，造型和材质 style，远近细节 detail。各命令用 --help 查参数、--example 取示例。",
+  )
+  println(
     "forge guide --short [PATH] 只看下一步，guide [FILE] 详查项目及输入。trace PLAN ID 追查全局摆位。",
   )
   println(

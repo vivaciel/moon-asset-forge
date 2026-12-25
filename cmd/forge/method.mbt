@@ -80,7 +80,7 @@ fn show_method(
   m["customize"] = "@PATCH: roads, assets, batches, spaces by id; land, zones, seed, edits, moves. docs/methods.md"
   if saved.get("inputs") is Some(Object(inputs)) {
     m["customize"] = "assets.ID.params 改定义，scene.ID.override.color 改顶层单件。已有 edits 优先，传 edits 会整表替换。method KEY --inputs | --deps | --plan"
-    for name in ["assets", "mounts", "sweeps"] {
+    for name in ["assets", "mounts", "sweeps", "surfaces"] {
       if inputs.get(name) is Some(Array(items)) {
         m[name] = Json::array(items[:items.length().min(5)].to_owned())
         if items.length() > 5 {
@@ -88,7 +88,15 @@ fn show_method(
         }
       }
     }
-    if inputs.get("sweeps") is Some(Array([String(id), ..])) {
+    if inputs.get("surfaces") is Some(Array([String(id), ..])) {
+      let example : @core.Params = Map([])
+      example[id] = { "params": { "stepsU": 16, "stepsV": 8 } }
+      m["patch"] = { "assets": Json::object(example) }
+      m["show"] = ["show", "forge/surface@1"]
+      if book.get("forge/surface@1") is Some(entry) {
+        m["fields"] = Json::string(entry.fields.keys().collect().join(" "))
+      }
+    } else if inputs.get("sweeps") is Some(Array([String(id), ..])) {
       let example : @core.Params = Map([])
       example[id] = { "params": { "steps": 16 } }
       m["patch"] = { "assets": Json::object(example) }
@@ -204,7 +212,11 @@ fn method_use(
     if report is Object(r) &&
       saved.get("inputs") is Some(Object(inputs)) &&
       inputs.get("mounts") is Some(Array([_, ..])) {
-      r["orientation"] = ["mount"]
+      r["orientation"] = if inputs.contains("surfaces") {
+        ["surface", "--help"]
+      } else {
+        ["mount"]
+      }
     }
     println(report.stringify(escape_slash=false))
     return

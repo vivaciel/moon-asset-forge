@@ -1,0 +1,8 @@
+{
+  "format": "forge-style@1",
+  "id": "autumn@1",
+  "purpose": "秋季只改同类树冠颜色，保留红树例外和树干",
+  "tags": ["美术风格", "秋色", "树叶", "换季", "风格卡"],
+  "example": "examples/vegetation.json",
+  "layers": [{"source":"forge/tree@1.0.0","params":{"crownColor":[217,141,49]}}]
+}

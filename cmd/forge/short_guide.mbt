@@ -38,9 +38,14 @@ fn guide_short(file : String?) -> Json raise {
       }
       return short_directory(dir, entry=name)
     }
-    if optional_doc(base + "report.json") is Some(Object(meta)) &&
-      meta.get("format") == Some("author-result@1") {
-      raise @core.Invalid(base + ": unresolved candidate or missing record")
+    if optional_doc(base + "report.json") is Some(Object(meta)) {
+      if meta.get("format") == Some("author-result@1") {
+        raise @core.Invalid(base + ": unresolved candidate or missing record")
+      }
+      if (name == "world.json" || name == "result.json") &&
+        short_styled(base, meta) is Some(card) {
+        return card
+      }
     }
   }
   let doc = read(path)
@@ -49,6 +54,35 @@ fn guide_short(file : String?) -> Json raise {
   }
   if m.get("format") == Some("forge-record@1") {
     return short_record(path, doc)
+  }
+  if m.get("format") == Some("forge-style@1") ||
+    m.get("format") == Some("forge-detail@1") {
+    let style = m.get("format") == Some("forge-style@1")
+    return {
+      "kind": if style {
+        "style"
+      } else {
+        "detail"
+      },
+      "status": "definition",
+      "currentInput": path,
+      "scope": "format only",
+      "unchecked": ["dependencies", "target", "budget"],
+      "next": if style {
+        ["style", "FILE", "@" + path, "NEW"]
+      } else {
+        ["detail", "FILE", "NEW", "--level", "far", "--policy", "@" + path]
+      },
+      "provide": {
+        "FILE": if style {
+          "配方或世界"
+        } else {
+          "配方，有材质再加 --style STYLE"
+        },
+        "NEW": "新目录",
+      },
+      "more": "docs/creator-upgrades.md",
+    }
   }
   guard m.get("format") == Some(1) && m.get("seed") is Some(Number(_, ..)) else {
     raise @core.Invalid(
@@ -136,10 +170,64 @@ fn short_directory(dir : String, entry? : String) -> Json raise {
     }
     [false, true, false] => short_trial(dir)
     [false, false, true] if entry != Some("result.json") => short_atlas(dir)
-    [false, false, false] =>
-      raise @core.Invalid(dir + ": expected trial, record or atlas directory")
+    [false, false, false] => {
+      if @fs.path_exists(base + "input.json") &&
+        optional_doc(base + "report.json") is Some(Object(report)) &&
+        short_styled(base, report) is Some(card) {
+        return card
+      }
+      raise @core.Invalid(
+        dir + ": expected trial, record, style or atlas directory",
+      )
+    }
     _ => raise @core.Invalid(dir + ": ambiguous guide directory")
   }
+}
+
+///|
+/// Use the local pair even after a move. Historical paths in a report may
+/// still resolve to another project's assets.
+fn short_styled(base : String, report : @core.Params) -> Json? raise {
+  let world = report.get("definition") is Some(Object(def)) &&
+    def.get("info") is Some(Object(info)) &&
+    info.get("kind") == Some("style")
+  if !world &&
+    !(report.get("info") is Some(Object(m)) && m.get("kind") == Some("style")) {
+    return None
+  }
+  let result = base + (if world { "world.json" } else { "result.json" })
+  let input = base + "input.json"
+  let style = base + "style.json"
+  guard @fs.path_exists(input) &&
+    @fs.path_exists(result) &&
+    (world || @fs.path_exists(style)) else {
+    raise @core.Invalid(
+      base + ": incomplete style output, check input, result and materials",
+    )
+  }
+  Some({
+    "kind": if world {
+      "styled-world"
+    } else {
+      "styled-recipe"
+    },
+    "status": "copy",
+    "currentInput": result,
+    "original": input,
+    "scope": "style output files only",
+    "unchecked": ["dependencies", "layout", "material bindings"],
+    "next": if world {
+      ["guide", "--short", "ZONE_DIR"]
+    } else {
+      ["detail", result, "NEW", "--style", style]
+    },
+    "provide": if world {
+      { "ZONE_DIR": base + "区名" }
+    } else {
+      { "NEW": "新目录，远景追加 --level far" }
+    },
+    "more": "docs/creator-upgrades.md",
+  })
 }
 
 ///|

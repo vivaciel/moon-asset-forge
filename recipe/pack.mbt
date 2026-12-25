@@ -368,6 +368,29 @@ pub fn Scene::pack(
   style~ : Json = Json::empty_object(),
   zone? : Zone,
 ) -> Pack raise {
+  let (pack, _, _) = self.pack_visible(style, zone, Map([])) catch {
+    PackLimit(msg) => raise @forge.Invalid(msg)
+    err => raise err
+  }
+  pack
+}
+
+///|
+/// Distinguish capacity errors from invalid author geometry. Only the former
+/// may trigger an explicitly requested lower-detail retry.
+priv suberror PackLimit {
+  PackLimit(String)
+}
+
+///|
+/// Keep every instance and its material. Suppress only the selected local
+/// draws, before tessellation and the ordinary per-instance budget checks.
+fn Scene::pack_visible(
+  self : Scene,
+  style : Json,
+  zone : Zone?,
+  hide : Map[String, Bool],
+) -> (Pack, Int32, Int32) raise {
   let table : Obj = Map([])
   let blobs : Map[String, String] = Map([])
   let doc = obj(self.layout(), "layout", "")
@@ -397,7 +420,7 @@ pub fn Scene::pack(
     } else {
       bytes += raw.length()
       if bytes > 134217728 {
-        raise @forge.Invalid(id + ": prototype budget exceeded")
+        raise PackLimit(id + ": prototype budget exceeded")
       }
       blobs[key] = raw
       table[key] = Json::string("meshes/" + key + ".json")
@@ -409,12 +432,17 @@ pub fn Scene::pack(
     }
     key
   }
+  let pending = hide.copy()
   let materials = self.bind_style(style, rows, (node, row) => {
+    if !pending.is_empty() && pending.contains(node.id) {
+      pending.remove(node.id)
+      return true
+    }
     guard self.geometry(node) is Some((m, origin)) else { return false }
     vertices += m.vertices.length()
     faces += m.faces.length()
     if vertices > 500000 || faces > 1000000 {
-      raise @forge.Invalid(node.id + ": mesh budget exceeded")
+      raise PackLimit(node.id + ": mesh budget exceeded")
     }
     let shading = match node.part {
       Some(p) => p.normal
@@ -427,6 +455,9 @@ pub fn Scene::pack(
     row["mesh"] = Json::string(intern(data, node.id))
     true
   })
+  for id, _ in pending {
+    raise @forge.Invalid(id + ": cannot hide external or replaced geometry")
+  }
   doc["packVersion"] = 1
   doc["zone"] = match zone {
     None => Json::null()
@@ -439,5 +470,9 @@ pub fn Scene::pack(
   }
   doc["meshes"] = Json::object(table)
   doc["materials"] = Json::object(materials)
-  { manifest: Json::object(doc), meshes: blobs, encoded, reused, }
+  (
+    { manifest: Json::object(doc), meshes: blobs, encoded, reused, },
+    vertices,
+    faces,
+  )
 }

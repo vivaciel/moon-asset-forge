@@ -389,15 +389,25 @@ fn shelf_index() -> Array[@core.Params] raise {
 fn search(book : @core.Catalog, text : String, offset : Int32) -> Unit raise {
   let missing = []
   let issues = []
+  let invalid_cards = []
+  let cards = style_index(invalid_cards)
+  cards.append(detail_index(invalid_cards))
   let result = discover(missing~).discover(
     text,
     book,
     kept=shelf_index(),
     methods=method_index(issues),
+    cards~,
     offset~,
   )
   if result is Object(data) {
     method_warnings(data, issues)
+    if !invalid_cards.is_empty() {
+      data["invalidCards"] = {
+        "total": invalid_cards.length(),
+        "files": invalid_cards[:invalid_cards.length().min(3)].to_owned(),
+      }
+    }
     data["locate"] = ["locate", "FILE", text]
     if !missing.is_empty() {
       data["missing"] = Json::array(

@@ -6,6 +6,8 @@ MoonAssetForge 是给 Coding Agent 用的 MoonBit 三维建造工具。先从项
 
 ## 按任务展开
 
+**做曲面、换造型、控制远景成本**　从 `forge surface --example` 开始，`style` 在同一份配方上按区或单件生成造型和材质副本，`detail` 读取副本，按远近两档出包。见[四条命令串起三项能力、复用与实测](docs/creator-upgrades.md)。
+
 完整 `guide [FILE]` 查看项目和输入详情。现有项目的来源选择和重建见[结构与改稿入口](docs/architecture.md)。
 
 **第一次接手项目**　先用 [search](docs/search.md) 查项目、规则和作者收录的版本。运行 `moon run cmd/forge --target native -- search 沿路`，按返回的 `next` 取可运行配方。搜 `search 海蓝坐垫` 可以找到上一位作者调过的餐椅。用 `place` 放入新场景，用 `borrow` 改当前选择，用 [adopt](docs/adopt.md) 让整条规则今后也用这一版。多层资产要一起移动，在后续摆位写 [follow](docs/layers.md) 共用前一条规则的位置。详见[跨场景使用](docs/handoff.md)。
@@ -178,6 +180,10 @@ python3 scripts/brief_test.py
 python3 scripts/child_keep_test.py
 python3 scripts/sweep_test.py
 python3 scripts/mount_test.py
+python3 scripts/surface_test.py
+python3 scripts/style_test.py
+python3 scripts/detail_test.py
+python3 scripts/creator_test.py
 python3 scripts/reuse_test.py
 python3 scripts/handoff_test.py
 python3 scripts/world_keep_test.py

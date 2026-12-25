@@ -53,6 +53,7 @@ pub struct Part {
   children : Array[Part]
   sockets : Map[String, Transform]
   guide : ((Double) -> Transform raise)?
+  surface : Surface?
   spaces : Map[String, Space]
   normal : ((Vec) -> Vec raise)?
   slot : String?
@@ -207,6 +208,7 @@ pub fn Call::part(
   children~ : Array[Part] = [],
   sockets~ : Map[String, Transform] = Map([]),
   guide? : (Double) -> Transform raise,
+  surface? : Surface,
   spaces~ : Map[String, Space] = Map([]),
   normal? : (Vec) -> Vec raise,
   draw? : () -> Mesh raise,
@@ -253,6 +255,7 @@ pub fn Call::part(
     children: children.copy(),
     sockets: sockets.copy(),
     guide,
+    surface,
     spaces: spaces.copy(),
     draw,
     normal,

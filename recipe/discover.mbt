@@ -54,6 +54,7 @@ pub fn Project::discover(
   book : @forge.Catalog,
   kept~ : Array[@forge.Params] = [],
   methods~ : Array[@forge.Params] = [],
+  cards~ : Array[@forge.Params] = [],
   offset~ : Int32 = 0,
 ) -> Json raise {
   let words = query
@@ -92,7 +93,11 @@ pub fn Project::discover(
         label + "…"
       },
       "next": if row.get("kind") == Some("technique") {
-        ["mount", "--example"]
+        [id, "--example"]
+      } else if row.get("kind") == Some("style") {
+        ["style", id]
+      } else if row.get("kind") == Some("detail") {
+        ["detail", id]
       } else if row.get("kind") == Some("method") {
         ["method", id]
       } else if priority == 0 {
@@ -103,7 +108,7 @@ pub fn Project::discover(
     }
     if item is Object(m) {
       if row.get("kind") == Some("technique") {
-        m["help"] = ["mount"]
+        m["help"] = if id == "mount" { ["mount"] } else { [id, "--help"] }
       }
       if row.get("mode") is Some(mode) {
         m["mode"] = mode
@@ -124,6 +129,53 @@ pub fn Project::discover(
     "docs/mount.md",
     1,
   )
+  consider(
+    {
+      "id": "surface",
+      "kind": "technique",
+      "purpose": "写一次曲面，复用主体、封边、贴面阵列和竖直挂件的取样位置",
+      "tags": [
+        "曲面", "曲面建模", "参数曲面", "贴面", "曲面排列", "法向",
+        "切向", "面上挂点", "飞檐", "屋檐", "屋面", "船壳", "双向采样",
+      ],
+    },
+    "docs/surface.md",
+    0,
+  )
+  consider(
+    {
+      "id": "style",
+      "kind": "technique",
+      "purpose": "用同一份风格定义调整造型和材质，保留单件例外并核对字段来源",
+      "tags": [
+        "风格", "换风格", "画风", "美术风格", "换装", "区域风格",
+        "换季", "季节", "风格卡", "换材质",
+      ],
+    },
+    "docs/style.md",
+    1,
+  )
+  consider(
+    {
+      "id": "detail",
+      "kind": "technique",
+      "purpose": "同一份配方按远近两档出包，限制细分、装饰和网格成本",
+      "tags": [
+        "精度", "细节", "远景", "近景", "细节层级", "简化", "预算",
+        "面数", "细分", "LOD",
+      ],
+    },
+    "docs/detail-level.md",
+    1,
+  )
+  for card in cards {
+    let folder = match card.get("kind") {
+      Some("style") => "styles/"
+      Some("detail") => "policies/"
+      _ => raise @forge.Invalid("expected style or detail card")
+    }
+    consider(card, folder + str(card, "id", "search") + ".json", 0)
+  }
   for row in methods {
     consider(row, "methods/" + str(row, "id", "search") + ".json", 0)
   }

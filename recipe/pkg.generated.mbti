@@ -17,6 +17,10 @@ pub fn build(@json.Json, Map[String, @moon_asset_forge.Entry], draft? : Bool) ->
 
 pub fn code_example(String, Map[String, @moon_asset_forge.Entry]) -> @json.Json raise
 
+pub fn detail_info(@json.Json) -> @json.Json raise
+
+pub fn detail_pack(@json.Json, Map[String, @moon_asset_forge.Entry], @json.Json, level? : String, style? : @json.Json, choose? : (DetailTarget) -> @json.Json raise) -> DetailResult raise
+
 pub fn export_obj(@moon_asset_forge.Mesh) -> String raise
 
 pub fn legacy_parts(@moon_asset_forge.Call, @json.Json, frame? : @moon_asset_forge.Transform) -> Array[@moon_asset_forge.Part] raise
@@ -31,9 +35,28 @@ pub fn revise_zone(@json.Json, @json.Json, String, String, Array[@json.Json], sw
 
 pub fn slots_json(Array[@moon_asset_forge.Placement]) -> @json.Json raise
 
+pub fn style_info(@json.Json) -> Map[String, @json.Json] raise
+
 // Errors
 
 // Types and methods
+pub struct DetailResult {
+  pack : Pack
+  report : @json.Json
+}
+
+pub struct DetailTarget {
+  id : String
+  asset : String
+  source : String
+  slot : String?
+  seed : Int32
+  world : @moon_asset_forge.Transform
+  bounds : @moon_asset_forge.Footprint
+  counts : Map[String, Int32]
+  edited : Array[String]
+}
+
 pub struct Kept {
   edit : @json.Json
   // private fields
@@ -62,7 +85,7 @@ pub fn Project::capture_recipe(Self, @json.Json, @json.Json, Map[String, @moon_a
 pub fn Project::capture_world(Self, @json.Json, World, World, (String) -> @json.Json raise, (String) -> @json.Json raise, Map[String, @moon_asset_forge.Entry]) -> @json.Json raise
 pub fn Project::collect(Self, @json.Json, String, Array[String], Map[String, @moon_asset_forge.Entry]) -> @json.Json raise
 pub fn Project::diff_plans(Self, @json.Json, @json.Json, Map[String, @moon_asset_forge.Entry]) -> @json.Json raise
-pub fn Project::discover(Self, String, Map[String, @moon_asset_forge.Entry], kept? : Array[Map[String, @json.Json]], methods? : Array[Map[String, @json.Json]], offset? : Int32) -> @json.Json raise
+pub fn Project::discover(Self, String, Map[String, @moon_asset_forge.Entry], kept? : Array[Map[String, @json.Json]], methods? : Array[Map[String, @json.Json]], cards? : Array[Map[String, @json.Json]], offset? : Int32) -> @json.Json raise
 pub fn Project::expand(Self, @json.Json) -> @json.Json raise
 pub fn Project::expand_land(Self, @json.Json, Map[String, @moon_asset_forge.Entry]) -> @json.Json raise
 pub fn Project::ground_facts(Self, Array[@json.Json], @json.Json, Map[String, @moon_asset_forge.Entry]) -> @json.Json raise
@@ -125,8 +148,45 @@ pub fn Scene::pack(Self, style? : @json.Json, zone? : Zone) -> Pack raise
 pub fn Scene::pack_impact(Self, Self, String, Pack, Pack) -> @json.Json raise
 pub fn Scene::reapply(Self, Self, @json.Json) -> @json.Json raise
 pub fn Scene::reuse(Self, @json.Json, @json.Json, Map[String, @moon_asset_forge.Entry], String, @json.Json, Array[String], style? : @json.Json, look? : Bool, donor? : Kept, world? : (@json.Json, String, String)) -> Reuse raise
+pub fn Scene::surface_frames(Self, String, Array[(Double, Double)]) -> @json.Json raise
 pub fn Scene::swap(Self, @json.Json, String, @json.Json, zone? : @json.Json) -> (@json.Json, @json.Json?) raise
 pub fn Scene::take(Self, String, writes? : Array[@json.Json]) -> @json.Json raise
+
+pub struct StyleResult {
+  input : @json.Json
+  recipe : @json.Json
+  style : @json.Json
+  report : @json.Json
+}
+
+pub(all) struct StyleRule {
+  id : String
+  implementation : String
+  defaults : Map[String, @json.Json]
+  apply : (StyleTarget, Map[String, @json.Json]) -> @json.Json raise
+}
+
+type StyleRules
+pub fn StyleRules::apply(Self, @json.Json, @json.Json, Map[String, @moon_asset_forge.Entry], base? : @json.Json) -> StyleResult raise
+pub fn StyleRules::apply_world(Self, @json.Json, @json.Json, Map[String, @moon_asset_forge.Entry], (String) -> @json.Json raise, base? : @json.Json) -> StyledWorld raise
+pub fn StyleRules::describe(Self, @json.Json, Map[String, @moon_asset_forge.Entry]) -> @json.Json raise
+pub fn StyleRules::new() -> Self
+pub fn StyleRules::register(Self, StyleRule) -> Unit raise
+
+pub struct StyleTarget {
+  zone : String?
+  id : String
+  asset : String
+  source : String
+  slot : String?
+  seed : Int32
+  params : Map[String, @json.Json]
+}
+
+pub struct StyledWorld {
+  world : @json.Json
+  zones : Map[String, StyleResult]
+}
 
 pub struct World {
   zones : Array[Zone]

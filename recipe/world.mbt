@@ -147,6 +147,22 @@ fn Zone::build_trial(
   draft : Bool,
   trial : Array[Json],
 ) -> Scene raise {
+  let doc = self.materialize(data)
+  let input = if trial.is_empty() {
+    Json::object(doc)
+  } else {
+    merge_edits(Json::object(doc), trial)
+  }
+  build_scene(input, book, draft, scene => self.check_bounds(scene)) catch {
+    @forge.Invalid(msg) => raise @forge.Invalid(self.id + "/" + msg)
+    e => raise e
+  }
+}
+
+///|
+/// Compute the exact zone-local input, including the template seed and
+/// sparse refinements. A portable copy must mark this resolved seed shared.
+fn Zone::materialize(self : Zone, data : Json) -> Obj raise {
   let doc = obj(data, self.id, "").copy()
   let base = seed(doc, self.id)
   // Materialized global plans already have a single world-wide stream.
@@ -175,15 +191,7 @@ fn Zone::build_trial(
     }
     doc["refine"] = Json::array(changes)
   }
-  let input = if trial.is_empty() {
-    Json::object(doc)
-  } else {
-    merge_edits(Json::object(doc), trial)
-  }
-  build_scene(input, book, draft, scene => self.check_bounds(scene)) catch {
-    @forge.Invalid(msg) => raise @forge.Invalid(self.id + "/" + msg)
-    e => raise e
-  }
+  doc
 }
 
 ///|

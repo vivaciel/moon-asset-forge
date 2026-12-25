@@ -1,0 +1,12 @@
+{
+  "format": "forge-style@1",
+  "id": "soft-edge@1",
+  "purpose": "调整箱体圆角和漆面材质，保留单件精修",
+  "tags": ["美术风格", "造型", "材质", "倒角", "风格卡", "旅行箱"],
+  "example": "examples/luggage.json",
+  "materials": {"enamel":{"baseColor":[0.88,0.96,1],"roughness":0.19,"metallic":0.12}},
+  "layers": [
+    {"source":"studio/case@1","rule":"studio/edge-scale@1","args":{"factor":0.35}},
+    {"slot":"lacquer","material":"enamel"}
+  ]
+}
