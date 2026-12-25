@@ -129,6 +129,7 @@ fn execute(args : Array[String]) -> Unit raise {
     }
     [_, "world-impact", file, key, field, value, .. flags] =>
       world_impact(book, file, key, field, value, flags)
+    [_, "world-preserve", .. args] => world_preserve(book, args)
     [_, "world-audit", before, after, .. flags] =>
       world_audit(book, before, after, flags)
     [_, "world-plan", "--example"] =>

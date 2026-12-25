@@ -43,6 +43,15 @@ fn world_plan(book : @core.Catalog, path : String, dir : String) -> Unit raise {
   ensure_new(dir)
   let input = read(path)
   let plan = discover(missing=[]).world_plan(input, book)
+  println(write_plan(plan, input, dir).stringify(escape_slash=false))
+}
+
+///|
+fn write_plan(
+  plan : @recipe.WorldPlan,
+  input : Json,
+  dir : String,
+) -> Json raise {
   @fs.create_dir(dir)
   @fs.create_dir(dir + "/zones")
   save_new(dir + "/plan.json", input)
@@ -65,5 +74,5 @@ fn world_plan(book : @core.Catalog, path : String, dir : String) -> Unit raise {
     "warningCount": plan.warnings.length(),
     "next": ["world", file, dir + "/layout"],
   }
-  println(summary.stringify(escape_slash=false))
+  summary
 }
