@@ -37,6 +37,7 @@ jobs:
           python3 scripts/scenes.py
           python3 studies/tide/make.py
           python3 scripts/batch_test.py --tide out/tide
+          python3 scripts/layers_test.py
           python3 studies/tide/check.py
           python3 scripts/reuse_town.py
           python3 scripts/set_cost.py --repeat 1

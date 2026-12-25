@@ -56,11 +56,13 @@ pub struct Batch {
   items : Array[Part]
   last : Transform?
   warnings : Array[String]
+  // private fields
 }
 pub fn Batch::top(Self) -> Double? raise
 
 type Binding
 pub fn Binding::arrange(Self, String, String, Space, params? : Map[String, @json.Json], reserve? : Footprint, frame? : Transform) -> Batch raise
+pub fn Binding::follow(Self, String, Batch, offset? : Transform) -> Batch raise
 pub fn Binding::make(Self, String) -> Part raise
 pub fn Binding::measure(Self) -> Footprint raise
 
@@ -108,6 +110,7 @@ pub(all) struct Footprint {
 pub fn Footprint::box_size(Self) -> Vec raise
 pub fn Footprint::check(Self, String) -> Unit raise
 pub fn Footprint::check_slot(Self, Self, String, reserve? : Self) -> Unit raise
+pub fn Footprint::fits_slot(Self, Transform, Self, String) -> Bool raise
 
 pub(all) enum Kind {
   Numeric(Double, Double)
@@ -191,6 +194,8 @@ pub(all) struct Transform {
 }
 pub fn Transform::apply(Self, Vec) -> Vec
 pub fn Transform::compose(Self, Self) -> Self
+pub fn Transform::cylinder_inside(Self, Double, Double, (Vec) -> Bool) -> Bool
+pub fn Transform::fits_box(Self, Vec, Vec) -> Bool
 pub fn Transform::inverse(Self) -> Self raise
 pub fn Transform::validate(Self, String) -> Unit raise
 

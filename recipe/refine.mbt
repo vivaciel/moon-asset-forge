@@ -300,50 +300,9 @@ fn fits_replacement(
   slot : @forge.Footprint,
 ) -> Bool raise {
   let b = n.bounds
-  t.validate(n.id)
   if b.size is None && b.radius is None {
+    t.validate(n.id)
     return n.part is Some(p) && p.draw is None && p.external is None
   }
-  if slot.size is Some(s) {
-    if b.size is Some(box) {
-      return fits_box(t, box, s)
-    }
-    guard b.radius is Some(r) && b.cylinder_height is Some(h) else {
-      raise @forge.Invalid(
-        n.id + ": rectangular reservation requires cylinder height",
-      )
-    }
-    return cylinder_inside(t, r, h, p => {
-      p.x.abs() <= s.x / 2 + 1.0e-8 &&
-      p.z.abs() <= s.z / 2 + 1.0e-8 &&
-      p.y >= -1.0e-8 &&
-      p.y <= s.y + 1.0e-8
-    })
-  }
-  // A radial slot has no ceiling. Account for tilted axes at both ends.
-  guard slot.radius is Some(limit) else { return false }
-  fn inside_disc(p : @forge.Vec, r : Double) -> Bool {
-    (p.x * p.x + p.z * p.z).sqrt() + r <= limit + 1.0e-8
-  }
-  if b.size is Some(box) {
-    for x in [-box.x / 2, box.x / 2] {
-      for y in [0.0, box.y] {
-        for z in [-box.z / 2, box.z / 2] {
-          if !inside_disc(t.apply(@forge.vec(x, y, z)), 0) {
-            return false
-          }
-        }
-      }
-    }
-    return true
-  }
-  let radius = b.radius.unwrap() * t.scale
-  if b.cylinder_height is Some(h) {
-    if !inside_disc(t.apply(@forge.vec(0, h, 0)), radius) {
-      return false
-    }
-  } else if t.axis.x.abs() + t.axis.z.abs() > 1.0e-8 {
-    return false
-  }
-  inside_disc(t.position, radius)
+  b.fits_slot(t, slot, n.id)
 }

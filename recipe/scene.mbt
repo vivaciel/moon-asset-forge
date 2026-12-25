@@ -129,9 +129,11 @@ fn Scene::place_asset(
   self.nodes.push(node)
   if a.kind is Group(children, _) {
     let (common, rules) = split_group(children, config, at)
+    let plans = Map([])
     for child in children {
       self.expand_child(
         child,
+        plans,
         Some(node),
         a.bounds.anchor,
         common,
@@ -261,13 +263,10 @@ fn assemble(
   }
   let spaces = read_spaces(root, "recipe")
   let names : Map[String, Bool] = Map([])
+  let plans = Map([])
   for i, j in arr(root, "scene", "recipe") {
     let path = "scene[\{i}]"
-    let child = read_child(j, path, book, spaces)
-    if names.contains(child.name) {
-      raise @forge.Invalid(path + ".id: duplicate " + child.name)
-    }
-    names[child.name] = true
+    let child = read_child(j, path, book, spaces, names)
     ignore(asset_at(assets, child.asset, path))
     validate_patch(
       assets,
@@ -277,7 +276,15 @@ fn assemble(
       Map([]),
       reserve?=child.reservation(),
     )
-    scene.expand_child(child, None, @forge.vec(0, 0, 0), Map([]), Map([]), base)
+    scene.expand_child(
+      child,
+      plans,
+      None,
+      @forge.vec(0, 0, 0),
+      Map([]),
+      Map([]),
+      base,
+    )
   }
   for id, r in scene.refinements.singles {
     raise @forge.Invalid(r.path + ".id: stale placement " + id)
@@ -445,7 +452,7 @@ fn check_envelope(
     return
   }
   for i, child in children {
-    if child.layout is Some(_) {
+    if child.layout is Some(_) || child.follow is Some(_) {
       continue
     }
     let a = asset_at(assets, child.asset, group.path)
@@ -454,28 +461,10 @@ fn check_envelope(
       ..child.pose,
       position: child.pose.position.plus(group.bounds.anchor.times(-1)),
     }
-    if !fits_box(t, s, size) {
+    if !t.fits_box(s, size) {
       warnings.push("\{group.path}.children[\{i}] exceeds group size")
     }
   }
-}
-
-///|
-fn fits_box(t : @forge.Transform, s : @forge.Vec, size : @forge.Vec) -> Bool {
-  for x in [-s.x / 2, s.x / 2] {
-    for y in [0.0, s.y] {
-      for z in [-s.z / 2, s.z / 2] {
-        let p = t.apply(@forge.vec(x, y, z))
-        if p.x.abs() > size.x / 2 + 1.0e-8 ||
-          p.z.abs() > size.z / 2 + 1.0e-8 ||
-          p.y < -1.0e-8 ||
-          p.y > size.y + 1.0e-8 {
-          return false
-        }
-      }
-    }
-  }
-  true
 }
 
 ///|

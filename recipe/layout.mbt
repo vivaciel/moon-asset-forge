@@ -1,10 +1,15 @@
 ///|
 priv struct Layout {
-  mix : Array[(String, Double)]
   rule : @forge.Entry
   area : @forge.Space
-  reserve : @forge.Footprint?
   options : Obj
+}
+
+///|
+priv struct SharedSlots {
+  frame : @forge.Transform
+  slots : Array[@forge.Placement]
+  bounds : @forge.Footprint
 }
 
 ///|
@@ -65,18 +70,38 @@ fn read_child(
   path : String,
   book : @forge.Catalog,
   spaces : Map[String, Space],
+  names : Map[String, Bool],
 ) -> Child raise {
   let common = "id asset position yaw pitch scale override seed"
-  let has_rule = obj(item, path, "").contains("rule")
+  let raw = obj(item, path, "")
+  let has_rule = raw.contains("rule")
+  let follow = if raw.contains("follow") {
+    let source = str(raw, "follow", path)
+    if names.get(source) != Some(true) {
+      raise @forge.Invalid(
+        path + ".follow: expected earlier sibling rule " + source,
+      )
+    }
+    Some(source)
+  } else {
+    None
+  }
   let m = obj(
     item,
     path,
     if has_rule {
       common + " rule params width depth space reserve mix"
+    } else if follow is Some(_) {
+      common + " follow reserve mix"
     } else {
       common
     },
   )
+  let name = identifier(m, path)
+  if names.contains(name) {
+    raise @forge.Invalid(path + ".id: duplicate " + name)
+  }
+  names[name] = has_rule
   let mix : Array[(String, Double)] = []
   if m.contains("mix") {
     if m.contains("asset") || !m.contains("reserve") {
@@ -124,37 +149,35 @@ fn read_child(
       Rect(area(m, path))
     }
     let options = rule.resolve(params(m, "params", path), path + ".params")
-    let reserve = if m.get("reserve") is Some(Number(_, ..)) {
-      Some(
-        @forge.footprint(
-          radius=@forge.number(
-            value(m, "reserve"),
-            path + ".reserve",
-            0.001,
-            10000,
-          ),
+    Some(Layout::{ rule, area: region, options, })
+  } else {
+    None
+  }
+  let reserve = if m.get("reserve") is Some(Number(_, ..)) {
+    Some(
+      @forge.footprint(
+        radius=@forge.number(
+          value(m, "reserve"),
+          path + ".reserve",
+          0.001,
+          10000,
         ),
-      )
-    } else if m.contains("reserve") {
-      Some(
-        @forge.footprint(
-          size=@forge.vector(
-            value(m, "reserve"),
-            path + ".reserve",
-            0.001,
-            10000,
-          ),
-        ),
-      )
-    } else {
-      None
-    }
-    Some(Layout::{ mix, rule, area: region, options, reserve, })
+      ),
+    )
+  } else if m.contains("reserve") {
+    Some(
+      @forge.footprint(
+        size=@forge.vector(value(m, "reserve"), path + ".reserve", 0.001, 10000),
+      ),
+    )
   } else {
     None
   }
   {
-    name: identifier(m, path),
+    name,
+    follow,
+    mix,
+    reserve,
     asset: if mix.is_empty() {
       str(m, "asset", path)
     } else {
@@ -215,6 +238,7 @@ fn overlay(base : Obj, patch : Obj) -> Obj {
 fn Scene::expand_child(
   self : Scene,
   child : Child,
+  plans : Map[String, SharedSlots],
   parent : Node?,
   anchor : @forge.Vec,
   inherited : Obj,
@@ -236,20 +260,21 @@ fn Scene::expand_child(
   }
   let branch = if parent is None ||
     child.layout is Some(_) ||
+    child.follow is Some(_) ||
     child.seed is Some(_) {
     @forge.derive_seed(seed, id + "#" + child.seed.unwrap_or(0).to_string())
   } else {
     seed
   }
   let patch = overlay(child.patch, inherited)
-  guard child.layout is Some(layout) else {
+  if child.layout is None && child.follow is None {
     self.place(id, child.asset, t, parent, branch, patch, path)
     return
   }
   let asset = asset_at(self.assets, child.asset, path)
-  let reserve = layout.reserve
+  let reserve = child.reserve
   asset.bounds.check_slot(asset.bounds, path, reserve?)
-  for (name, _) in layout.mix {
+  for (name, _) in child.mix {
     let candidate = asset_at(self.assets, name, path)
     candidate.bounds.check_slot(
       candidate.bounds,
@@ -266,36 +291,61 @@ fn Scene::expand_child(
     )
   }
   let slot = reserve.unwrap_or(asset.bounds)
-  let p = merge(layout.options, options)
-  let plan = layout.rule.plan(layout.area, slot, p, branch, id) catch {
-    @forge.Invalid(msg) => raise @forge.Invalid(path + " (" + id + "): " + msg)
-    e => raise e
+  let plan = if child.layout is Some(layout) {
+    let p = merge(layout.options, options)
+    let generated = layout.rule.plan(layout.area, slot, p, branch, id) catch {
+      @forge.Invalid(msg) =>
+        raise @forge.Invalid(path + " (" + id + "): " + msg)
+      e => raise e
+    }
+    if generated.placements.is_empty() {
+      self.warnings.push(id + ": no units fit")
+    }
+    for note in generated.warnings {
+      self.warnings.push(id + ": " + note)
+    }
+    let result : SharedSlots = {
+      frame: t,
+      slots: generated.placements.copy(),
+      bounds: slot,
+    }
+    plans[child.name] = result
+    result
+  } else {
+    let source = child.follow.unwrap()
+    let result = plans[source]
+    if !slot.fits_slot(child.pose, result.bounds, path) {
+      raise @forge.Invalid(
+        path + ".follow: " + id + " exceeds shared reservation of " + source,
+      )
+    }
+    result
   }
-  if plan.placements.length() > 20000 - self.nodes.length() {
+  if plan.slots.length() > 20000 - self.nodes.length() {
     raise @forge.Invalid(path + ": instance budget exceeded")
   }
-  if plan.placements.is_empty() {
+  if child.follow is Some(_) && plan.slots.is_empty() {
     self.warnings.push(id + ": no units fit")
   }
-  for note in plan.warnings {
-    self.warnings.push(id + ": " + note)
-  }
-  for item in plan.placements {
-    if item.key == "" || item.key.contains("/") {
-      raise @forge.Invalid(path + ": invalid placement key")
+  for item in plan.slots {
+    let frame = plan.frame.compose(item.pose)
+    let pose = if child.follow is Some(_) {
+      frame.compose(child.pose)
+    } else {
+      frame
     }
-    let pose = t.compose(item.pose)
     if parent is Some(n) &&
       !fits_parent(pose, slot, asset_at(self.assets, n.asset, path).bounds) {
       raise @forge.Invalid(
         path + ": " + id + "/" + item.key + " exceeds group size",
       )
     }
+    let first = self.nodes.length()
     let mut chosen = child.asset
-    if !layout.mix.is_empty() {
+    if !child.mix.is_empty() {
       let ticket = @forge.sample(branch, "mix/" + item.key) *
-        layout.mix[layout.mix.length() - 1].1
-      for (name, ceiling) in layout.mix {
+        child.mix[child.mix.length() - 1].1
+      for (name, ceiling) in child.mix {
         if ticket < ceiling {
           chosen = name
           break
@@ -317,6 +367,45 @@ fn Scene::expand_child(
       strict=true,
       reserve?,
     )
+    if child.follow is Some(source) {
+      let inverse = match parent {
+        Some(n) => n.world.compose(frame).inverse()
+        None => frame.inverse()
+      }
+      let enclosing = match parent {
+        Some(n) => Some((n.world.inverse(), n.bounds))
+        None => None
+      }
+      for i in first..<self.nodes.length() {
+        let n = self.nodes[i]
+        if enclosing is Some((to_parent, bounds)) {
+          let relative = to_parent.compose(n.world)
+          // A radius with no height only certifies the upright base.
+          let fits = if bounds.size is Some(box) &&
+            n.bounds.radius is Some(_) &&
+            n.bounds.cylinder_height is None {
+            relative.position.y >= -1.0e-8 &&
+            relative.position.y <= box.y + 1.0e-8 &&
+            relative.axis.x.abs() + relative.axis.z.abs() <= 1.0e-8 &&
+            fits_parent(relative, n.bounds, bounds)
+          } else {
+            fits_replacement(relative, n, bounds)
+          }
+          if !fits {
+            raise @forge.Invalid(path + ": " + n.id + " exceeds group size")
+          }
+        }
+        if !fits_replacement(inverse.compose(n.world), n, plan.bounds) {
+          raise @forge.Invalid(
+            path +
+            ".follow: " +
+            n.id +
+            " exceeds shared reservation of " +
+            source,
+          )
+        }
+      }
+    }
   }
 }
 
@@ -329,7 +418,7 @@ fn fits_parent(
   parent : @forge.Footprint,
 ) -> Bool {
   if parent.size is Some(box) && unit.size is Some(s) {
-    return fits_box(t, s, box)
+    return t.fits_box(s, box)
   }
   let r = (match (unit.radius, unit.size) {
       (Some(radius), _) => radius

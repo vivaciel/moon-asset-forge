@@ -472,6 +472,9 @@ pub fn Entry::plan(
 
 ///|
 pub struct Batch {
+  priv owner : Call
+  priv slots : Array[Placement]
+  priv reserve : Footprint
   items : Array[Part]
   last : Transform?
   warnings : Array[String]
@@ -541,12 +544,15 @@ fn Call::place_batch(
     space, slot_bounds, params, seed, id,
   )
   let items = []
+  let slots = []
   let mut last = None
   for slot in plan.placements {
     let pose = frame.compose(slot.pose)
     if keep is Some(accept) && !accept(pose, slot_bounds) {
       continue
     }
+    // Followers inherit accepted slots before per-asset variation.
+    slots.push({ key: slot.key, pose, })
     let (base, unit) = choose(slot, seed)
     let (binding, scale) = match vary {
       None => (base, 1.0)
@@ -596,7 +602,7 @@ fn Call::place_batch(
       c.runtime.warnings.push(id + ": no units fit")
     }
   }
-  { items, last, warnings, }
+  { owner: c, slots, reserve: slot_bounds, items, last, warnings, }
 }
 
 ///|

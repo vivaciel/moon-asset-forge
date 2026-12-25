@@ -2,7 +2,7 @@
 
 MoonAssetForge 是给 Coding Agent 用的 MoonBit 三维建造工具。先从项目里找到可复用的部件，按地基和规则布置，把布置结果封装成新单元，再按稳定 ID 精修其中一个物体。可按区生成布局、带顶点色的 OBJ，或给实时宿主的共享网格、实例和材质清单。
 
-**第一次接手项目**　先用 [search](docs/search.md) 查项目、规则和作者收录的版本。运行 `moon run cmd/forge --target native -- search 沿路`，按返回的 `next` 取可运行配方。搜 `search 海蓝坐垫` 可以找到上一位作者调过的餐椅。用 `place` 放入新场景，用 `borrow` 改当前选择，用 [adopt](docs/adopt.md) 让整条规则今后也用这一版。[从发现到跨场景使用](docs/handoff.md)只需要项目文件和本地 CLI。
+**第一次接手项目**　先用 [search](docs/search.md) 查项目、规则和作者收录的版本。运行 `moon run cmd/forge --target native -- search 沿路`，按返回的 `next` 取可运行配方。搜 `search 海蓝坐垫` 可以找到上一位作者调过的餐椅。用 `place` 放入新场景，用 `borrow` 改当前选择，用 [adopt](docs/adopt.md) 让整条规则今后也用这一版。多层资产要一起移动，在后续摆位写 [follow](docs/layers.md) 共用前一条规则的位置。详见[跨场景使用](docs/handoff.md)。
 
 ![同一间咖啡馆。左图用白盒确定桌椅、吧台和过道，右图替换成实物并单独改变窗边坐垫的颜色](docs/cafe-pair.png)
 
@@ -161,6 +161,7 @@ python3 scripts/scenes.py
 python3 studies/transfer/scene.py
 python3 studies/tide/make.py
 python3 scripts/batch_test.py --tide out/tide
+python3 scripts/layers_test.py
 python3 studies/tide/check.py
 python3 scripts/reuse_town.py
 python3 scripts/set_cost.py --repeat 1

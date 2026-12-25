@@ -6,6 +6,9 @@ fn locate_help() -> Unit {
   println(
     "adopt 名称@版本 FILE NEW --rule 摆位ID [--style FILE] 让新增位置沿用这一版",
   )
+  println(
+    "配方共用同级前序规则的槽位可写 follow，示例见 docs/layers.md",
+  )
   println("keep PICK或INTENT 名称@版本 [--style FILE] [--about JSON]")
   println(
     "place 名称@版本 FILE或- NEW [摆位JSON] [--style FILE] | borrow 名称@版本 FILE NEW [--style FILE] [--edit] (--to PICK... | --ids ID... | --set SET)",

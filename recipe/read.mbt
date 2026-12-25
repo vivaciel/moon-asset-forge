@@ -92,6 +92,9 @@ priv struct Child {
   pose : @forge.Transform
   patch : Obj
   layout : Layout?
+  follow : String?
+  mix : Array[(String, Double)]
+  reserve : @forge.Footprint?
   seed : Int32?
   path : String
 }
@@ -175,11 +178,7 @@ fn read_asset(
   let names : Map[String, Bool] = Map([])
   for i, item in arr(m, "children", path) {
     let at = "\{path}.children[\{i}]"
-    let child = read_child(item, at, book, spaces)
-    if names.contains(child.name) {
-      raise @forge.Invalid(at + ".id: duplicate " + child.name)
-    }
-    names[child.name] = true
+    let child = read_child(item, at, book, spaces, names)
     children.push(child)
   }
   if children.is_empty() {
@@ -290,16 +289,13 @@ fn validate_patch(
 
 ///|
 fn Child::reservation(self : Child) -> @forge.Footprint? {
-  match self.layout {
-    Some(l) => l.reserve
-    None => None
-  }
+  self.reserve
 }
 
 ///|
 fn Child::candidates(self : Child) -> Array[String] {
-  if self.layout is Some(l) && !l.mix.is_empty() {
-    l.mix.map(item => item.0)
+  if !self.mix.is_empty() {
+    self.mix.map(item => item.0)
   } else {
     [self.asset]
   }
