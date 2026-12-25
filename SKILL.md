@@ -8,7 +8,9 @@ description: 在 MoonAssetForge 中查找、编写和复用 MoonBit 部件与布
 在项目根目录运行 `moon build --target native --debug`。以下 forge 指 `_build/native/debug/build/cmd/forge/forge.exe`。先用 `forge guide [FILE]` 查看项目目录、输入类型和下一步。按任务找命令看[接手速查](docs/quick.md)。
 
 - 未知区键时用 `forge locate WORLD 关键词` 或 `forge locate WORLD --id ID --save PICK`。跨区默认返回前五项与总数，重名加 `--zone KEY`。全局摆位追溯用 `forge trace PLAN ID`。观察脚本加 `--brief --no-image -o NEW` 留明细，长路线先查 counts、reasonCounts。
-- 用 `forge world-preserve BASE ADOPTED --snapshot FILE` 留存已采用的编辑，再用 `forge world-preserve --from FILE NEXT-PLAN NEW`。检查 ok 和 complete 后从 NEW/plan.json 接着改。见[保留精修](docs/preserve.md)。
+- 普通配方或全局计划用 `forge try-edit PICK @PATCH WORK --brief DETAIL`，核对后 `forge accept WORK ORIGINAL_PACK NEW [--style FILE]`。[接着改](docs/accept.md)用 `guide NEW` 和 NEW/pick.json。下一版运行 `rebuild NEW/record.json NEXT_INPUT OUT`，只推进 ok、complete 均为真的记录。
+- `forge show forge/sweep@1 --example` 取[曲线放样](docs/sweep.md)。用[实包查装配和近远景](docs/inspection.md)。可独立重放的 [SDK 子件](docs/handoff.md#只带走一个-sdk-子件)直接 keep，跨项目带上该 shelf 版本和所需实现。
+- 已有世界副本用 `forge world-preserve BASE ADOPTED --snapshot FILE` 留存已采用的编辑，再用 `forge world-preserve --from FILE NEXT-PLAN NEW`。检查 ok 和 complete 后从 NEW/plan.json 接着改。见[保留精修](docs/preserve.md)。
 - [世界收录](docs/world-keep.md)直接用采用稿的 PICK。世界批选用 `locate WORLD 关键词 --zone KEY --save-set SET`，同区 `reuse INTENT NEW --set SET`，跨区用 `borrow NAME@VERSION WORLD NEW --zone KEY --set SET`。
 
 - 先用 [统一检索](docs/search.md) `forge search 沿路` 或 `forge search 海蓝坐垫`，按 `next` 取示例或查版本。用 `--offset N` 翻页。看 `kept`、来源和用途，拿命中的完整版本名查 `forge shelf sea-seat@1`。标准件仍用 `show ID --example` 和 ref。

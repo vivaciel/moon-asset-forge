@@ -25,6 +25,10 @@ jobs:
           python3 scripts/locate_test.py
           python3 scripts/guide_test.py
           python3 scripts/edit_test.py
+          python3 scripts/accept_test.py
+          python3 scripts/brief_test.py
+          python3 scripts/child_keep_test.py
+          python3 scripts/sweep_test.py
           python3 scripts/reuse_test.py
           python3 scripts/handoff_test.py
           python3 scripts/world_keep_test.py
@@ -56,3 +60,4 @@ jobs:
         run: |
           python -m pip install numpy==2.0.2 pillow==11.3.0
           python scripts/observation_test.py
+          python scripts/inspection_test.py

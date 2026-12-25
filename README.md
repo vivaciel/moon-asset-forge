@@ -10,7 +10,9 @@ MoonAssetForge 是给 Coding Agent 用的 MoonBit 三维建造工具。先从项
 
 **跨区连续排布**　用 `forge world-plan --example` 取带 zones 的全路配方，`forge world-plan PLAN.json NEW` 输出[可独立构建的分区](docs/world-plan.md)。
 
-**带走已采用的改动**　用 [world-preserve](docs/preserve.md) 保存采用时的字段、绑定与位置，脚本下一轮从零生成后也能重放。若想把实物带到新项目，用 [keep](docs/world-keep.md) 从生效世界直接收录。
+**续接精修**　普通配方或全局计划用 `try-edit PICK @PATCH WORK --brief DETAIL`，核对后 [accept WORK ORIGINAL_PACK NEW](docs/accept.md)。用 `guide NEW` 查新选择和记录，脚本下次重建用 `rebuild NEW/record.json NEXT_INPUT OUT`。已有世界副本看 [world-preserve](docs/preserve.md)。
+
+**精修一个部件**　用 [扫掠与放样](docs/sweep.md) 做可分材质的曲线截面。用 [keep](docs/handoff.md#只带走一个-sdk-子件) 收录可独立重放的子件，拷贝该版本到另一项目的 shelf 后用 place。可选[装配与近远景检查](docs/inspection.md)用实包查接触、像素与材质变化。
 
 **改稿前后核验**　运行 [world-audit](docs/drift.md) 检查普通编辑是否移位、失效或换了对象。用 [observe 或 sightline](docs/observation.md#判断是否漏载了可能挡住目标的区) 看分区时传 `--brief --world WORLD.json`，确认潜在遮挡区已加载。
 
@@ -159,6 +161,10 @@ python3 scripts/search_test.py
 python3 scripts/locate_test.py
 python3 scripts/guide_test.py
 python3 scripts/edit_test.py
+python3 scripts/accept_test.py
+python3 scripts/brief_test.py
+python3 scripts/child_keep_test.py
+python3 scripts/sweep_test.py
 python3 scripts/reuse_test.py
 python3 scripts/handoff_test.py
 python3 scripts/world_keep_test.py
@@ -185,7 +191,7 @@ python3 studies/transfer/check.py --with-town
 python3 scripts/journey/test_notes.py out/tide/story.json
 ```
 
-以上脚本使用 Python 3.9+ 标准库。前面的独立回归脚本在临时目录独立读取 OBJ、布局与失败样例。后续步骤会在 `out/transfer` 和 `out/tide` 更新示例。完整演示、可选渲染、实测版本及限制见[验收记录](docs/verification.md)与[复用实测](docs/creation-review.md)。
+以上脚本使用 Python 3.9+ 标准库。另在[观察器环境](docs/observation.md)运行 `python3 scripts/observation_test.py` 和 `python3 scripts/inspection_test.py`。前面的独立回归脚本在临时目录独立读取 OBJ、布局与失败样例。后续步骤会在 `out/transfer` 和 `out/tide` 更新示例。完整演示、可选渲染、实测版本及限制见[验收记录](docs/verification.md)与[复用实测](docs/creation-review.md)。
 
 ## 从 MoonBit 调用
 

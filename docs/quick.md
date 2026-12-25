@@ -10,12 +10,18 @@
 ```sh
 forge locate FILE --id ID --save pick.json
 forge try-edit pick.json '{"color":[28,99,9]}' trial
-forge focus-apply trial
-forge check-edit trial ORIGINAL_PACK
+forge guide trial
+forge accept trial ORIGINAL_PACK NEW
 ```
 
-5. **核验与重建**　`check-edit` 有样式时追加同一 STYLE。普通配方可 `reapply OLD NEW COPY`。世界用 [world-preserve](preserve.md) 将已采用的修改带入下一版计划，运行 `world-preserve BASE ADOPTED NEXT-PLAN NEW`，检查 `ok` 和 `complete`。另用 [world-audit](drift.md) 查漂移。
-6. **复用**　`keep PICK NAME@VERSION` 收录实物，`place NAME@VERSION - NEW` 独立放置。世界中按区批选与样式见[世界收录](world-keep.md)。仅带走本轮变化用 `take PICK INTENT --work WORK`。
+5. **[采用与重建](accept.md)**　原包有样式时给 accept 加 `--style STYLE`。用 `guide NEW` 接着改。下一版普通配方或全局计划用 `rebuild NEW/record.json NEXT_INPUT OUT`。只在 ok、complete 同时为真时继续。
+6. **已有副本**　`focus-apply`、`check-edit` 继续可用。普通配方可 `reapply OLD NEW COPY`。世界用 [world-preserve](preserve.md) 将已采用的修改带入下一版计划，运行 `world-preserve BASE ADOPTED NEXT-PLAN NEW`，检查 `ok` 和 `complete`。另用 [world-audit](drift.md) 查漂移。
+7. **复用**　`keep PICK NAME@VERSION` 收录实物，`place NAME@VERSION - NEW` 独立放置。世界中按区批选与样式见[世界收录](world-keep.md)。仅带走本轮变化用 `take PICK INTENT --work WORK`。
+
+## 复杂参数与细节
+
+- 用 `try-edit PICK @patch.json WORK --brief detail.json` 传补丁对象。`locate`、`try-edit`、`focus-apply`、`check-edit`、`take`、`reuse` 末尾可加 `--brief FILE`。原回包写入独立新文件，分页不变。超过 5 项的数字数组或数字行仅显示行数与短摘要。摘要只供辨识，重用请传原文件。定义可用 `collect project/cafe.json saved coralChair --out library.json` 直接落盘。
+- [扫掠与放样](sweep.md)从 `show forge/sweep@1 --example` 开始。[实包检查](inspection.md)看装配间隙、整件、细节与游玩距离。跨项目复用[独立子件](handoff.md#只带走一个-sdk-子件)只带所选 shelf 版本与所需实现。
 
 ## 成本和边界
 
