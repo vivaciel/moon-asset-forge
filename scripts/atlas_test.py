@@ -102,6 +102,24 @@ def check(d):
     assert atlas("query","base","--status","edited")["total"]==1
     assert not (d/"one/zones/r0c1.json").samefile(d/"two/zones/r0c1.json")
     assert not (d/"base/atlas/zone-r0c1").samefile(d/"one/atlas/zone-r0c1")
+    local_diff=atlas("diff","base","two","--local")
+    assert local_diff["changes"]==atlas("diff","base","two")["changes"]
+    assert local_diff["edits"]["rounds"]==2 and local_diff["edits"]["touched"]["total"]==2
+    last=atlas("diff","one","two","--local")
+    assert last["edits"]["rounds"]==1 and last["edits"]["touched"]["examples"]==["park/one"]
+    atlas("diff","two","one","--local",error="ancestor")
+    atlas("diff","one","tinted","--local",error="ancestor")
+    atlas("edit","base","sibling","--id",target,"--params",'{"color":[6,7,8]}')
+    atlas("diff","sibling","two","--local",error="ancestor")
+    atlas("edit","one","restored","--id",target,"--params",'{"color":[10,20,30]}')
+    restored=atlas("diff","base","restored","--local")
+    assert not restored["changes"] and restored["edits"]["touched"]["examples"]==[target]
+    assert restored["edits"]["rounds"]==2 and not restored["edits"]["worldAudit"]
+    assert restored["next"]==["verify","restored","FULL"]
+    stale=read(d/"restored/atlas/root")
+    stale["runtime"]["forge"]="stale"
+    save(d/"restored/atlas/root",stale)
+    atlas("diff","base","restored","--local",error="runtime")
     promoted=atlas("verify","two","adopted")
     assert promoted["complete"] and promoted["rounds"]==2
     cost=promoted["read"]
@@ -128,8 +146,10 @@ def check(d):
     atlas("edit","base","bad","--id","park/one","--params",'{"height":10000}',"--full",error="error")
     (d/"two/preview/pack.json").write_text("{}")
     atlas("verify","two","bad",error="changed preview")
+    atlas("diff","base","two","--local",error="changed preview")
     (d/"one/atlas/zone-r0c1").write_text("{}")
     atlas("edit","one","bad","--id",target,"--params","@patch.json",error="snapshot changed")
+    atlas("diff","base","one","--local",error="snapshot changed")
     assert atlas("query","base","--id","park/one")["total"]==1
     assert not (d/"bad").exists()
     print("OK  local child, two zones, original unchanged, promotion, replay, empty project, full fallback and damaged drafts")
@@ -171,6 +191,7 @@ def check(d):
     shorter["land"]["roads"][0]["points"][1]=[20,12]
     save(d/"short.json",shorter)
     short=compare_update("short.json","short","--road","lane")
+    atlas("diff","base","short","--local",error="ancestor")
     assert short["work"]["layoutsReused"]==1 and short["work"]["layoutsRebuilt"]==1
     assert short["read"]["zonesRead"]==short["afterRead"]["shardZones"]==1
     assert not (d/"short/atlas/zone-r0c1").samefile(d/"base/atlas/zone-r0c1")
@@ -264,6 +285,10 @@ def check(d):
     assert first["work"]["layoutsReused"]==127 and first["read"]["zonesRead"]==1
     assert first["read"]["indexBytes"]*20<all_rows["read"]["indexBytes"]
     metrics["edit"]=first
+    local=atlas("diff","large","draft","--local")
+    assert local["read"]["zonesRead"]==local["afterRead"]["zonesRead"]==1
+    assert local["changes"]["colorFields"]["total"]==1 and local["work"]["globalSamples"]==0
+    metrics["localDiff"]=local
     data["land"]["roads"][0]["points"]=[[6,238],[1018,238]]
     save(d/"shift.json",data)
     quick=atlas("update","large","shift.json","shifted","--road","westEast")

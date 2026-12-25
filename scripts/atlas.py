@@ -1,6 +1,7 @@
 """Build once from Forge, then inspect a local planning snapshot by shard."""
 import argparse
 from collections import Counter, defaultdict
+from copy import deepcopy
 from hashlib import sha256
 import json
 import math
@@ -427,9 +428,18 @@ def preview_files(base):
     return preview_files_from_pack(base/"preview")
 
 
-def preview_files_from_pack(folder):
-    return {str(p.relative_to(folder)):digest(p.read_bytes()) for p in folder.rglob("*.json")
+def preview_files_from_pack(folder,read=Path.read_bytes):
+    return {str(p.relative_to(folder)):digest(read(p)) for p in folder.rglob("*.json")
             if p.name=="pack.json" or p.parent.name=="meshes"}
+
+
+def checked_draft(index):
+    draft=index.get("draft")
+    if not draft["rounds"] or len(draft["rounds"])!=index.get("overview")["draftRounds"]:
+        raise ValueError("incomplete local history")
+    if preview_files_from_pack(index.base/"preview",index.read)!=draft["preview"]:
+        raise ValueError("changed preview, repeat local edit")
+    return draft
 
 
 def select_one(index,filters):
@@ -455,12 +465,8 @@ def verify(index,dest,filters=None,params=None):
         current=index.base
         rounds=[]
         if "draft" in index.hashes:
-            draft=index.get("draft")
+            draft=checked_draft(index)
             rounds=list(draft["rounds"])
-            if not rounds or len(rounds)!=index.get("overview")["draftRounds"]:
-                raise ValueError("incomplete local history")
-            if preview_files(index.base)!=draft["preview"]:
-                raise ValueError("changed preview, repeat local edit")
             fresh=temp/"fresh"
             compile_index(fresh,index.base/"plan.json",index.get("notes"))
             rebuilt=Atlas(fresh)
@@ -522,11 +528,11 @@ def edit(index,dest,filters,params):
         checked=inspect(index,implementation)
         hit=select_one(index,filters)
         key,zone=hit["id"],hit["zone"]
-        catalog=index.get("catalog")
+        catalog=deepcopy(index.get("catalog"))
         batch=catalog["batches"][hit["batch"]]
-        shard=index.get("zone-"+zone)
-        item=shard[root(key)]
-        summary=index.get("overview")
+        shard=index.get("zone-"+zone).copy()
+        item=shard[root(key)]=deepcopy(shard[root(key)])
+        summary=index.get("overview").copy()
         trial=base.parent/"trial"
         try:
             report=forge("atlas-trial",index.base/"world.json",zone,key,params,trial)
@@ -547,13 +553,11 @@ def edit(index,dest,filters,params):
         status=catalog["statusZones"]
         status["edited"]=sorted(set(status.get("edited",[]))|{zone})
         if "draft" in index.hashes:
-            draft=index.get("draft")
-            if draft["preview"]!=preview_files(index.base):
-                raise ValueError("changed preview, repeat local edit")
+            draft=deepcopy(checked_draft(index))
         else:
             plan=json.loads(index.read(index.base/"plan.json"))
             draft=dict(originalEdits=plan.get("edits"),rounds=[])
-        draft["rounds"].append(dict(zone=zone,change=change))
+        draft["rounds"].append(dict(zone=zone,change=change,parent=index.top["manifest"]))
         summary["draftRounds"]=len(draft["rounds"])
         base.mkdir()
         (trial/"preview").rename(base/"preview")
@@ -563,7 +567,7 @@ def edit(index,dest,filters,params):
         changes={"plan.json":(trial/"plan.json").read_bytes(),"world.json":(trial/"world.json").read_bytes(),
                  "overview":encode(summary),"catalog":encode(catalog),"zone-"+zone:encode(shard),
                  "draft":encode(draft)}
-        inputs=index.get("inputs")
+        inputs=index.get("inputs").copy()
         manifest=json.loads(changes["world.json"])
         spec=next(z for z in manifest["zones"] if z["id"]==zone)
         rows={k:{n:v for n,v in r.items() if n!="nodes"} for k,r in shard.items()}
@@ -656,6 +660,8 @@ def overview(index,args):
                 result["contactsScope"]="touching paved cells, navigation unknown"
             return result
     result["next"]="query INDEX --near X Z R | overview INDEX --region ID | impact INDEX --road ID"
+    if result.get("draftRounds"):
+        result["next"]="diff ANCESTOR INDEX --local | verify INDEX FULL"
     return result
 
 
@@ -709,7 +715,21 @@ def changed_rows(before,after,sources):
             for names,index in zip(zones,(before,after))]
 
 
-def compare(before,after,prediction=None,details=None,*,incremental=False):
+def compare(before,after,prediction=None,details=None,*,incremental=False,local=False):
+    if local:
+        if details:
+            raise ValueError("use full diff for --details and world-audit")
+        implementation=runtime(FORGE)
+        for index in (before,after):
+            inspect(index,implementation)
+        if "draft" in before.hashes:
+            checked_draft(before)
+        rounds=checked_draft(after)["rounds"] if "draft" in after.hashes else []
+        start=next((i for i,r in enumerate(rounds) if r.get("parent")==before.top["manifest"]),None)
+        if start is None:
+            raise ValueError("expected ancestor and later draft from the same chain, use full diff")
+        steps=rounds[start:]
+        incremental=True
     sources=[i.get("catalog")["sources"] for i in (before,after)]
     if incremental:
         old,new=changed_rows(before,after,sources)
@@ -719,7 +739,10 @@ def compare(before,after,prediction=None,details=None,*,incremental=False):
             validate_source(index)
         result=forge("world-diff",before.base/"plan.json",after.base/"plan.json")
         old,new=({r["id"]:r for r in i.query()} for i in (before,after))
-    if incremental and not any(i.get("overview")["edits"] for i in (before,after)):
+    if local:
+        audit=dict(issues=[],rounds=len(steps),worldAudit=False,
+                   **brief(dict(touched=sorted({s["change"]["id"] for s in steps}))))
+    elif incremental and not any(i.get("overview")["edits"] for i in (before,after)):
         audit=dict(ok=True,complete=True,edits=0,conflicts=0,added=0,modified=0,issues=[])
     else:
         audit=forge("world-audit",before.base/"world.json",after.base/"world.json",*(["--all"] if details else []))
@@ -743,8 +766,12 @@ def compare(before,after,prediction=None,details=None,*,incremental=False):
                 affected.update(r["zone"] for r in (a,b) if r)
     report=dict(scope="root families, exclusive first difference; terrain excluded",changes=brief(categories),
                 placement={k:result[k] for k in ("before","after","changed","moved","zoneOnly","seedChanged","assetChanged") if k in result},
-                edits={k:audit[k] for k in ("ok","complete","edits","conflicts","added","modified")},
+                edits={k:v for k,v in audit.items() if k in ("ok","complete","edits","conflicts","added","modified")},
                 issues=audit["issues"][:2],unchecked=["mesh","materials","visibility","navigation"])
+    if local:
+        report.update(scope="local draft chain, net family changes only",edits=audit,
+                      work=dict(globalSamples=0,layoutsRebuilt=0),next=["verify",str(after.base),"FULL"])
+        report["unchecked"].extend(["global planning","world-audit"])
     full=dict(changes=categories,placement=result,edits=audit)
     if prediction:
         predicted=impact(before,*prediction)
@@ -789,6 +816,7 @@ def update(index,source,dest,prediction=None,notes=None,full=False):
         result.update(index=str(dest),ok=ok,work=work,
                       scope="global plan, full diff" if full else "global plan, changed root families; terrain excluded")
         if "draft" in index.hashes:
+            checked_draft(index)
             result["history"]="new snapshot only, verify original draft before transferring its record"
         if not ok:
             result["next"]="review edit conflicts before use, run diff --details or rebuild from an adopted record"
@@ -857,7 +885,12 @@ def main():
     make.add_argument("dest",type=Path)
     make.add_argument("--notes",type=Path)
     for op in ("overview","query","impact","diff","check","edit","verify","update"):
-        sub=commands.add_parser(op)
+        sub=commands.add_parser(op,help={
+            "edit":"unique query to independent local draft, --full for full adoption",
+            "verify":"replay a draft chain with full planning and accept",
+            "diff":"full comparison, --local only for ancestor to later draft",
+            "update":"plan globally, reuse unchanged layout shards or --full",
+        }.get(op,op))
         sub.add_argument("folder",type=Path)
         if op=="overview":
             group=sub.add_mutually_exclusive_group()
@@ -870,6 +903,7 @@ def main():
         if op=="diff":
             sub.add_argument("after",type=Path)
             sub.add_argument("--details",type=Path)
+            sub.add_argument("--local",action="store_true",help="compare snapshots on one local edit chain without full audit")
         if op=="update":
             sub.add_argument("plan",type=Path)
             sub.add_argument("--notes",type=Path)
@@ -920,6 +954,8 @@ def main():
             result=brief(impact(index,*selector(a)))
             result["scope"]="current direct dependencies; new positions, cascading avoidance and seam changes unknown"
         elif a.cmd=="diff":
+            if a.local and a.after.is_file():
+                raise ValueError("--local requires two snapshots")
             if a.after.is_file():
                 trial=forge("land",a.after,"--preflight")
                 if not trial["ok"]:
@@ -930,7 +966,7 @@ def main():
                         compile_index(new,a.after,{})
                         result=compare(index,Atlas(new),selector(a),a.details)
             else:
-                result=compare(index,Atlas(a.after),selector(a),a.details)
+                result=compare(index,Atlas(a.after),selector(a),a.details,local=a.local)
         else:
             result=checks(index,filters,load(a.config) if a.config else {})
         result["read"]=index.cost()

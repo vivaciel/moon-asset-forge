@@ -41,18 +41,21 @@ overview INDEX --batch NAME 在新索引里展示原项目引用、子件实现�
 ```sh
 python3 "$A" edit large draft --id test2/r66c3 --params '{"crownColor":[12,31,62]}'
 python3 "$A" query draft --status edited
+python3 "$A" diff large draft --local
 python3 "$A" verify draft approved
 forge guide approved
 forge rebuild approved/record.json large/plan.json again
 
 python3 "$A" edit base one --id chairs/mark0/seat --params '{"color":[50,60,70]}'
 python3 "$A" edit one two --near 55 11 0.1 --params '{"crownColor":[12,34,56]}'
+python3 "$A" diff base two --local
 python3 "$A" verify two adopted
 forge keep adopted/pick.json local@1
 python3 "$A" edit base higher --id park/one --params '{"height":1.32}' --full
 ```
 
 - edit 接受 query 的筛选和 --params JSON 或 @文件。只接受唯一命中，不分页选第一项。复用 MoonBit 的单件预览、区内回放和实际参数合并，逐节点要求身份、绑定、父级、种子、姿态、占地（含高度）、连接点不变，其他节点参数也必须不变。只画选中分支及其必要的 SDK 调用。只支持参数覆盖，默认样式。预览包在 DRAFT/preview/pack.json，完整分区可用 world-pack。
+- `diff ANCESTOR DRAFT --local` 仅从同一条链的祖先查到后代。核对两份本地快照、运行版本及草稿包摘要，按分片差异读取并比较实际生效的根与子树。changes 是净变化，edits.touched 是期间触及的目标，改回原值时仍有记录。前后倒置、平行分支或改路请用普通 diff。此模式不重算全局、不跑 world-audit，不证明可正式采用。
 - 草稿可继续跨区试改，保留完整计划、世界、独立索引及有序补丁。未做全局采样与全区实包校验。verify 对比全量重算的槽位、每个分区配方和布局索引，并从初始编辑值逐轮运行 locate、try-edit、world-pack 和 accept，核对最后隔离包。耗时随轮次与全局规模增长。只有最后的选择、采用记录、可编辑输入和目标区包长期保留。guide 的 source 是历史来源，若 sourceAvailable 为假，请打开 currentInput。record 可独立重建。将 shelf/local@1.json 带到空项目可用 `forge place local@1 - placed`。完整采用见 [accept](accept.md)。
 - 要扩大检查范围，直接给 edit 加 --full。它先复核已有草稿轮次，再按原有完整采用路径检查新参数，允许满足原布局规则的高度等改动。真正超限仍拒绝。--full 和 verify 生成正式采用目录，可再从其中的 plan.json 建索引开始新草稿链。尚未核验样式迁移、视线、装配或导航。
 - 索引固定项目定义，外部项目文件更新不会自动改变快照。使用新项目定义应从原始输入重新规划。运行二进制摘要不同、旧索引或缓存损坏时先重新 index。局部副本逐文件检查元数据，文件身份、大小、mtime 或 ctime 变化时复查摘要。verify 和 --full 全读核对摘要。仅限可信本地文件系统与确定性实现，期间不要并发修改，无防伪保证。支持 APFS 独立写时复制，其他环境可能完整复制，不用硬链接。
