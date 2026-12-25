@@ -134,6 +134,19 @@ pub fn Project::trace_plan(
       let parent = leader + "/" + key.to_owned()
       result["leader"] = obj(scene.explain(parent, input, book), parent, "")["placement"]
     }
+    if input is Object(source) && source.get("moves") is Some(Array(moves)) {
+      let leader = if row.get("follow") is Some(String(name)) {
+        name
+      } else {
+        batch.to_owned()
+      }
+      for change in moves {
+        if change is Object(m) &&
+          m.get("id") == Some(Json::string(leader + "/" + key.to_owned())) {
+          result["move"] = change
+        }
+      }
+    }
     return Json::object(result)
   }
   if plan.land is Some(_) {

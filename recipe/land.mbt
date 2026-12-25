@@ -3,6 +3,7 @@ priv struct Landscape {
   surface : @land.Surface
   options : Obj
   boxes : Map[String, Occupied]
+  moves : Obj
 }
 
 ///|
@@ -11,6 +12,7 @@ fn landscape(
   grid : Grid,
   inputs : Array[RoutedSlot],
   calls : Map[String, Obj],
+  moves : Obj,
 ) -> Landscape raise {
   let m = obj(
     value(raw, "land"),
@@ -36,17 +38,18 @@ fn landscape(
     surface.block(arr(m, "blocks", "land"))
   }
   let boxes = grid.envelopes(inputs, calls)
-  let result : Landscape = { surface, options: m, boxes, }
+  let result : Landscape = { surface, options: m, boxes, moves, }
+  let fixed = result.names("protect", calls)
   let max_grade = m
     .get("maxGrade")
     .map(v => @forge.number(v, "land.maxGrade", 0, 10000))
   if m.contains("roads") {
     let keepout : Array[Json] = []
-    let fixed = result.names("protect", calls)
     let gap = @forge.number(m.get_or_default("gap", 0), "land.gap", 0, 10000)
     for item in inputs {
-      if fixed.contains(item.batch) {
-        let b = boxes[item.batch + "/" + item.item.key]
+      let id = item.batch + "/" + item.item.key
+      if fixed.contains(item.batch) || fixed.contains(id) {
+        let b = boxes[id]
         keepout.push([
           (b.left - gap).max(grid.origin.x),
           (b.back - gap).max(grid.origin.z),
@@ -94,7 +97,11 @@ fn Landscape::names(
       guard entry is String(id) && !result.contains(id) else {
         raise @forge.Invalid("land." + name + ": expected unique names")
       }
-      if name != "omit" {
+      if name == "protect" && id.contains("/") {
+        guard self.boxes.contains(id) else {
+          raise @forge.Invalid("land.protect: missing leader " + id)
+        }
+      } else if name != "omit" {
         guard calls.get(id) is Some(call) && !call.contains("follow") else {
           raise @forge.Invalid(
             "land." + name + ": expected a leader batch, got " + id,
@@ -205,10 +212,11 @@ fn Landscape::place(
   for priority in [true, false] {
     for input in inputs {
       let { batch, item, .. } = input
-      if fixed.contains(batch) != priority || calls[batch].contains("follow") {
+      let id = batch + "/" + item.key
+      if (fixed.contains(batch) || fixed.contains(id)) != priority ||
+        calls[batch].contains("follow") {
         continue
       }
-      let id = batch + "/" + item.key
       let b = boxes[id]
       let p = item.pose.position
       let y = if absolute.contains(batch) { 0.0 } else { s.height(p.x, p.z) }
@@ -235,6 +243,9 @@ fn Landscape::place(
           "blockedBy": reason.map(Json::string).unwrap_or(Json::null()),
         }
         if page is Some(_) {
+          if self.moves.get(id) is Some(change) {
+            candidate["move"] = change
+          }
           candidate["seed"] = Json::number(input.branch.to_double())
           candidate["ground"] = s.probe(p.x, p.z)
           candidate["absolute"] = Json::boolean(absolute.contains(batch))
@@ -246,7 +257,12 @@ fn Landscape::place(
         candidates.push(Json::object(candidate))
       }
       if reason is Some(by) {
-        if !inspect && (priority || (policy == "error" && by != "omit")) {
+        if !inspect &&
+          (
+            priority ||
+            self.moves.contains(id) ||
+            (policy == "error" && by != "omit")
+          ) {
           raise @forge.Invalid("land: " + id + " conflicts with " + by)
         }
         if page is None {

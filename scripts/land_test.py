@@ -214,6 +214,94 @@ def land_place(d, sample):
     print("OK  shelf to flat and hills, adopted edits, absolute Y, old meshes, road and changing seam")
 
 
+
+def corrections(d):
+    source = get("world-plan", "--grid-example")
+    source["land"] = dict(terrain="hills",step=1)
+    plan(d, "leaders", source)
+    old = live(d/"leaders")
+    leader, follower = "lights/mark2", "edges/mark2"
+    patch = dict(id=leader,offset=[0,.25,.3])
+    revised = dict(source,moves=[patch])
+    info = plan(d,"moved",revised)
+    assert any("existing edit " + leader in w for w in info["warnings"])
+    hits = live(d/"moved")
+    query = get("land",d/"moved.json","--id",leader)["candidates"][0]
+    assert query["move"] == patch and query["world"] == hits[leader]["world"]
+    assert abs(query["world"]["position"][1]-query["ground"]["height"]-.25)<1e-8
+    assert get("trace", d/"moved.json",follower)["move"] == patch
+    for key in old:
+        if key not in (leader,follower):
+            assert hits[key]==old[key]
+        else:
+            a,b = old[key],hits[key]
+            assert a["seed"]==b["seed"] and a["asset"]==b["asset"]
+            assert a["world"]["rotation"]==b["world"]["rotation"]
+            assert a["world"]["scale"]==b["world"]["scale"]
+            p,q = a["world"]["position"],b["world"]["position"]
+            assert p[0]==q[0] and math.isclose(q[2]-p[2],.3)
+            assert math.isclose(q[1]-p[1],hits[leader]["world"]["position"][1]-old[leader]["world"]["position"][1])
+    slots = get("slots",d/"moved.json","lights")
+    plan(d,"manual",slots)
+    manual = live(d/"manual")
+    assert {k:dict(v,rule=hits[k]["rule"]) for k,v in manual.items()}==hits
+    exact = dict(source,moves=[dict(id=leader,position=[7.5,.25,2.3])])
+    plan(d,"exact",exact)
+    assert live(d/"exact")==hits
+    plan(d,"undo",{k:v for k,v in revised.items() if k!="moves"})
+    assert live(d/"undo")==old
+    copy = deepcopy(revised)
+    copy.pop("land")
+    plan(d,"no-ground",copy)
+    assert live(d/"no-ground")[leader]["world"]["position"]==[7.5,.25,2.3]
+    for moves, protection, error in [
+        ([patch,patch],[], "unique move"), ([dict(patch,position=[1,2,3])],[],"unique move"),
+        ([dict(patch,id=follower)],[],"leader BATCH"),([dict(patch,id="lights/no")],[],"missing leader"),
+        ([dict(patch,offset=[1000,0,0])],[],"outside zone grid"),
+        ([dict(patch,offset=[-3,0,0])],[],"conflicts with"),
+        ([],[follower],"missing leader"), ([],["lights/gone"],"missing leader"),
+        ([],[leader,leader],"unique names")]:
+        bad = dict(source,moves=moves,land=dict(source["land"],protect=protection))
+        save(d/"bad.json",bad)
+        run("world-plan",d/"bad.json",d/"bad",error=error)
+        assert not (d/"bad").exists()
+    print("OK  offset, exact, follow, undo, slots, old edit, conflicts and bad keys")
+
+
+def sparse(d, data, before, key):
+    offset = dict(id=key, offset=[0,0,-.5])
+    revised = dict(data,moves=[offset])
+    plan(d,"single",revised)
+    actual = live(d/"single")
+    tree = actual.pop(key)
+    assert actual==before and read(d/"large.json")==data
+    current = get("land",d/"single.json","--id",key)["candidates"][0]
+    assert current["world"]==tree["world"] and current["move"]==offset
+    pack = get("world-pack",d/"single/world.json",d/"single-pack",tree["zone"])
+    assert any(row["id"]==key for row in read(Path(pack["pack"]))["instances"])
+    assert get("locate",d/"single/world.json","--id",key)["total"]==1
+    dense = deepcopy(revised)
+    dense["scene"][2]["params"]["density"] = .95
+    dense["zones"]["columns"]=8
+    plan(d,"dense",dense)
+    more = live(d/"dense")
+    assert len(more)>len(before) and dict(more[key],zone=tree["zone"])==tree
+    safe = dict(data,land=dict(data["land"],protect=[key]))
+    plan(d,"protected",safe)
+    picked = live(d/"protected")
+    original = get("land",d/"large.json","--id",key)["candidates"][0]
+    assert picked[key]["world"]==original["world"] and picked[key]["seed"]==tree["seed"]
+    assert get("land",d/"protected.json","--id",key)["candidates"][0]["protected"]
+    assert all(before[k]==picked[k] for k in before.keys()&picked.keys())
+    gone = before.keys()-picked.keys()
+    lost = sorted(gone)[0]
+    edited = dict(safe,edits=[dict(id=lost,asset="pine",params={"crownColor":[88,90,23]})])
+    save(d/"lost.json",edited)
+    run("world-plan",d/"lost.json",d/"not-written",error="stale target "+lost+" (blocked by")
+    assert not (d/"not-written").exists()
+    print("OK  single offset,",len(actual),"old slots unchanged. Detour lost", len(gone),"gained",len(picked.keys()-before.keys()))
+
+
 def stress(d):
     data = large_source()
     flat = plan(d, "flat", data)
@@ -263,6 +351,7 @@ def stress(d):
     run("land", src, "--skipped", "--skipped", error="duplicate")
     run("land", src, "--near", "0", "1", "-1", error="radius")
     print("OK  bounded candidate query", len(raw.encode()), "->", len(single.encode()), "bytes")
+    sparse(d, data, after, key)
     w = d / "large/world.json"
     assert get("locate", w, "--near", "479", "238", "4")["scannedZones"] == 1
     assert get("world-build", w, d / "one", "r3c7")["zones"] == 1
@@ -279,4 +368,5 @@ if __name__ == "__main__":
         clearance(dest)
         refine(dest, sample)
         land_place(dest, sample)
+        corrections(dest)
         stress(dest)

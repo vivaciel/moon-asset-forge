@@ -355,7 +355,7 @@ fn Project::sample_plan(
   capture? : (String, SharedSlots) -> Unit raise,
 ) -> PlanSample raise {
   let original = obj(
-    input, "plan", "format seed zones land assets spaces scene edits about namespace version",
+    input, "plan", "format seed zones land moves assets spaces scene edits about namespace version",
   )
   let raw = original.copy()
   let zones = value(raw, "zones")
@@ -367,6 +367,7 @@ fn Project::sample_plan(
     }) {
     raise @forge.Invalid("land reserves asset id terrain")
   }
+  raw.remove("moves")
   raw.remove("land")
   raw.remove("zones")
   let calls : Map[String, Obj] = Map([])
@@ -408,13 +409,14 @@ fn Project::sample_plan(
       )
     e => raise e
   }
+  let moves = apply_moves(original, inputs, calls, edits, planned.warnings)
   let land = if has_land {
     guard grid is Some(region) else {
       raise @forge.Invalid(
         "land: provide zones as a grid with width, depth, rows and columns",
       )
     }
-    Some(landscape(original, region, inputs, calls))
+    Some(landscape(original, region, inputs, calls, moves))
   } else {
     None
   }
