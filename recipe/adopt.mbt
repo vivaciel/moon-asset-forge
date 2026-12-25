@@ -73,6 +73,11 @@ pub fn Kept::adopt(
   book : @forge.Catalog,
   style~ : Json = {},
 ) -> Reuse raise {
+  if raw is Object(input) && input.contains("zones") {
+    raise @forge.Invalid(
+      "adopt requires a rule in an ordinary recipe. Use place on the global plan for one instance, or borrow into WORLD --zone KEY for existing targets",
+    )
+  }
   let original = build(project.expand(raw), book)
   let doc = obj(raw, "recipe", "").copy()
   let calls = arr(doc, "scene", "recipe").copy()

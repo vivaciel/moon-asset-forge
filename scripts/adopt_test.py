@@ -164,8 +164,11 @@ def exercise(d):
     wide = rows(read(d / "wide/pack.json"))
     call("locate", "wider.json", "--id", "pair/r0c2/boss", "--material", wide["pair/r0c2/boss"]["material"],
          "--style", "cargo/style.json", "--save", "boss.json")
-    call("keep", "boss.json", "internal@1", "--style", "cargo/style.json", error="select recipe owner")
-    assert not (d / "shelf/internal@1.json").exists()
+    call("keep", "boss.json", "internal@1", "--style", "cargo/style.json")
+    call("place", "internal@1", "-", "clasp")
+    clasp, = read(d / "clasp/pack.json")["instances"]
+    for field in ("params", "mesh", "material"):
+        assert clasp[field] == wide["pair/r0c2/boss"][field]
     call("try-edit", "boss.json", '{"sides":16}', "brass")
     call("focus-apply", "brass")
     call("check-edit", "brass", "wide/pack.json", "cargo/style.json")

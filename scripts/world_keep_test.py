@@ -88,9 +88,12 @@ def author(d):
     call("locate", origin, *east, "--id", SOURCE, "--save", "case.pick")
     call("keep", "case.pick", "case@1", "--style", "style.json")
     call("locate", origin, *east, "--id", SOURCE + "/boss", "--save", "internal.pick")
-    reject(a, "keep", "internal.pick", "blocked@1")
+    loose = call("keep", "internal.pick", "clasp@1", "--style", "style.json")
+    assert loose["zone"] == "east" and loose["nodes"] == 1 and loose["materials"] == ["jade"]
+    assert loose["mount"]["parent"] == SOURCE
     save(a / "host.json", {"paths": {SOURCE: {"external": "host/case", "version": "1"}}})
     reject(a, "keep", "case.pick", "blocked@1", "--style", "host.json")
+    reject(a, "keep", "internal.pick", "blocked@1", "--style", "host.json")
     assert not (a / "shelf/blocked@1.json").exists()
     print("OK  world pick: red, bevel .05, segments 3; adopted round: only red; style pinned")
 
@@ -165,6 +168,14 @@ def reader(d, slots):
     # Reuse the standalone test's full subtree and mesh comparator.
     save(old / "pack.json", manifest)
     compare(old, new / "case", "newCase")
+
+    call("place", "clasp@1", "-", "clasp")
+    clasp = read(new / "clasp/pack.json")
+    item, = clasp["instances"]
+    original = rows(manifest)[SOURCE + "/boss"]
+    assert item["params"] == original["params"] and item["material"] == "jade"
+    assert (new / "clasp" / clasp["meshes"][item["mesh"]]).read_bytes() == (
+        old / manifest["meshes"][original["mesh"]]).read_bytes()
 
     # Give the new author's own slots the frozen asset, then edit just one.
     doc = read(new / "sign@1/result.json")

@@ -16,7 +16,10 @@ fn shelf_path(key : String) -> String raise {
 fn shelf_record(key : String) -> Json raise {
   let path = shelf_path(key)
   if !@fs.path_exists(path) {
-    raise @core.Invalid(key + ": missing kept version, search shelf")
+    raise @core.Invalid(
+      key +
+      ": missing kept version. Run guide to check cwd, then copy the selected shelf/NAME@VERSION.json and supply its compiled implementations",
+    )
   }
   let record = read(path)
   guard record is Object(m) &&
@@ -100,6 +103,8 @@ fn keep_item(
   if picked.region is Some(region) {
     info["zone"] = Json::string(region.id)
     info["template"] = Json::string(region.file)
+  }
+  if picked.region is Some(_) || info.contains("mount") {
     info["styleInput"] = if style is Some(_) { "provided" } else { "default" }
   }
   info["version"] = Json::string(key.rev_after("@").unwrap().to_owned())
@@ -166,7 +171,9 @@ fn shelf(book : @core.Catalog, query : String, offset : Int32) -> Unit raise {
       }
       if query == key {
         row["materials"] = Json::array(names)
-        row["parts"] = "locate FILE --under ID --material KEY --style STYLE"
+        if info.get("nodes") != Some(1) {
+          row["parts"] = "locate FILE --under ID --material KEY --style STYLE"
+        }
       }
     } else if query != key {
       row.remove("materials")
@@ -175,6 +182,7 @@ fn shelf(book : @core.Catalog, query : String, offset : Int32) -> Unit raise {
       for
         field in [
           "registeredAs", "requires", "source", "footprint", "editMode", "note",
+          "mount",
         ] {
         row.remove(field)
       }
@@ -272,7 +280,9 @@ fn use_item(
     } else {
       input_style
     }
-    if file is Some(path) &&
+    if batch.report is Object(r) && r.get("kind") == Some("plan") {
+      r["next"] = ["world-plan", dir + "/result.json", "NEW"]
+    } else if file is Some(path) &&
       batch.report is Object(r) &&
       r.get("id") is Some(String(root)) &&
       r.contains("partMaterials") {
@@ -299,6 +309,11 @@ fn use_item(
       ) else {
       raise @core.Invalid(
         "borrow NAME@VERSION FILE NEW [--zone KEY] [--copy NEW_WORLD.json] [--style FILE] [--edit] (--to PICK... | --ids ID... | --set SET)",
+      )
+    }
+    if is_plan(raw) {
+      raise @core.Invalid(
+        "borrow needs a recipe or world manifest. Generate the plan with world-plan first, then borrow into WORLD --zone KEY",
       )
     }
     let region = match zone {

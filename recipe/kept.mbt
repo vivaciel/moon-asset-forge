@@ -36,6 +36,75 @@ fn rebase_edits(
 }
 
 ///|
+/// A child created by SDK code has no recipe invocation. Try the exact
+/// registered algorithm with the resolved root parameters, then compare
+/// the replay to the original branch before allowing it onto the shelf.
+fn Scene::child_spec(
+  self : Scene,
+  root : Node,
+  book : @forge.Catalog,
+) -> (Obj, Map[String, Terms]) raise {
+  let entry = @forge.lookup(book, self.node_source(root), root.id)
+  let name = "part"
+  let branch = self.branch(root.id)
+  let definition : Obj = {
+    "id": name,
+    "source": entry.id,
+    "params": Json::object(root.config),
+  }
+  let (_, inherited) = self.project_defaults(root, branch, Map([]))
+  if !inherited.is_empty() {
+    let defaults = Map([])
+    for key, edit in inherited {
+      put_default(defaults, key, edit.asset, edit.params)
+    }
+    definition["childDefaults"] = Json::object(defaults)
+  }
+  let edits : Array[Json] = []
+  for id, n in branch {
+    if self.overrides.get(id) is Some(patch) {
+      edits.push({
+        "id": id,
+        "asset": if id == root.id {
+          name
+        } else {
+          n.asset
+        },
+        "params": Json::object(patch),
+      })
+    }
+  }
+  let tags = entry.tags.copy()
+  if root.part is Some(p) && p.slot is Some(slot) {
+    tags.push(slot)
+  }
+  let terms : Terms = { key: entry.id, title: entry.purpose, tags, }
+  (
+    {
+      "asset": name,
+      "assets": [Json::object(definition)],
+      "patch": {},
+      "edits": edits,
+    },
+    Map([(name, terms)]),
+  )
+}
+
+///|
+/// A socket can be added *after* constructing the part. The detached
+/// algorithm must still reproduce it. A generator outside an SDK parent
+/// can become a plain recipe node, with no sockets.
+fn verify_mount(a : Node, b : Node) -> Unit raise {
+  let sockets = a.part.map(p => p.sockets).unwrap_or(Map([]))
+  let other = b.part.map(p => p.sockets).unwrap_or(Map([]))
+  if !same_bounds(a.bounds, b.bounds) || sockets != other {
+    raise @forge.Invalid(
+      a.id + ": footprint or sockets depend on the original assembly",
+    )
+  }
+}
+
+///|
 /// Freeze just the selected invocation's transitive closure. Flatten only
 /// effective style bindings; unrelated paths, materials and parents stay out.
 pub fn Project::keep(
@@ -48,16 +117,48 @@ pub fn Project::keep(
   style~ : Json = {},
   edit? : Json,
 ) -> Json raise {
-  let spec = obj(scene.focus(expanded, id), "focus", "")
-  guard str(spec, "owner", "focus") == id else {
-    raise @forge.Invalid(
-      "select recipe owner " +
-      str(spec, "owner", "focus") +
-      " to keep SDK children",
+  let root = scene.node(id)
+  if root.invocation is Some(_) {
+    return scene.keep_invocation(
+      root,
+      obj(scene.focus(expanded, id), "focus", ""),
+      self.scene_terms(raw, scene, book),
+      book,
+      style,
+      edit,
     )
   }
+  let owner = scene.focus_owner(id).id
+  fn fallback(msg : String) -> @forge.Invalid {
+    @forge.Invalid(
+      msg +
+      "; select recipe owner " +
+      owner +
+      " with locate --id, then keep that selection",
+    )
+  }
+  try {
+    let (spec, terms) = scene.child_spec(root, book)
+    scene.keep_invocation(root, spec, terms, book, style, edit)
+  } catch {
+    @forge.Invalid(msg) => raise fallback(msg)
+    MissingGeometry(msg) => raise fallback(msg)
+    e => raise e
+  }
+}
+
+///|
+fn Scene::keep_invocation(
+  scene : Scene,
+  root : Node,
+  spec : Obj,
+  terms : Map[String, Terms],
+  book : @forge.Catalog,
+  style : Json,
+  edit : Json?,
+) -> Json raise {
+  let id = root.id
   let assets = arr(spec, "assets", "focus")
-  let terms = self.scene_terms(raw, scene, book)
   let about : Obj = Map([])
   let codes : Map[String, Bool] = Map([])
   for item in assets {
@@ -113,6 +214,9 @@ pub fn Project::keep(
   let isolated = look_index(portable.pack(style=bindings))
   let dest = portable.compatible(scene, source, "unit")
   for key, original in source {
+    if root.invocation is None {
+      verify_mount(original, dest[key])
+    }
     guard original.config == dest[key].config else {
       raise @forge.Invalid(
         original.id + ": parameters differ after isolated replay",
@@ -128,6 +232,9 @@ pub fn Project::keep(
       require_material=true,
     ),
   )
+  if root.invocation is None && isolated.pack.meshes.is_empty() {
+    raise @forge.Invalid(id + ": no independently verifiable mesh")
+  }
   let current = obj(scene.take(id), "edits", "")
   let delta = edit.unwrap_or(current["edit"])
   ignore(preview_focus(portable.focus(recipe, "unit"), delta, book))
@@ -148,6 +255,19 @@ pub fn Project::keep(
     "tags": meta.tags,
     "requires": codes.keys().collect(),
     "materials": materials.keys().collect(),
+  }
+  // Preserve local installation evidence without taking the original parent
+  // or turning its transform and random stream into placement defaults.
+  if root.invocation is None && info is Object(row) && root.part is Some(part) {
+    let original = previous.visible(id)
+    row["mount"] = {
+      "parent": root.parent.map(Json::string).unwrap_or(Json::null()),
+      "local": transform_json(root.pose),
+      "slot": part.slot.map(Json::string).unwrap_or(Json::null()),
+      "sockets": value(original, "sockets"),
+      "originalSeed": root.seed,
+      "replaySeed": dest["."].seed,
+    }
   }
   {
     "format": 1,
@@ -200,12 +320,29 @@ pub fn Kept::place(
   style~ : Json = {},
 ) -> Reuse raise {
   let call = obj(placement, "placement", "id position yaw pitch scale seed").copy()
-  let id = identifier(call, "placement")
-  if id == "." || id == ".." {
+  let key = identifier(call, "placement")
+  if key == "." || key == ".." {
     raise @forge.Invalid("invalid placement id")
   }
-  let original = build(project.expand(raw), book)
   let doc = obj(raw, "recipe", "").copy()
+  // Materialize one world-space slot. Keep the root pose on the batch,
+  // so position, yaw, pitch, scale and seed use the regular placement rules.
+  let id = if doc.contains("zones") {
+    guard doc.contains("assets") && doc.contains("scene") else {
+      raise @forge.Invalid(
+        "place expects a recipe or global plan, not a world manifest. Use plan.json, or borrow --zone KEY for existing targets",
+      )
+    }
+    if !call.contains("position") {
+      raise @forge.Invalid(
+        "place into a global plan requires an explicit world position, e.g. {\"id\":\"item\",\"position\":[2,0,1]}",
+      )
+    }
+    call["slots"] = [{ "key": "one", "position": [0, 0, 0] }]
+    key + "/one"
+  } else {
+    key
+  }
   let saved = obj(self.recipe, "item", "")
   let (kept_name, unit) = self.import_definitions(doc, saved, false)
   call["asset"] = Json::string(kept_name)
@@ -224,16 +361,48 @@ pub fn Kept::place(
   } else {
     merge_edits(Json::object(doc), edits)
   }
-  let next = build(project.expand(result), book)
+  let (original, next, zone) = if doc.contains("zones") {
+    // Validate each complete plan, but draw only the destination zone.
+    let before = project.world_plan(raw, book)
+    let after = project.world_plan(result, book)
+    guard after.slots.last() is Some(Object(item)) &&
+      item.get("id") == Some(Json::string(id)) &&
+      item.get("zone") is Some(String(region)) &&
+      after.slots.length() == before.slots.length() + 1 &&
+      after.slots[:before.slots.length()].to_owned() == before.slots else {
+      raise @forge.Invalid(id + ": existing world slots changed")
+    }
+    fn replay(plan : WorldPlan) -> (Scene, Zone) raise {
+      let zone = World::new(plan.world).zone(region)
+      (zone.build(project.expand(plan.recipes[zone.file]), book), zone)
+    }
+    let (base, _) = replay(before)
+    let (trial, target) = replay(after)
+    (base, trial, Some(target))
+  } else {
+    (
+      build(project.expand(raw), book),
+      build(project.expand(result), book),
+      None,
+    )
+  }
   let source = self.scene.relative_nodes("unit")
   let dest = next.compatible(self.scene, source, id)
-  let before = original.pack(style~)
-  let trial = look_index(next.pack(style~))
+  if self.info.contains("mount") {
+    for key, old in source {
+      verify_mount(old, dest[key])
+      if old.config != dest[key].config {
+        raise @forge.Invalid(id + ": detached parameters changed on placement")
+      }
+    }
+  }
+  let before = original.pack(style~, zone?)
+  let trial = look_index(next.pack(style~, zone?))
   let paths = self.index.materials(trial, source, dest, style)
   let revised = self.index.with_bindings(style, paths)
   let after = match revised {
     None => trial
-    Some(v) => look_index(next.pack(style=v))
+    Some(v) => look_index(next.pack(style=v, zone?))
   }
   let diff = self.index.compare(
     source,
@@ -250,6 +419,10 @@ pub fn Kept::place(
     "impact": impact,
     "targets": [{ "id": id, "status": "placed" }],
     "uncheckedAspects": ["visibility", "collisions"],
+  }
+  if zone is Some(target) && report is Object(r) {
+    r["zone"] = Json::string(target.id)
+    r["kind"] = "plan"
   }
   let counts : Map[String, Int32] = Map([])
   for key, n in dest {
