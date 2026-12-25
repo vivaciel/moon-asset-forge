@@ -79,8 +79,14 @@ fn author_digest(
 fn guide_record(path : String, doc : Json) -> Unit raise {
   let history = read_history(doc)
   let m = history.meta
+  let current = m.get_or_default("currentInput", m["copy"])
+  fn available(value : Json) -> Bool {
+    value is String(name) && (@fs.is_file(name) catch { _ => false })
+  }
   let summary : Json = {
     "kind": "record",
+    "sourceAvailable": available(m["source"]),
+    "currentInputAvailable": available(current),
     "type": history.kind,
     "status": "recorded",
     "rounds": history.rounds.length(),
@@ -91,7 +97,7 @@ fn guide_record(path : String, doc : Json) -> Unit raise {
     "pack": m.get_or_default("pack", Json::null()),
     "pick": m.get_or_default("pick", Json::null()),
     "statusScope": "record only",
-    "currentInput": m.get_or_default("currentInput", m["copy"]),
+    "currentInput": current,
     "next": ["rebuild", path, "NEXT_INPUT", "NEW"],
     "more": "docs/accept.md",
   }

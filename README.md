@@ -6,7 +6,7 @@ MoonAssetForge 是给 Coding Agent 用的 MoonBit 三维建造工具。先从项
 
 **第一次接手项目**　先用 [search](docs/search.md) 查项目、规则和作者收录的版本。运行 `moon run cmd/forge --target native -- search 沿路`，按返回的 `next` 取可运行配方。搜 `search 海蓝坐垫` 可以找到上一位作者调过的餐椅。用 `place` 放入新场景，用 `borrow` 改当前选择，用 [adopt](docs/adopt.md) 让整条规则今后也用这一版。多层资产要一起移动，在后续摆位写 [follow](docs/layers.md) 共用前一条规则的位置。详见[跨场景使用](docs/handoff.md)。
 
-[大地图分层读取](docs/atlas.md)用 `python3 scripts/atlas.py index PLAN NEW`，再用 overview NEW 或 query NEW --near X Z R，从 pick 进入单件。改前用 impact，改后用 diff。
+[大地图分层读取](docs/atlas.md)用 `python3 scripts/atlas.py index PLAN NEW`，再用 overview NEW 或 query NEW --near X Z R，唯一命中可用 `edit NEW DRAFT --id ID --params @PATCH` 局部试改，`verify DRAFT FULL` 正式采用。改前用 impact，改后用 diff。
 
 [区域方法](docs/methods.md)用 `method-save PLAN NAME@VERSION` 收录可重算计划，固定采样点加 `--freeze`。复制 methods 中对应文件到空项目，用 search 找到后 `method-use NAME@VERSION NEW [@PATCH]`。
 

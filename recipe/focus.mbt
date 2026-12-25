@@ -591,3 +591,46 @@ pub fn overlay_focus(base : Json, delta : Json) -> Json raise {
   }
   Json::object(merged)
 }
+
+///|
+/// Conservative local replay. The caller must separately establish that
+/// the zone came from the same frozen plan, slots and runtime. Only the
+/// selected node may change parameters. Check even hidden cylinder heights
+/// and component sockets, which a layout-only comparison cannot prove.
+pub fn Scene::check_local(
+  self : Scene,
+  next : Scene,
+  id : String,
+) -> Unit raise {
+  self.check_focus(next, id)
+  guard self.nodes.length() == next.nodes.length() else {
+    raise @forge.Invalid(id + ": structure changed, use full review")
+  }
+  for i, a in self.nodes {
+    let b = next.nodes[i]
+    guard a.id == b.id &&
+      a.asset == b.asset &&
+      a.parent == b.parent &&
+      a.seed == b.seed &&
+      a.pose == b.pose &&
+      a.world == b.world &&
+      self.node_source(a) == next.node_source(b) &&
+      same_bounds(a.bounds, b.bounds) &&
+      a.part.map(p => (p.external, p.slot, p.sockets)) ==
+      b.part.map(p => (p.external, p.slot, p.sockets)) &&
+      (
+        a.id == id ||
+        (
+          a.config == b.config &&
+          self.overrides.get(a.id) == next.overrides.get(a.id)
+        )
+      ) else {
+      raise @forge.Invalid(
+        a.id + ": contract or other node changed, use full review",
+      )
+    }
+  }
+  if self.overrides.get(id) == next.overrides.get(id) {
+    raise @forge.Invalid(id + ": no change to override")
+  }
+}

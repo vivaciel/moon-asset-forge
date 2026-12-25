@@ -66,6 +66,57 @@ def check(d):
     assert after["changes"]["colorFields"]["total"]==1 and after["placement"]["moved"]==0
     assert atlas("impact","base","--road","lane")["edits"]["examples"]==[target]
     assert atlas("impact","base","--asset","cafe:cushion@1")["batches"]["examples"]==["chairs"]
+    # Local drafts are independently queryable; promotion uses the actual
+    # selection, trial, pack and adoption commands for every round.
+    save(d/"patch.json",dict(color=[50,60,70]))
+    local=atlas("edit","base","one","--id",target,"--params","@patch.json")
+    assert local["work"]["globalSamples"]==0 and local["work"]["layoutsRebuilt"]==1
+    assert local["read"]["zonesRead"]==1 and local["impact"]["outsideNodes"]==72
+    assert read(d/"one/world.json")==read(d/"kept/world.json")
+    assert atlas("query","one","--id",target)["hits"][0]["params"]["color"]==[50,60,70]
+    assert atlas("overview","one","--batch","chairs")["details"]==batch["details"]
+    # Same bytes but a replaced shard must be read and counted, even outside the selection.
+    inactive=d/"one/atlas/zone-r0c0"
+    replacement=d/"replacement"
+    copyfile(inactive,replacement)
+    replacement.replace(inactive)
+    two=atlas("edit","one","two","--near","55","11","0.1","--params",'{"crownColor":[12,34,56]}')
+    assert two["zone"]=="r0c1" and two["rounds"]==2 and two["read"]["shardZones"]==2
+    assert atlas("query","two","--status","edited")["total"]==2
+    assert atlas("query","base","--status","edited")["total"]==1
+    assert not (d/"one/zones/r0c1.json").samefile(d/"two/zones/r0c1.json")
+    assert not (d/"base/atlas/zone-r0c1").samefile(d/"one/atlas/zone-r0c1")
+    promoted=atlas("verify","two","adopted")
+    assert promoted["complete"] and promoted["rounds"]==2
+    cost=promoted["read"]
+    assert cost["zonesRead"]==cost["shardZones"]==cost["templateZones"]==promoted["fullZones"]==2
+    assert cost["indexBytes"]==cost["snapshotBytes"]+cost["shardBytes"]+cost["metadataBytes"]
+    assert read(d/"adopted/world.json")==read(d/"two/world.json")
+    guide=cli("guide","adopted")
+    assert not guide["sourceAvailable"] and guide["currentInputAvailable"]
+    assert (d/guide["currentInput"]).is_file()
+    replay=cli("rebuild",promoted["record"],"base/plan.json","from-zero")
+    assert replay["ok"] and read(d/"from-zero/world.json")==read(d/"two/world.json")
+    cli("keep",promoted["pick"],"local@1")
+    blank=d/"blank"
+    (blank/"shelf").mkdir(parents=True)
+    copyfile(d/"shelf/local@1.json",blank/"shelf/local@1.json")
+    run("place","local@1","-","placed",cwd=blank)
+    assert read(blank/"placed/pack.json")["instances"][0]["params"]["crownColor"]==[12,34,56]
+    atlas("edit","base","bad","--batch","chairs","--params","@patch.json",error="exactly one")
+    atlas("edit","base","base/bad","--id",target,"--params","@patch.json",error="outside")
+    atlas("edit","base","one","--id",target,"--params","@patch.json",error="new directory")
+    atlas("edit","base","bad","--id","park/one","--params",'{"height":1.32}',error="--full")
+    larger=atlas("edit","base","higher","--id","park/one","--params",'{"height":1.32}',"--full")
+    assert larger["complete"]
+    atlas("edit","base","bad","--id","park/one","--params",'{"height":10000}',"--full",error="error")
+    (d/"two/preview/pack.json").write_text("{}")
+    atlas("verify","two","bad",error="changed preview")
+    (d/"one/atlas/zone-r0c1").write_text("{}")
+    atlas("edit","one","bad","--id",target,"--params","@patch.json",error="snapshot changed")
+    assert atlas("query","base","--id","park/one")["total"]==1
+    assert not (d/"bad").exists()
+    print("OK  local child, two zones, original unchanged, promotion, replay, empty project, full fallback and damaged drafts")
     extended=read(d/"plan.json")
     extended["land"]["roads"][0]["points"][1]=[52,12]
     save(d/"long.json",extended)
@@ -121,6 +172,10 @@ def check(d):
     index=Atlas(d/"large")
     assert sum(r["world"]["scale"]>0 for r in index.query(near=(530,270,8)))==info["total"]
     metrics=dict(index=stats,overview=overview,near=info,exact=exact,full=all_rows)
+    first=atlas("edit","large","draft","--id",info["hits"][0]["id"],"--params",'{"crownColor":[12,31,62]}')
+    assert first["work"]["layoutsReused"]==127 and first["read"]["zonesRead"]==1
+    assert first["read"]["indexBytes"]*20<all_rows["read"]["indexBytes"]
+    metrics["edit"]=first
     save(d/"cost.json",metrics)
     print("OK  overview, near, full read bytes:",*[metrics[k]["read"]["indexBytes"] for k in ("overview","near","full")])
 

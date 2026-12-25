@@ -10,6 +10,11 @@ import sys
 from tempfile import TemporaryDirectory
 import time
 
+if __package__:
+    from .atlas_cache import carry, destination, digest, encode, inspect, runtime, seal, staging
+else:
+    from atlas_cache import carry, destination, digest, encode, inspect, runtime, seal, staging
+
 FORGE = Path(__file__).resolve().parents[1]/"_build/native/debug/build/cmd/forge/forge.exe"
 
 
@@ -22,10 +27,6 @@ def forge(*args):
 
 def load(path):
     return json.loads(path.read_bytes())
-
-
-def encode(obj):
-    return json.dumps(obj,ensure_ascii=False,separators=(",",":"),allow_nan=False).encode()
 
 
 def bucket(key):
@@ -162,6 +163,7 @@ def statuses(row,meta):
 
 
 def compile_index(base,source,notes):
+    implementation=runtime(FORGE)
     summary=forge("world-plan",source,base,"--snapshot")
     plan=load(base/"plan.json")
     refs={a["id"]:a["ref"] for a in load(source)["assets"] if "ref" in a}
@@ -257,20 +259,24 @@ def compile_index(base,source,notes):
               protected=len(protected),skipped=summary.get("skipped",0),resolved=len(resolved),
               warnings=summary["warnings"],examples=dict(regions=list(regions)[:3],roads=list(roads)[:3],batches=list(batches)[:3]))
     store("overview",info)
+    store("notes",notes)
     # Each shard has a checksum. Reads of small queries never open other zones.
     for path in base.rglob("*.json"):
         hashes[str(path.relative_to(base))]=sha256(path.read_bytes()).hexdigest()
     # A small root allows a true constant-size overview. Open the shard
     # directory only for drill-down and source checks.
-    (cache/"manifest").write_bytes(encode(hashes))
-    (cache/"root").write_bytes(encode(dict(overview=hashes["overview"],manifest=sha256(encode(hashes)).hexdigest())))
+    if runtime(FORGE)!=implementation:
+        raise ValueError("Forge changed while indexing")
+    seal(base,hashes,implementation)
     return info
 
 
 class Atlas:
     def __init__(self,folder):
         self.base=Path(folder)
-        self.bytes=self.files=self.zones=0
+        self.bytes=self.files=self.shard_bytes=self.source_bytes=self.stats=0
+        self.shards=set()
+        self.templates=set()
         self.top=json.loads(self.read(self.base/"atlas"/"root"))
         self.directory=None
         self.loaded={}
@@ -279,6 +285,13 @@ class Atlas:
         raw=path.read_bytes()
         self.bytes+=len(raw)
         self.files+=1
+        if path.parent==self.base/"atlas" and path.name.startswith("zone-"):
+            self.shards.add(path.name[5:])
+            self.shard_bytes+=len(raw)
+        elif path.suffix==".json":
+            self.source_bytes+=len(raw)
+            if path.parent==self.base/"zones":
+                self.templates.add(path.stem)
         return raw
 
     @property
@@ -299,11 +312,13 @@ class Atlas:
             if sha256(data).hexdigest()!=hashes[key]:
                 raise ValueError("changed index, rebuild: "+key)
             self.loaded[key]=json.loads(data)
-            self.zones+=int(key.startswith("zone-"))
         return self.loaded[key]
 
     def cost(self):
-        return dict(indexBytes=self.bytes,files=self.files,zonesRead=self.zones)
+        return dict(indexBytes=self.bytes,files=self.files,zonesRead=len(self.shards|self.templates),
+                    shardZones=len(self.shards),shardBytes=self.shard_bytes,
+                    templateZones=len(self.templates),snapshotBytes=self.source_bytes,
+                    metadataBytes=self.bytes-self.shard_bytes-self.source_bytes,statChecks=self.stats)
 
     def query(self,*,region=None,zone=None,batch=None,status=None,near=None,name=None,id=None,under=None):
         catalog=self.get("catalog")
@@ -351,6 +366,157 @@ class Atlas:
                 yield row
 
 
+def preview_files(base):
+    return preview_files_from_pack(base/"preview")
+
+
+def preview_files_from_pack(folder):
+    return {str(p.relative_to(folder)):digest(p.read_bytes()) for p in folder.rglob("*.json")
+            if p.name=="pack.json" or p.parent.name=="meshes"}
+
+
+def select_one(index,filters):
+    if not filters:
+        raise ValueError("select one target with --id or query filters")
+    selected=iter(hits(index,filters))
+    hit=next(selected,None)
+    if hit is None or next(selected,None) is not None:
+        raise ValueError("expected exactly one match, narrow query or use --id")
+    return hit
+
+
+def verify(index,dest,filters=None,params=None):
+    """Replay each round with normal adoption checks and permanent final paths."""
+    destination(dest,index.base)
+    implementation=runtime(FORGE)
+    inspect(index,implementation,full=True)
+    extra=select_one(index,filters) if filters is not None else None
+    if "draft" not in index.hashes and not extra:
+        raise ValueError("expected local draft, use edit first")
+    with TemporaryDirectory(dir=dest.parent) as folder:
+        temp=Path(folder)
+        current=index.base
+        rounds=[]
+        if "draft" in index.hashes:
+            draft=index.get("draft")
+            rounds=list(draft["rounds"])
+            if not rounds or len(rounds)!=index.get("overview")["draftRounds"]:
+                raise ValueError("incomplete local history")
+            if preview_files(index.base)!=draft["preview"]:
+                raise ValueError("changed preview, repeat local edit")
+            fresh=temp/"fresh"
+            compile_index(fresh,index.base/"plan.json",index.get("notes"))
+            rebuilt=Atlas(fresh)
+            for key,value in index.hashes.items():
+                if key.startswith(("zone-","keys-")) or key.endswith(".json"):
+                    if rebuilt.hashes.get(key)!=value:
+                        raise ValueError("full planning mismatch: "+key)
+            # Start before the first override. All other fields are frozen.
+            plan=load(index.base/"plan.json")
+            if draft["originalEdits"] is None:
+                plan.pop("edits",None)
+            else:
+                plan["edits"]=draft["originalEdits"]
+            start=temp/"original.json"
+            start.write_bytes(encode(plan))
+            current=temp/"original"
+            forge("world-plan",start,current)
+        last_local=len(rounds)-1
+        if extra:
+            rounds.append(dict(zone=extra["zone"],change=dict(id=extra["id"])))
+        for i,step in enumerate(rounds):
+            last=i==len(rounds)-1
+            zone=step["zone"]
+            key=step["change"]["id"]
+            path=temp/str(i)
+            path.mkdir()
+            pick=path/"pick"
+            trial=path/"trial"
+            world=current/"world.json"
+            forge("locate",world,"--zone",zone,"--id",key,"--save",pick)
+            patch=params
+            if not (last and extra):
+                (path/"patch").write_bytes(encode(step["change"]["params"]))
+                patch="@"+str(path/"patch")
+            forge("try-edit",pick,patch,trial)
+            original=forge("world-pack",world,path/"pack",zone)
+            if i==last_local:
+                candidate=current/"candidate.json"
+                forge("focus-apply",trial,candidate)
+                if load(candidate)!=load(index.base/"world.json"):
+                    raise ValueError("history does not reproduce draft")
+                forge("world-focus",index.base/"world.json",zone,key,path/"isolated")
+                if preview_files(index.base)!=preview_files_from_pack(path/"isolated/base"):
+                    raise ValueError("isolated pack differs from full replay")
+            current=dest if last else path/"adopted"
+            if last:
+                if runtime(FORGE)!=implementation:
+                    raise ValueError("Forge changed during verification")
+                destination(dest,index.base)
+            result=forge("accept",trial,original["pack"],current)
+        result.update(scope="full plan and adoption per round, target zone packs",fullRounds=len(rounds),
+                      fullZones=index.get("overview")["zones"])
+        return result
+
+
+def edit(index,dest,filters,params):
+    with staging(dest,index.base) as base:
+        implementation=runtime(FORGE)
+        checked=inspect(index,implementation)
+        hit=select_one(index,filters)
+        key,zone=hit["id"],hit["zone"]
+        catalog=index.get("catalog")
+        batch=catalog["batches"][hit["batch"]]
+        shard=index.get("zone-"+zone)
+        item=shard[root(key)]
+        summary=index.get("overview")
+        trial=base.parent/"trial"
+        try:
+            report=forge("atlas-trial",index.base/"world.json",zone,key,params,trial)
+        except ValueError as e:
+            raise ValueError(str(e)+". For wider review retry edit with --full (try-edit + accept)") from e
+        change=load(trial/"change.json")
+        layout=load(trial/"layout.json")["instances"]
+        nodes=[r for r in layout if root(r["id"])==item["id"]]
+        old={n["id"]:n for n in item["nodes"]}
+        if (key!=change["id"] or old[key]["asset"]!=change["asset"] or
+                set(old)!={n["id"] for n in nodes}):
+            raise ValueError("zone mismatch, rebuild index")
+        item["nodes"]=nodes
+        if key not in item["edits"]:
+            item["edits"].append(key)
+            batch["edits"].append(key)
+            summary["edits"]+=1
+        status=catalog["statusZones"]
+        status["edited"]=sorted(set(status.get("edited",[]))|{zone})
+        if "draft" in index.hashes:
+            draft=index.get("draft")
+            if draft["preview"]!=preview_files(index.base):
+                raise ValueError("changed preview, repeat local edit")
+        else:
+            plan=json.loads(index.read(index.base/"plan.json"))
+            draft=dict(originalEdits=plan.get("edits"),rounds=[])
+        draft["rounds"].append(dict(zone=zone,change=change))
+        summary["draftRounds"]=len(draft["rounds"])
+        base.mkdir()
+        (trial/"preview").rename(base/"preview")
+        draft["preview"]=preview_files(base)
+        if runtime(FORGE)!=implementation:
+            raise ValueError("Forge changed during edit")
+        changes={"plan.json":(trial/"plan.json").read_bytes(),"world.json":(trial/"world.json").read_bytes(),
+                 "overview":encode(summary),"catalog":encode(catalog),"zone-"+zone:encode(shard),
+                 "draft":encode(draft)}
+        cost=carry(index,base,changes,checked,implementation)
+        cost.update(globalSamples=0,layoutsRebuilt=1,layoutsReused=summary["zones"]-1,
+                    nativeZone=zone,nativeInputsBytes=sum(checked[k][2] for k in
+                        ("world.json","plan.json","zones/"+zone+".json")))
+        impact=brief(report["impact"])
+        impact["existingEdits"] = brief(dict(items=[r["id"] for r in report["impact"]["existingEdits"]]))["items"]
+        return dict(ok=True,scope=report["scope"],id=key,zone=zone,index=str(dest),
+                    rounds=summary["draftRounds"],impact=impact,work=cost,
+                    preview=str(dest/"preview/pack.json"),next=["verify",str(dest),"FULL"])
+
+
 def page(rows,offset,limit):
     hits=[]
     count=0
@@ -381,6 +547,8 @@ def hits(index,filters):
                 result.update(params=node["params"],rootWorld=row["world"],parent=node["parent"],
                               protected=row["protected"],resolved=row["resolved"],corrected=row["corrected"])
             result["pick"]=["locate",str(index.base/"world.json"),"--zone",row["zone"],"--id",key,"--save","PICK"]
+            if "runtime" in index.top:
+                result["edit"]=["edit",str(index.base),"NEW","--id",key,"--params","@PATCH"]
             yield result
 
 
@@ -571,7 +739,7 @@ def main():
     make.add_argument("plan",type=Path)
     make.add_argument("dest",type=Path)
     make.add_argument("--notes",type=Path)
-    for op in ("overview","query","impact","diff","check"):
+    for op in ("overview","query","impact","diff","check","edit","verify"):
         sub=commands.add_parser(op)
         sub.add_argument("folder",type=Path)
         if op=="overview":
@@ -585,14 +753,20 @@ def main():
         if op=="diff":
             sub.add_argument("after",type=Path)
             sub.add_argument("--details",type=Path)
-        if op in ("query","check"):
+        if op in ("edit","verify"):
+            sub.add_argument("dest",type=Path)
+        if op=="edit":
+            sub.add_argument("--full",action="store_true")
+            sub.add_argument("--params",required=True)
+        if op in ("query","check","edit"):
             for key in ("batch","region","zone","name","status"):
                 sub.add_argument("--"+key)
             sub.add_argument("--near",type=float,nargs=3,metavar=("X","Z","R"))
-        if op=="query":
+        if op in ("query","edit"):
             group=sub.add_mutually_exclusive_group()
             group.add_argument("--id")
             group.add_argument("--under")
+        if op=="query":
             sub.add_argument("--offset",type=int,default=0)
             sub.add_argument("--limit",type=int,default=3)
         if op=="check":
@@ -600,16 +774,10 @@ def main():
     a=p.parse_args()
     start=time.perf_counter()
     if a.cmd=="index":
-        if a.dest.exists():
-            raise ValueError("choose a new directory")
-        with TemporaryDirectory(dir=a.dest.parent) as temp:
-            base=Path(temp)/"index"
+        with staging(a.dest) as base:
             result=compile_index(base,a.plan,load(a.notes) if a.notes else {})
             result=dict(index=str(a.dest),scope="full plan and all layouts",zones=result["zones"],
                         roots=result["roots"],storedBytes=sum(v.stat().st_size for v in base.rglob("*") if v.is_file()))
-            if a.dest.exists():
-                raise ValueError("destination exists")
-            base.rename(a.dest)
     else:
         index=Atlas(a.folder)
         filters={k:v for k,v in vars(a).items() if k in ("batch","region","zone","id","near","under","name","status") and v is not None}
@@ -619,6 +787,10 @@ def main():
             if not 1<=a.limit<=100 or a.offset<0:
                 raise ValueError("expected limit 1..100 and nonnegative offset")
             result=page(hits(index,filters),a.offset,a.limit)
+        elif a.cmd=="verify":
+            result=verify(index,a.dest)
+        elif a.cmd=="edit":
+            result=(verify if a.full else edit)(index,a.dest,filters,a.params)
         elif a.cmd=="impact":
             result=brief(impact(index,*selector(a)))
             result["scope"]="current direct dependencies; new positions, cascading avoidance and seam changes unknown"

@@ -52,6 +52,8 @@ fn dispatch(args : Array[String], details : ReplyFile?) -> Unit raise {
   }
   let book = @project.catalog()
   match args {
+    [_, "atlas-trial", file, zone, id, patch, dir] =>
+      atlas_trial(book, file, zone, id, patch, dir)
     [_, "accept", work, pack, dir, .. flags] =>
       accept_work(book, work, pack, dir, flags)
     [_, "rebuild", record, input, dir, "--follow-ground"] =>

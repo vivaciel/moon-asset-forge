@@ -100,6 +100,7 @@ pub struct Scene {
 }
 pub fn Scene::asset_table(Self) -> Array[@json.Json]
 pub fn Scene::check_focus(Self, Self, String) -> Unit raise
+pub fn Scene::check_local(Self, Self, String) -> Unit raise
 pub fn Scene::check_reapplied(Self, Self) -> Unit raise
 pub fn Scene::check_swap(Self, Self, String) -> Unit raise
 pub fn Scene::count(Self) -> Int32

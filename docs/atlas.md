@@ -33,3 +33,27 @@ python3 "$A" impact large --road westEast
 `diff BEFORE AFTER --road lane --details NEW.json` 额外保存所有分类键、精修审计与预判。forecast.addedInBatches 是预判批次里新出现的键，missed 只含其他未覆盖的变化，unchangedCandidates 是事前候选中未变的旧键。仅换区单列，不计实际物件改变。Python 可用 `impact(Atlas("base"),"road","lane")` 取全量依赖。
 
 overview INDEX --batch NAME 在新索引里展示原项目引用、子件实现、批次标注与实际落点涉及的区域、分区。区域按主槽中心归属。未提供区域标注时不推断用途。
+
+## 局部试改与正式采用
+
+以下示例从上面的 large 或 scripts/atlas_test.py 的 base 开始，A 指向 scripts/atlas.py。每次选择新目录。query 的 edit 数组可以直接替换 NEW 和 @PATCH 使用。
+
+```sh
+python3 "$A" edit large draft --id test2/r66c3 --params '{"crownColor":[12,31,62]}'
+python3 "$A" query draft --status edited
+python3 "$A" verify draft approved
+forge guide approved
+forge rebuild approved/record.json large/plan.json again
+
+python3 "$A" edit base one --id chairs/mark0/seat --params '{"color":[50,60,70]}'
+python3 "$A" edit one two --near 55 11 0.1 --params '{"crownColor":[12,34,56]}'
+python3 "$A" verify two adopted
+forge keep adopted/pick.json local@1
+python3 "$A" edit base higher --id park/one --params '{"height":1.32}' --full
+```
+
+- edit 接受 query 的筛选和 --params JSON 或 @文件。只接受唯一命中，不分页选第一项。复用 MoonBit 的单件预览、区内回放和实际参数合并，逐节点要求身份、绑定、父级、种子、姿态、占地（含高度）、连接点不变，其他节点参数也必须不变。只画选中分支及其必要的 SDK 调用。只支持参数覆盖，默认样式。预览包在 DRAFT/preview/pack.json，完整分区可用 world-pack。
+- 草稿可继续跨区试改，保留完整计划、世界、独立索引及有序补丁。未做全局采样与全区实包校验。verify 对比全量重算的槽位、每个分区配方和布局索引，并从初始编辑值逐轮运行 locate、try-edit、world-pack 和 accept，核对最后隔离包。耗时随轮次与全局规模增长。只有最后的选择、采用记录、可编辑输入和目标区包长期保留。guide 的 source 是历史来源，若 sourceAvailable 为假，请打开 currentInput。record 可独立重建。将 shelf/local@1.json 带到空项目可用 `forge place local@1 - placed`。完整采用见 [accept](accept.md)。
+- 要扩大检查范围，直接给 edit 加 --full。它先复核已有草稿轮次，再按原有完整采用路径检查新参数，允许满足原布局规则的高度等改动。真正超限仍拒绝。--full 和 verify 生成正式采用目录，可再从其中的 plan.json 建索引开始新草稿链。尚未核验样式迁移、视线、装配或导航。
+- 索引固定项目定义，外部项目文件更新不会自动改变快照。使用新项目定义应从原始输入重新规划。运行二进制摘要不同、旧索引或缓存损坏时先重新 index。局部副本逐文件检查元数据，文件身份、大小、mtime 或 ctime 变化时复查摘要。verify 和 --full 全读核对摘要。仅限可信本地文件系统与确定性实现，期间不要并发修改，无防伪保证。支持 APFS 独立写时复制，其他环境可能完整复制，不用硬链接。
+- read 统计 Python 读取的快照内容。zonesRead 对模板与区分片按区名取并集去重，字节和文件次数包含重复读取。shardBytes、snapshotBytes、metadataBytes 分别记录区分片、源 JSON 和其余目录数据。statChecks 统计对已登记文件的元数据检查。work 单列写时复制、普通复制字节、原生输入文件大小及区布局复用数。全量时 fullZones 表示原生规划范围。计数不含操作系统缓存、工具二进制、临时输出与原生内部重复读取量。
