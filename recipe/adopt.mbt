@@ -82,9 +82,11 @@ pub fn Kept::adopt(
       item is Object(m) && m.get("id") == Some(Json::string(rule))
     })
     is Some(Object(row)) &&
-    row.contains("rule") &&
+    (row.contains("rule") || row.contains("slots")) &&
     row.get("asset") is Some(String(old)) else {
-    raise @forge.Invalid(rule + ": expected a top-level rule with one asset")
+    raise @forge.Invalid(
+      rule + ": expected a top-level rule or slots with one asset",
+    )
   }
   let patch = params(row, "override", rule)
   let config = self.scene.node("unit").config

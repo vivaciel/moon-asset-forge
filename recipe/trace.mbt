@@ -45,11 +45,36 @@ pub fn Scene::explain(
     }
   }
   let mut placement = Json::null()
-  for item in arr(doc, "scene", "recipe") {
-    if item is Object(m) &&
-      m.get("id") is Some(String(key)) &&
-      (key == top.id || top.id.has_prefix(key + "/")) {
+  let scene = arr(doc, "scene", "recipe")
+  let batch = self.batches.get_or_default(top.id, top.id)
+  for item in scene {
+    if item is Object(m) && m.get("id") == Some(Json::string(batch)) {
       placement = item
+      // Return the relevant input pose, never the whole external plan.
+      let input = match m.get("follow") {
+        Some(String(source)) =>
+          scene
+          .iter()
+          .find_first(r => {
+            r is Object(row) && row.get("id") == Some(Json::string(source))
+          })
+        _ => Some(item)
+      }
+      if input is Some(Object(source)) &&
+        source.get("slots") is Some(Array(slots)) {
+        let summary = m.copy()
+        summary.remove("slots")
+        summary["slotCount"] = Json::number(slots.length().to_double())
+        for slot in slots {
+          if slot is Object(row) &&
+            row.get("key") is Some(String(key)) &&
+            top.id == batch + "/" + key {
+            summary["slot"] = slot
+            break
+          }
+        }
+        placement = Json::object(summary)
+      }
       break
     }
   }

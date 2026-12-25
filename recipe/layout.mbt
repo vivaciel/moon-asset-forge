@@ -75,11 +75,12 @@ fn read_child(
   let common = "id asset position yaw pitch scale override seed"
   let raw = obj(item, path, "")
   let has_rule = raw.contains("rule")
+  let has_slots = raw.contains("slots")
   let follow = if raw.contains("follow") {
     let source = str(raw, "follow", path)
     if names.get(source) != Some(true) {
       raise @forge.Invalid(
-        path + ".follow: expected earlier sibling rule " + source,
+        path + ".follow: expected earlier sibling rule or slots " + source,
       )
     }
     Some(source)
@@ -91,6 +92,8 @@ fn read_child(
     path,
     if has_rule {
       common + " rule params width depth space reserve mix"
+    } else if has_slots {
+      common + " slots reserve mix"
     } else if follow is Some(_) {
       common + " follow reserve mix"
     } else {
@@ -101,7 +104,7 @@ fn read_child(
   if names.contains(name) {
     raise @forge.Invalid(path + ".id: duplicate " + name)
   }
-  names[name] = has_rule
+  names[name] = has_rule || has_slots
   let mix : Array[(String, Double)] = []
   if m.contains("mix") {
     if m.contains("asset") || !m.contains("reserve") {
@@ -176,6 +179,11 @@ fn read_child(
   {
     name,
     follow,
+    slots: if has_slots {
+      Some(read_slots(arr(m, "slots", path), path + ".slots"))
+    } else {
+      None
+    },
     mix,
     reserve,
     asset: if mix.is_empty() {
@@ -260,6 +268,7 @@ fn Scene::expand_child(
   }
   let branch = if parent is None ||
     child.layout is Some(_) ||
+    child.slots is Some(_) ||
     child.follow is Some(_) ||
     child.seed is Some(_) {
     @forge.derive_seed(seed, id + "#" + child.seed.unwrap_or(0).to_string())
@@ -267,7 +276,7 @@ fn Scene::expand_child(
     seed
   }
   let patch = overlay(child.patch, inherited)
-  if child.layout is None && child.follow is None {
+  if child.layout is None && child.slots is None && child.follow is None {
     self.place(id, child.asset, t, parent, branch, patch, path)
     return
   }
@@ -291,12 +300,16 @@ fn Scene::expand_child(
     )
   }
   let slot = reserve.unwrap_or(asset.bounds)
-  let plan = if child.layout is Some(layout) {
-    let p = merge(layout.options, options)
-    let generated = layout.rule.plan(layout.area, slot, p, branch, id) catch {
-      @forge.Invalid(msg) =>
-        raise @forge.Invalid(path + " (" + id + "): " + msg)
-      e => raise e
+  let plan = if child.follow is None {
+    let generated : @forge.Plan = if child.layout is Some(layout) {
+      let p = merge(layout.options, options)
+      layout.rule.plan(layout.area, slot, p, branch, id) catch {
+        @forge.Invalid(msg) =>
+          raise @forge.Invalid(path + " (" + id + "): " + msg)
+        e => raise e
+      }
+    } else {
+      { placements: child.slots.unwrap(), warnings: [], }
     }
     if generated.placements.is_empty() {
       self.warnings.push(id + ": no units fit")

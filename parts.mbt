@@ -455,11 +455,18 @@ pub fn Entry::plan(
     Spatial(_, _, run) => run(space, unit, p, seed)
     _ => raise Invalid(path + ": expected rule")
   }
-  if result.placements.length() > 20000 {
+  result.validate(path)
+  result
+}
+
+///|
+/// Common boundary for registered layout rules and externally supplied poses.
+pub fn Plan::validate(self : Plan, path : String) -> Unit raise {
+  if self.placements.length() > 20000 {
     raise Invalid(path + ": placement budget exceeded")
   }
   let keys : Map[String, Bool] = Map([])
-  for slot in result.placements {
+  for slot in self.placements {
     valid_key(slot.key, path)
     if keys.contains(slot.key) {
       raise Invalid(path + ": duplicate placement " + slot.key)
@@ -467,7 +474,6 @@ pub fn Entry::plan(
     keys[slot.key] = true
     slot.pose.validate(path + "/" + slot.key)
   }
-  result
 }
 
 ///|

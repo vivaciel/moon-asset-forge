@@ -4,6 +4,8 @@ MoonAssetForge 是给 Coding Agent 用的 MoonBit 三维建造工具。先从项
 
 **第一次接手项目**　先用 [search](docs/search.md) 查项目、规则和作者收录的版本。运行 `moon run cmd/forge --target native -- search 沿路`，按返回的 `next` 取可运行配方。搜 `search 海蓝坐垫` 可以找到上一位作者调过的餐椅。用 `place` 放入新场景，用 `borrow` 改当前选择，用 [adopt](docs/adopt.md) 让整条规则今后也用这一版。多层资产要一起移动，在后续摆位写 [follow](docs/layers.md) 共用前一条规则的位置。详见[跨场景使用](docs/handoff.md)。
 
+**自己算位置**　运行 `forge slots --example`。用[带键点位](docs/slots.md)传入任意算法的坐标和朝向，继续用项目资产、混排、跟随和局部编辑。
+
 ![同一间咖啡馆。左图用白盒确定桌椅、吧台和过道，右图替换成实物并单独改变窗边坐垫的颜色](docs/cafe-pair.png)
 
 [咖啡馆](examples/cafe.json) 只有 9 个顶层摆位。四组桌椅共用一种排法，靠窗一组加花瓶，左侧坐垫单独改黄。[电车街](worlds/district/world.json) 把相同桌椅搬到街边，24 区只精修其中两区。每个场景用一份配方导出前后对照，上图由实际 OBJ 重建。详见[独立验收](docs/independent-review.md)。
@@ -151,6 +153,7 @@ python3 scripts/edit_test.py
 python3 scripts/reuse_test.py
 python3 scripts/handoff_test.py
 python3 scripts/adopt_test.py
+python3 scripts/slots_test.py
 python3 scripts/refinement.py
 python3 scripts/focus.py
 python3 scripts/scope_test.py

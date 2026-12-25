@@ -92,6 +92,7 @@ priv struct Child {
   pose : @forge.Transform
   patch : Obj
   layout : Layout?
+  slots : Array[@forge.Placement]?
   follow : String?
   mix : Array[(String, Double)]
   reserve : @forge.Footprint?

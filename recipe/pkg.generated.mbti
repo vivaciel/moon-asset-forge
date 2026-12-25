@@ -23,6 +23,8 @@ pub fn overlay_focus(@json.Json, @json.Json) -> @json.Json raise
 
 pub fn preview_focus(@json.Json, @json.Json, Map[String, @moon_asset_forge.Entry]) -> (Scene, Array[@json.Json]) raise
 
+pub fn slots_json(Array[@moon_asset_forge.Placement]) -> @json.Json raise
+
 // Errors
 
 // Types and methods

@@ -22,6 +22,7 @@ fn execute(args : Array[String]) -> Unit raise {
   }
   let book = @project.catalog()
   match args {
+    [_, "slots", "--example"] => slots_example(book)
     [_, "help"] | [_, "--help"] | [_, "locate", "--help"] => locate_help()
     [_, "search", text] if !text.has_prefix("--") => search(book, text, 0)
     [_, "search", text, "--offset", n] if !text.has_prefix("--") =>

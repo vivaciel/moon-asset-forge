@@ -9,6 +9,9 @@ fn locate_help() -> Unit {
   println(
     "配方共用同级前序规则的槽位可写 follow，示例见 docs/layers.md",
   )
+  println(
+    "slots --example 自写算法将 key 和 position 写入摆位的 slots，可继续用 follow",
+  )
   println("keep PICK或INTENT 名称@版本 [--style FILE] [--about JSON]")
   println(
     "place 名称@版本 FILE或- NEW [摆位JSON] [--style FILE] | borrow 名称@版本 FILE NEW [--style FILE] [--edit] (--to PICK... | --ids ID... | --set SET)",

@@ -452,7 +452,9 @@ fn check_envelope(
     return
   }
   for i, child in children {
-    if child.layout is Some(_) || child.follow is Some(_) {
+    if child.layout is Some(_) ||
+      child.slots is Some(_) ||
+      child.follow is Some(_) {
       continue
     }
     let a = asset_at(assets, child.asset, group.path)

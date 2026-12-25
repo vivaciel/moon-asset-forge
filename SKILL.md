@@ -11,6 +11,7 @@ description: 在 MoonAssetForge 中查找、编写和复用 MoonBit 部件与布
 - `forge place sea-seat@1 - NEW` 新建一件可改的实例，换成已有配方路径可追加。已有目标用 `forge borrow sea-seat@1 FILE NEW --to PICK`，只借参数加 `--edit`。继续用 NEW/result.json 和输出的 style.json。作者用 `forge keep PICK 名称@版本` 显式收录，样式另传 `--style FILE`。见[跨场景接手](docs/handoff.md)。
 - 要让新增位置也用这一版，运行 `forge adopt sea-seat@1 FILE NEW --rule chairs`，继续编辑 NEW/result.json。它只切换一个顶层单资产摆位。实例编辑仍是局部例外。样式、失败和复验见[规则默认值](docs/adopt.md)。
 - 搜到含子件描述的组合时，先看 `match` 和 `children`。按 `place` 回包的 `partMaterials` 选材质键，照 `locate` 提示运行 `forge locate FILE --under ROOT --material KEY --style STYLE --save PICK`。核验时将同一 STYLE 传给 `check-edit`。见[按材质定位](docs/handoff.md#按材质找子件)。
+- 自写算法可用 `forge slots --example` 取最小配方，在摆位上用 `slots` 代替规则，每项给稳定 key 和 position。用 `forge overview FILE` 查数量。见[外部点位](docs/slots.md)。
 - 两层共用位置时，在同级规则 trees 后写 `{"id":"beds","asset":"bed","follow":"trees"}`。偏移相对每个槽位，先检查源槽的预留范围。见[共用位置与 SDK](docs/layers.md)。
 - 查一条摆放规则生成的根实例用 `forge locate FILE --batch RULE_PATH`。手记有批次名也可 `forge locate FILE 路口花坛 --labels STORY --limit 1 --save-set SET`，保存全部命中。
 - 只有中文名时用 `forge locate FILE 关键词 [--zone 区键] [--labels story.json] [--in 地名] [--in 子件名]`。例如 `forge locate examples/cafe.json 坐垫 --in 靠窗双人桌 --in 左椅`。

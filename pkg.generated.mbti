@@ -168,6 +168,7 @@ pub(all) struct Plan {
   placements : Array[Placement]
   warnings : Array[String]
 }
+pub fn Plan::validate(Self, String) -> Unit raise
 
 type Polyline
 pub fn Polyline::length(Self) -> Double
