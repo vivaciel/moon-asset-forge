@@ -223,6 +223,7 @@ fn locate(
   book : @core.Catalog,
   file : String,
   args : ArrayView[String],
+  details? : ReplyFile,
 ) -> Unit raise {
   if args is ["--check-set", path] {
     let ids = resolve_set(book, path, read(path), file, read(file))
@@ -231,7 +232,7 @@ fn locate(
       "total": ids.length(),
       "geometry": false,
     }
-    println(report.stringify(escape_slash=false))
+    reply(report, details)
     return
   }
   let q : @core.Params = Map([])
@@ -304,7 +305,7 @@ fn locate(
   if found.result is Object(r) && q.get("style") is Some(path) {
     r["style"] = path
   }
-  println(found.result.stringify(escape_slash=false))
+  reply(found.result, details)
 }
 
 ///|

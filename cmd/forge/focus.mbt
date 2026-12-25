@@ -312,6 +312,7 @@ fn apply_focus(
   preview_key? : String?,
   review? : String,
   geometry~ : Bool = true,
+  details? : ReplyFile,
 ) -> Unit raise {
   let job = load_workspace(
     book,
@@ -321,7 +322,7 @@ fn apply_focus(
   )
   if execute_round(book, work, job, preview_key, review, geometry)
     is Some(report) {
-    println(report.stringify(escape_slash=false))
+    reply(report, details)
   }
 }
 

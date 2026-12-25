@@ -1,5 +1,35 @@
 ///|
 fn execute(args : Array[String]) -> Unit raise {
+  match args {
+    [
+      _,
+      "try-edit"
+      | "focus-apply"
+      | "check-edit"
+      | "locate"
+      | "take"
+      | "reuse",
+      ..,
+      "--brief",
+      file,
+    ] => {
+      ensure_new(file)
+      check_destination(file)
+      ignore(args.pop())
+      ignore(args.pop())
+      // Reserve before the real action. Main outputs use exclusive creates,
+      // so aliases (including symlinked parents) cannot claim this name.
+      let handle = @fs.create(file, allow_existing=false)
+      defer handle.close()
+      errdefer (@fs.remove_file(file) catch { _ => () })
+      dispatch(args, Some({ path: file, handle, }))
+    }
+    _ => dispatch(args, None)
+  }
+}
+
+///|
+fn dispatch(args : Array[String], details : ReplyFile?) -> Unit raise {
   let draft = match args {
     [
       _,
@@ -56,20 +86,24 @@ fn execute(args : Array[String]) -> Unit raise {
     [_, "place" | "borrow" as op, key, file, dir, .. flags] =>
       use_item(book, op, key, file, dir, flags)
     [_, "take", pick, dest, "--look"] =>
-      take_edit(book, pick, dest, Json::null(), look=true)
-    [_, "take", pick, dest] => take_edit(book, pick, dest, Json::null())
+      take_edit(book, pick, dest, Json::null(), look=true, details?)
+    [_, "take", pick, dest] =>
+      take_edit(book, pick, dest, Json::null(), details?)
     [_, "take", pick, dest, "--work", work] =>
-      take_edit(book, pick, dest, Json::string(work))
-    [_, "reuse", path, dir, .. flags] => reuse_edit(book, path, dir, flags)
-    [_, "try-edit", pick, patch, work] => try_edit(book, pick, patch, work)
-    [_, "check-edit", work, pack] => check_edit(book, work, pack, None, None)
+      take_edit(book, pick, dest, Json::string(work), details?)
+    [_, "reuse", path, dir, .. flags] =>
+      reuse_edit(book, path, dir, flags, details?)
+    [_, "try-edit", pick, patch, work] =>
+      try_edit(book, pick, patch, work, details?)
+    [_, "check-edit", work, pack] =>
+      check_edit(book, work, pack, None, None, details?)
     [_, "check-edit", work, pack, style] =>
-      check_edit(book, work, pack, Some(style), None)
+      check_edit(book, work, pack, Some(style), None, details?)
     [_, "check-edit", work, pack, "--copy", copy] =>
-      check_edit(book, work, pack, None, Some(copy))
+      check_edit(book, work, pack, None, Some(copy), details?)
     [_, "check-edit", work, pack, style, "--copy", copy] =>
-      check_edit(book, work, pack, Some(style), Some(copy))
-    [_, "locate", file, .. flags] => locate(book, file, flags)
+      check_edit(book, work, pack, Some(style), Some(copy), details?)
+    [_, "locate", file, .. flags] => locate(book, file, flags, details?)
     [_, "show", id, "--example"] => {
       let doc = if id.contains(":") {
         guard discover().show(id, book) is Object(m) &&
@@ -103,8 +137,9 @@ fn execute(args : Array[String]) -> Unit raise {
     [_, "focus-review", work, dir] => apply_focus(book, work, None, review=dir)
     [_, "focus-review", work, dir, "--layout"] =>
       apply_focus(book, work, None, review=dir, geometry=false)
-    [_, "focus-apply", work] => apply_focus(book, work, None)
-    [_, "focus-apply", work, copy] => apply_focus(book, work, Some(copy))
+    [_, "focus-apply", work] => apply_focus(book, work, None, details?)
+    [_, "focus-apply", work, copy] =>
+      apply_focus(book, work, Some(copy), details?)
     [_, "overview", file] => {
       let data = read(file)
       let report = if is_plan(data) {
@@ -218,13 +253,35 @@ fn execute(args : Array[String]) -> Unit raise {
       }
     }
     [_, "collect", file, scope, ..] => {
+      let dest = match args {
+        [_, "collect", _, _, .., "--out", path] => {
+          ensure_new(path)
+          ignore(args.pop())
+          ignore(args.pop())
+          Some(path)
+        }
+        _ => None
+      }
       let library = discover().collect(
         read(file),
         scope,
         args[4:].to_owned(),
         book,
       )
-      println(library.stringify(indent=2, escape_slash=false))
+      if dest is Some(file) &&
+        library is Object(m) &&
+        m.get("assets") is Some(Array(assets)) {
+        save_new(file, library)
+        let summary : Json = {
+          "saved": file,
+          "namespace": scope,
+          "roots": args[4:].to_owned(),
+          "assets": assets.length(),
+        }
+        println(summary.stringify(escape_slash=false))
+      } else {
+        println(library.stringify(indent=2, escape_slash=false))
+      }
     }
     [_, "freeze", file] => {
       let expanded = load_recipe(file)

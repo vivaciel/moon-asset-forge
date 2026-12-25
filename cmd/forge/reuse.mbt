@@ -65,6 +65,7 @@ fn take_edit(
   dest : String,
   work : Json,
   look~ : Bool = false,
+  details? : ReplyFile,
 ) -> Unit raise {
   ensure_new(dest)
   check_destination(dest)
@@ -89,7 +90,7 @@ fn take_edit(
     summary["edit"] = Json::object(Map::from_iter(edit.iter().take(6)))
     summary["omitted"] = Json::number((edit.length() - 6).to_double())
   }
-  println(Json::object(summary).stringify(escape_slash=false))
+  reply(Json::object(summary), details)
 }
 
 ///|
@@ -98,6 +99,7 @@ fn reuse_edit(
   path : String,
   dir : String,
   flags : ArrayView[String],
+  details? : ReplyFile,
 ) -> Unit raise {
   ensure_new(dir)
   let mut i = 0
@@ -163,6 +165,7 @@ fn reuse_edit(
     dir,
     None,
     copy,
+    details?,
   )
 }
 
@@ -226,6 +229,7 @@ fn apply_reuse(
   dir : String,
   donor : @recipe.Kept?,
   copy : String?,
+  details? : ReplyFile,
 ) -> Unit raise {
   let { raw, template, expanded, scene, zone, input, } = target
   let i = 0
@@ -326,7 +330,7 @@ fn apply_reuse(
       Json::string("provided")
     }
   }
-  write_reuse(batch, path, dir, flags[i] == "--set", world_copy?=dest)
+  write_reuse(batch, path, dir, flags[i] == "--set", world_copy?=dest, details?)
 }
 
 ///|
@@ -336,6 +340,7 @@ fn write_reuse(
   dir : String,
   group : Bool,
   world_copy? : String,
+  details? : ReplyFile,
 ) -> Unit raise {
   guard batch.report is Object(report) &&
     report.get("targets") is Some(Array(rows)) else {
@@ -415,5 +420,5 @@ fn write_reuse(
     }
     summary["impact"] = Json::object(copy)
   }
-  println(Json::object(summary).stringify(escape_slash=false))
+  reply(Json::object(summary), details)
 }

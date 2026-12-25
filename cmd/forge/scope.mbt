@@ -138,6 +138,7 @@ fn save_trial(
   dir : String,
   intent : Json?,
   summary : Bool,
+  details? : ReplyFile,
 ) -> Unit raise {
   let { original, report, } = proposal
   guard report is Object(r) &&
@@ -183,6 +184,6 @@ fn save_trial(
     }
     r["next"] = ["focus-apply", dir]
     r["unchecked"] = ["full-pack", "visibility"]
-    println(report.stringify(escape_slash=false))
+    reply(report, details)
   }
 }

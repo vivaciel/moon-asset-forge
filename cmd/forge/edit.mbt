@@ -6,11 +6,16 @@ fn try_edit(
   path : String,
   patch : String,
   work : String,
+  details? : ReplyFile,
 ) -> Unit raise {
   ensure_new(work)
   let picked = read(path)
   let (original, id, _) = resolve_pick(book, path, picked)
-  let delta = @json.parse(patch, reject_duplicate_keys=true)
+  let delta = if patch.strip_prefix("@") is Some(file) {
+    read(file.to_owned())
+  } else {
+    @json.parse(patch, reject_duplicate_keys=true)
+  }
   guard delta is Object(m) && !m.is_empty() else {
     raise @core.Invalid("expected nonempty parameter object")
   }
@@ -27,7 +32,7 @@ fn try_edit(
     report is Object(r) {
     r["checkStyle"] = style
   }
-  save_trial(book, { original, report, }, work, None, true)
+  save_trial(book, { original, report, }, work, None, true, details?)
 }
 
 ///|
@@ -54,6 +59,7 @@ fn check_edit(
   pack : String,
   style : String?,
   copy : String?,
+  details? : ReplyFile,
 ) -> Unit raise {
   let job = load_workspace(book, work, copy, false)
   let trial = evaluate_edit(book, job, false)
@@ -98,7 +104,7 @@ fn check_edit(
     r["copy"] = Json::string(job.copy)
     r["prototypes"] = Json::number(after.meshes.length().to_double())
   }
-  println(report.stringify(escape_slash=false))
+  reply(report, details)
 }
 
 ///|
