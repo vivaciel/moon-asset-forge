@@ -23,6 +23,7 @@ class Node:
     mesh: object
     tint: np.ndarray
     missing: str = ""
+    material_info: object = None
 
     def identity(self, source=None):
         key = self.row["id"]
@@ -106,6 +107,7 @@ def _load(packs):
             pose = np.einsum("ij,jk->ik", parent.pose if parent else base, transform(row))
             chain = (parent.chain if parent else ()) + (full,)
             mesh, missing = None, ""
+            material = None
             tint = np.ones(3)
             if "external" in row:
                 missing = row["external"] + "@" + row["version"]
@@ -113,8 +115,9 @@ def _load(packs):
                 mesh = meshes.get(row["mesh"])
                 if mesh is None:
                     missing = "mesh:" + row["mesh"]
-                tint = linear(vector(pack["materials"][row["material"]]["baseColor"]))
-            nodes[full] = Node(name, row, pose, chain, mesh, tint, missing)
+                material = pack["materials"][row["material"]]
+                tint = linear(vector(material["baseColor"]))
+            nodes[full] = Node(name, row, pose, chain, mesh, tint, missing, material)
             return full
 
         for key in rows:

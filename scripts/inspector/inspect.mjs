@@ -292,6 +292,16 @@ function view(i){
   else{
     orbit.target.set(...mode.target);
     camera.position.set(...mode.eye);
+    // Explicit detail presets may be closer or farther than the orbit defaults.
+    if(options.fixedViews){
+      orbit.minDistance=0;
+      orbit.maxDistance=Infinity;
+      orbit.maxPolarAngle=Math.PI;
+      camera.near=mode.near;
+      camera.far=Math.max(120,span*6,camera.position.distanceTo(center)+span*2);
+      uniforms.clip.value.set(camera.near,camera.far);
+      dome.scale.setScalar(camera.far*.83);
+    }
   }
   camera.updateProjectionMatrix();
   orbit.update();
