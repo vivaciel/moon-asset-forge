@@ -16,6 +16,18 @@ pub fn Project::verify_retained(
   book : @forge.Catalog,
   plan? : WorldPlan,
 ) -> Json raise {
+  self.check_fields(snapshots, input, book, plan, [])
+}
+
+///|
+fn Project::check_fields(
+  self : Project,
+  snapshots : Array[Json],
+  input : Json,
+  book : @forge.Catalog,
+  plan : WorldPlan?,
+  checkpoints : Array[Map[String, Int32]],
+) -> Json raise {
   let expected : Map[String, Map[String, Array[RetainedValue]]] = Map([])
   for i, snapshot in snapshots {
     let record = obj(snapshot, "snapshot", "")
@@ -46,19 +58,7 @@ pub fn Project::verify_retained(
   }
   let sources = preservation_sources(input)
   let issues : Array[Json] = []
-  // A field applies from the round that wrote it up to its next write.
-  // Mark intervals of mismatches in one pass over the actual scene. Never
-  // infer a checkpoint from one matching field or from the input filename.
-  let end = snapshots.length() + 1
-  let blocked = FixedArray::make(end + 1, 0)
-  fn block(start : Int32, stop : Int32) -> Unit {
-    blocked[start] += 1
-    blocked[stop] -= 1
-  }
   fn missing(id : String) -> Unit {
-    for _, values in expected[id] {
-      block(values[0].round, end)
-    }
     issues.push({ "kind": "missing", "id": id })
   }
   let mut verified = 0
@@ -71,33 +71,38 @@ pub fn Project::verify_retained(
     for _, values in expected[id] {
       let field = values[0].field
       let got = field.state(actual)
-      for i, item in values {
-        let drift = witness_change(item.baseline, actual)
-        let state = item.state
-        let mismatch = drift is Some(_) || got != state
-        if mismatch {
-          block(
-            item.round,
-            if i + 1 < values.length() {
-              values[i + 1].round
-            } else {
-              end
-            },
-          )
+      // Check the actual value once. A newer matching write supersedes
+      // only older writes to this exact (instance, child rule, option).
+      if !checkpoints.is_empty() {
+        let mut matched = 0
+        for item in values {
+          if witness_change(item.baseline, actual) is Some(_) {
+            break
+          }
+          if item.state == got {
+            matched = item.round
+          }
         }
-        guard i + 1 == values.length() else { continue }
-        if mismatch {
-          issues.push({
-            "kind": drift.unwrap_or("field"),
-            "id": id,
-            "field": field.key,
-            "child": field.child,
-            "expected": state,
-            "actual": got,
-          })
-        } else {
-          verified += 1
+        for item in values {
+          if item.round <= matched {
+            checkpoints[item.round - 1][field.address(id)] = matched
+          }
         }
+      }
+      let item = values[values.length() - 1]
+      let drift = witness_change(item.baseline, actual)
+      let state = item.state
+      if drift is Some(_) || got != state {
+        issues.push({
+          "kind": drift.unwrap_or("field"),
+          "id": id,
+          "field": field.key,
+          "child": field.child,
+          "expected": state,
+          "actual": got,
+        })
+      } else {
+        verified += 1
       }
     }
   }
@@ -137,19 +142,142 @@ pub fn Project::verify_retained(
       check(id, scene)
     }
   }
-  let mut prefix = 0
-  let mut failures = 0
-  for round in 1..<end {
-    failures += blocked[round]
-    if failures == 0 {
-      prefix = round
-    }
-  }
   {
-    "matchedRounds": prefix,
     "ok": issues.is_empty(),
     "verified": verified,
     "issues": issues,
     "targets": expected.length(),
   }
+}
+
+///|
+fn PreservedField::address(self : PreservedField, id : String) -> String {
+  let path : Json = [id, self.child, self.key]
+  path.stringify()
+}
+
+///|
+/// Produce a transient delta containing only outstanding writes. Never
+/// mutate stored snapshots or change the final verification target.
+fn outstanding(
+  snapshot : Json,
+  matched : Map[String, Int32],
+) -> (Json, Array[Json]) raise {
+  let result = obj(snapshot, "snapshot", "").copy()
+  let remaining = []
+  let checked : Array[Json] = []
+  for change in validate_preservation(result) {
+    let row = obj(change, "change", "").copy()
+    let id = str(row, "id", "change")
+    let old = params(row, "before", id)
+    let adopted = params(row, "adopted", id).copy()
+    let before = params(old, "edit", id)
+    let patch = params(adopted, "edit", id).copy()
+    let effective = params(adopted, "params", id).copy()
+    for f in changed_fields(before, patch) {
+      if matched.get(f.address(id)) is Some(round) {
+        checked.push({
+          "id": id,
+          "child": f.child,
+          "field": f.key,
+          "matchedRound": round,
+        })
+        f.put(patch, before)
+        f.put(effective, params(old, "params", id))
+      }
+    }
+    if patch != before {
+      adopted["params"] = Json::object(effective)
+      adopted["edit"] = Json::object(patch)
+      row["adopted"] = Json::object(adopted)
+      remaining.push(Json::object(row))
+    }
+  }
+  result["changes"] = Json::array(remaining)
+  result["targets"] = Json::number(remaining.length().to_double())
+  (Json::object(result), checked)
+}
+
+///|
+/// Compute checkpoints from the unmodified input, including when zones
+/// were regenerated independently. Recheck every retained field at the end.
+pub fn Project::replay_edits(
+  self : Project,
+  snapshots : Array[Json],
+  source : Json,
+  book : @forge.Catalog,
+  world~ : Bool,
+) -> (Json, WorldPlan?, @forge.Params) raise {
+  guard !snapshots.is_empty() else { raise @forge.Invalid("no snapshots") }
+  let format = if world { "world-preserve@1" } else { "recipe-preserve@1" }
+  for snapshot in snapshots {
+    guard snapshot is Object(m) &&
+      m.get("format") == Some(Json::string(format)) &&
+      m.get("issues") == Some([]) &&
+      m.get("changes") is Some(Array([_, ..])) else {
+      raise @forge.Invalid("expected nonempty valid " + format)
+    }
+  }
+  let mut input = source
+  let mut plan = None
+  let reports : Array[Json] = []
+  let mut conflicts = 0
+  let mut prefix = 0
+  let matched = snapshots.map(_ => Map([]))
+  if snapshots.length() > 1 {
+    if world {
+      plan = Some(self.world_plan(input, book))
+    }
+    ignore(self.check_fields(snapshots, input, book, plan, matched))
+  }
+  for i, snapshot in snapshots {
+    let (pending, checked) = outstanding(snapshot, matched[i])
+    if pending is Object(m) && m.get("targets") == Some(0) {
+      if i == prefix {
+        prefix += 1
+      }
+      reports.push({
+        "status": "checkpoint",
+        "matched": checked,
+        "applied": 0,
+        "conflicts": 0,
+      })
+      continue
+    }
+    let report = if world {
+      let replay = self.preserve_world(pending, input, book)
+      input = replay.input
+      plan = Some(replay.plan)
+      replay.report
+    } else {
+      let (next, result) = self.preserve_recipe(pending, input, book)
+      input = next
+      result
+    }
+    guard report is Object(r) && r.get("conflicts") is Some(Number(n, ..)) else {
+      raise @forge.Invalid("invalid replay result")
+    }
+    r["matched"] = Json::array(checked)
+    reports.push(report)
+    conflicts += n.to_int()
+  }
+  let retained = self.verify_retained(snapshots, input, book, plan?)
+  guard retained is Object(check) &&
+    check.get("issues") is Some(Array(problems)) else {
+    raise @forge.Invalid("invalid record verification")
+  }
+  if conflicts == 0 {
+    conflicts = problems.length()
+  }
+  (
+    input,
+    plan,
+    {
+      "matchedRounds": prefix,
+      "verifiedFields": check["verified"],
+      "conflicts": conflicts,
+      "rounds": reports,
+      "verification": retained,
+    },
+  )
 }

@@ -196,86 +196,31 @@ fn rebuild_record(
   ensure_new(dir)
   let history = read_history(read(path))
   let project = discover(missing=[])
-  let mut input = read(file)
+  let input = read(file)
   let world = history.kind == "world"
   if world != is_plan(input) {
     raise @core.Invalid("record and rebuild input kinds differ")
   }
-  let mut plan = None
-  let reports : Array[Json] = []
-  let mut conflicts = 0
-  let mut prefix = 0
-  if history.snapshots.length() > 1 &&
-    input is Object(src) &&
-    src.get("edits") is Some(Array([_, ..])) {
-    if world {
-      plan = Some(project.world_plan(input, book))
-    }
-    let existing = project.verify_retained(
-      history.snapshots,
-      input,
-      book,
-      plan?,
-    )
-    guard existing is Object(m) &&
-      m.get("matchedRounds") is Some(Number(count, ..)) else {
-      raise @core.Invalid("missing adoption checkpoint")
-    }
-    prefix = count.to_int()
+  let (next, plan, report) = project.replay_edits(
+    history.snapshots,
+    input,
+    book,
+    world~,
+  )
+  guard history.meta.get("target") is Some(String(id)) else {
+    raise @core.Invalid("missing adoption target")
   }
-  for i, snapshot in history.snapshots {
-    if i < prefix {
-      reports.push({
-        "status": "checkpoint",
-        "through": prefix,
-        "applied": 0,
-        "conflicts": 0,
-      })
-      continue
-    }
-    let report = if world {
-      let replay = project.preserve_world(snapshot, input, book)
-      input = replay.input
-      plan = Some(replay.plan)
-      replay.report
-    } else {
-      let (next, result) = project.preserve_recipe(snapshot, input, book)
-      input = next
-      result
-    }
-    guard report is Object(r) && r.get("conflicts") is Some(Number(n, ..)) else {
-      raise @core.Invalid("invalid replay result")
-    }
-    reports.push(report)
-    conflicts += n.to_int()
-  }
-  let retained = project.verify_retained(history.snapshots, input, book, plan?)
-  guard retained is Object(check) &&
-    check.get("issues") is Some(Array(problems)) &&
-    history.meta.get("target") is Some(String(id)) else {
-    raise @core.Invalid("invalid record verification")
-  }
-  if conflicts == 0 {
-    conflicts = problems.length()
-  }
-  let report : @core.Params = {
-    "record": path,
-    "matchedRounds": prefix,
-    "verifiedFields": check["verified"],
-    "conflicts": conflicts,
-    "rounds": reports,
-    "verification": retained,
-  }
+  report["record"] = Json::string(path)
   author_output(
     book,
     project,
     dir,
-    input,
+    next,
     plan,
     file,
     id,
     history,
     report,
-    conflicts == 0,
+    report.get("conflicts") == Some(0),
   )
 }

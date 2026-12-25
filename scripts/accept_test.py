@@ -177,6 +177,57 @@ def world(d):
     print('OK  cumulative branches, red selection, rollback, relocated reader, missing/altered rounds, drift and conflicts')
 
 
+
+def interleaved(d, world):
+    """A and B came from different rounds. Regenerate B alone."""
+    init(d)
+    cli = lambda *args: json.loads(run(*args, cwd=d))
+    if world:
+        source = plan()
+        source['zones'][0]['width'] = 9
+        source['zones'].append(dict(id='other', width=9, depth=8, position=[9, 0, 0]))
+        save(d / 'base.json', source)
+        origin = cli('world-plan', 'base.json', 'start')['world']
+        first, second = SIGN, SIGN.replace('/a/', '/b/')
+        field, v1, v2, outside = 'color', BLUE['color'], RED, [3, 4, 5]
+    else:
+        origin = 'examples/luggage.json'
+        first, second = 'pair/r0c1/boss', 'pair/r0c0/boss'
+        field, v1, v2, outside = 'sides', 20, 28, 22
+    for key, value, name in [(first, v1, 'a'), (second, v2, 'b'), (first, v2, 'c')]:
+        zone = 'other' if key == second else 'old'
+        pack = (cli('world-pack', origin, name+'-pack', zone) if world
+                else cli('pack', origin, name+'-pack'))['pack']
+        cli('locate', origin, '--id', key, '--save', name+'.pick')
+        patch = BLUE if world and name == 'a' else {field: value}
+        cli('try-edit', name+'.pick', json.dumps(patch), name+'-work')
+        adopted = cli('accept', name+'-work', pack, name)
+        origin = adopted['copy']
+    inputs = 'plan' if world else 'copy'
+    current = read(d / adopted[inputs])
+    edit = next(x for x in current['edits'] if x['id'] == second)
+    current['edits'].remove(edit)
+    save(d / 'partial.json', current)
+    replay = cli('rebuild', adopted['record'], 'partial.json', 'recovered')
+    assert replay['complete'] and replay['verifiedFields'] == (4 if world else 2)
+    assert read(d / replay[inputs]) == read(d / adopted[inputs])
+    compare(d, replay['pack'], adopted['pack'])
+    edit['params'][field] = outside
+    current['edits'].append(edit)
+    save(d / 'outside.json', current)
+    blocked = cli('rebuild', adopted['record'], 'outside.json', 'conflicted')
+    assert not blocked['ok'] and blocked['conflicts'] == 1
+    assert blocked['issues'][0]['id'] == second and blocked['issues'][0]['field'] == field
+    assert read(d / blocked[inputs]) == current
+    assert not (d / 'conflicted/record.json').exists()
+    if world:
+        current['scene'][0]['slots'][0]['position'][0] = 5
+        save(d / 'moved.json', current)
+        moved = cli('rebuild', adopted['record'], 'moved.json', 'moved')
+        assert any(x['id'] == first and x['kind'] == 'moved' for x in moved['issues'])
+    print('OK  independent replay and third-party conflict', first, second)
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--keep', type=Path)
@@ -189,3 +240,5 @@ if __name__ == '__main__':
         init(folder)
         recipe(folder)
         world(folder)
+        interleaved(folder / 'pair', False)
+        interleaved(folder / 'zones', True)
