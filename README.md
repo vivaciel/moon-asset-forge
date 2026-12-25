@@ -18,7 +18,7 @@ MoonAssetForge 是给 Coding Agent 用的 MoonBit 三维建造工具。先从项
 
 **精修一个部件**　用 [扫掠与放样](docs/sweep.md) 做可分材质的曲线截面。用 [keep](docs/handoff.md#只带走一个-sdk-子件) 收录可独立重放的子件，拷贝该版本到另一项目的 shelf 后用 place。可选[装配与近远景检查](docs/inspection.md)用实包查接触、像素与材质变化。
 
-**改稿前后核验**　运行 [world-audit](docs/drift.md) 检查普通编辑是否移位、失效或换了对象。用 [observe 或 sightline](docs/observation.md#判断是否漏载了可能挡住目标的区) 看分区时传 `--brief --world WORLD.json`，确认潜在遮挡区已加载。
+**改稿前后核验**　用 [world-diff PLAN NEXT_PLAN](docs/land.md#两版计划有哪些物件换了位置) 查两份计划的物件进出与位移。运行 [world-audit](docs/drift.md) 检查普通编辑是否移位、失效或换了对象。用 [observe 或 sightline](docs/observation.md#判断是否漏载了可能挡住目标的区) 看分区时传 `--brief --world WORLD.json`，确认潜在遮挡区已加载。
 
 ![同一间咖啡馆。左图用白盒确定桌椅、吧台和过道，右图替换成实物并单独改变窗边坐垫的颜色](docs/cafe-pair.png)
 

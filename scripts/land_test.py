@@ -291,6 +291,21 @@ def corrections(d):
     revised = dict(source,moves=[patch])
     info = plan(d,"moved",revised)
     assert any("existing edit " + leader in w for w in info["warnings"])
+    diff = get("world-diff",d/"leaders.json",d/"moved.json")
+    assert diff["followers"]==[4,4] and diff["moved"]==diff["changed"]==2
+    assert set(diff["examples"]["moved"])=={leader,follower}
+    changed = deepcopy(source)
+    changed["assets"].append(dict(changed["assets"][1],id="backup"))
+    changed["scene"][1].update(asset="backup",seed=219)
+    save(d/"switch.json",changed)
+    changed_rows = get("world-diff", d/"leaders.json", d/"switch.json")
+    assert changed_rows["assetChanged"]==changed_rows["seedChanged"]==changed_rows["changed"]==4
+    assert changed_rows["moved"]==0
+    skipped = deepcopy(source)
+    skipped["land"]["omit"]=["lights/mark1"]
+    save(d/"skip.json",skipped)
+    delta = get("world-diff",d/"leaders.json",d/"skip.json")
+    assert delta["removed"]==2 and delta["removedReasons"]["counts"]=={"omit":2}
     hits = live(d/"moved")
     query = get("land",d/"moved.json","--id",leader)["candidates"][0]
     assert query["move"] == patch and query["world"] == hits[leader]["world"]
@@ -360,6 +375,19 @@ def sparse(d, data, before, key):
     assert get("land",d/"protected.json","--id",key)["candidates"][0]["protected"]
     assert all(before[k]==picked[k] for k in before.keys()&picked.keys())
     gone = before.keys()-picked.keys()
+    a = get("world-diff", d/"large.json",d/"single.json")
+    assert a["added"]==1 and a["samePlacement"]==len(before) and a["examples"]["added"]==[key]
+    b = get("world-diff",d/"large.json",d/"protected.json")
+    assert b["added"]==len(picked.keys()-before.keys())==97 and b["removed"]==len(gone)==114
+    for k in ("added","removed"):
+        assert b[k+"Reasons"]["counts"]=={"road/westEast": b[k]}
+    cut = dict(data,zones=dict(data["zones"],columns=8,rows=4))
+    save(d/"cut.json",cut)
+    raw = run("world-diff",d/"large.json",d/"cut.json")
+    c = json.loads(raw)
+    assert c["added"]==c["removed"]==c["changed"]==0 and c["zoneOnly"]==23813
+    assert c["terrainExcluded"]==[128,32] and "geometry" in c["unchecked"] and len(raw.encode())<800
+    print("OK  world-diff, placement only +1 / +97 -114 / zone only", c["zoneOnly"])
     lost = sorted(gone)[0]
     edited = dict(safe,edits=[dict(id=lost,asset="pine",params={"crownColor":[88,90,23]})])
     save(d/"lost.json",edited)

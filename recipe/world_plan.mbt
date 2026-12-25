@@ -122,6 +122,7 @@ fn Project::plan_with_capture(
   input : Json,
   book : @forge.Catalog,
   capture? : (String, SharedSlots) -> Unit raise,
+  observe? : (String, RoutedSlot, String, String?) -> Unit raise,
 ) -> WorldPlan raise {
   let sample = self.sample_plan(input, book, capture?)
   let { raw, grid, calls, edits, land, .. } = sample
@@ -220,6 +221,14 @@ fn Project::plan_with_capture(
       part.groups[batch] = items
       positions += 1
       part
+    }
+    if observe is Some(receive) {
+      let leader = if call.get("follow") is Some(String(name)) {
+        Some(name)
+      } else {
+        None
+      }
+      receive(id, input, part.zone.id, leader)
     }
     owners[id] = part
     expected[id] = (asset, branch, item.pose)

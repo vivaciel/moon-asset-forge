@@ -32,6 +32,7 @@ fn plan_report(
     "warnings": plan.warnings[:plan.warnings.length().min(3)].to_owned(),
     "next": ["world-plan", file, "NEW"],
     "trace": ["trace", file, "ID"],
+    "compare": ["world-diff", file, "NEXT_PLAN"],
     "locate": ["locate", "NEW/world.json", "关键词"],
   }
   if plan.land is Some(Object(m)) && m["skipped"] is Array(rows) {
@@ -150,7 +151,8 @@ fn guide(book : @core.Catalog, file : String?) -> Unit raise {
       "rebuild RECORD NEXT_INPUT NEW [--follow-ground]",
     ],
     "verify": [
-      "check-edit WORK ORIGINAL_PACK", "world-audit BEFORE AFTER", "world-preserve BASE ADOPTED NEXT-PLAN NEW",
+      "check-edit WORK ORIGINAL_PACK", "world-diff PLAN NEXT_PLAN", "world-audit BEFORE AFTER",
+      "world-preserve BASE ADOPTED NEXT-PLAN NEW",
     ],
     "reuse": ["keep PICK NAME@VERSION", "place NAME@VERSION - NEW"],
     "more": "docs/quick.md",

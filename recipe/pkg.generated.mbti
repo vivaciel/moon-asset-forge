@@ -59,6 +59,7 @@ pub fn Project::asset_count(Self) -> Int32
 pub fn Project::capture_recipe(Self, @json.Json, @json.Json, Map[String, @moon_asset_forge.Entry]) -> @json.Json raise
 pub fn Project::capture_world(Self, @json.Json, World, World, (String) -> @json.Json raise, (String) -> @json.Json raise, Map[String, @moon_asset_forge.Entry]) -> @json.Json raise
 pub fn Project::collect(Self, @json.Json, String, Array[String], Map[String, @moon_asset_forge.Entry]) -> @json.Json raise
+pub fn Project::diff_plans(Self, @json.Json, @json.Json, Map[String, @moon_asset_forge.Entry]) -> @json.Json raise
 pub fn Project::discover(Self, String, Map[String, @moon_asset_forge.Entry], kept? : Array[Map[String, @json.Json]], offset? : Int32) -> @json.Json raise
 pub fn Project::expand(Self, @json.Json) -> @json.Json raise
 pub fn Project::expand_land(Self, @json.Json, Map[String, @moon_asset_forge.Entry]) -> @json.Json raise

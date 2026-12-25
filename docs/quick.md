@@ -15,7 +15,7 @@ forge accept trial ORIGINAL_PACK NEW
 ```
 
 5. **[采用与重建](accept.md)**　原包有样式时给 accept 加 `--style STYLE`。用 `guide NEW` 接着改。下一版普通配方或全局计划用 `rebuild NEW/record.json NEXT_INPUT OUT`。只在 ok、complete 同时为真时继续。
-6. **已有副本**　`focus-apply`、`check-edit` 继续可用。普通配方可 `reapply OLD NEW COPY`。世界用 [world-preserve](preserve.md) 将已采用的修改带入下一版计划，运行 `world-preserve BASE ADOPTED NEXT-PLAN NEW`，检查 `ok` 和 `complete`。另用 [world-audit](drift.md) 查漂移。
+6. **已有副本**　`focus-apply`、`check-edit` 继续可用。普通配方可 `reapply OLD NEW COPY`。世界用 [world-preserve](preserve.md) 将已采用的修改带入下一版计划，运行 `world-preserve BASE ADOPTED NEXT-PLAN NEW`，检查 `ok` 和 `complete`。计划之间用 `world-diff PLAN NEXT_PLAN` 查物件进出和换区。另用 [world-audit](drift.md) 查漂移。
 7. **复用**　`keep PICK NAME@VERSION` 收录实物，`place NAME@VERSION - NEW` 独立放置。世界中按区批选与样式见[世界收录](world-keep.md)。仅带走本轮变化用 `take PICK INTENT --work WORK`。
 
 ## 复杂参数与细节

@@ -188,6 +188,14 @@ fn dispatch(args : Array[String], details : ReplyFile?) -> Unit raise {
     }
     [_, "world-impact", file, key, field, value, .. flags] =>
       world_impact(book, file, key, field, value, flags)
+    [_, "world-diff", before, after] => {
+      let report = discover(missing=[]).diff_plans(
+        read(before),
+        read(after),
+        book,
+      )
+      println(report.stringify(escape_slash=false))
+    }
     [_, "world-preserve", .. args] => world_preserve(book, args)
     [_, "world-audit", before, after, .. flags] =>
       world_audit(book, before, after, flags)

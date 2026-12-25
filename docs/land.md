@@ -109,3 +109,11 @@ MoonBit 调用同一组 API。用 `project.expand_land(input, book)` 取可改�
 撤回时删除相应数组项。可以只复制这些项给同键的下一版计划。若规则换了键、改了键的含义，务必重查。缺失或重复键、跟随键、同时传 position 和 offset、越界、修正件会被跳过时拒绝生成。规则变密时 offset 跟着新位置计算，position 继续锁在指定点。使用 `avoid: "off"` 时仍由作者负责物件碰撞。没有 land 的计划只执行原有布局、预留与边界校验。
 
 实测 128 区，`test2/r67c4` 原先被公路过滤。平移后恢复，原有 23,967 条物件摆位记录逐项相同。另一分支只保护它，改道后旧位置退出 114 个、新增 97 个，交集逐项相同。若新路线筛掉已精修的目标，会报告失效键与阻挡者。随修正移动的已有编辑会出现在警告中。复验运行 `python3 scripts/land_test.py`。
+
+## 两版计划有哪些物件换了位置
+
+`forge world-diff BEFORE_PLAN AFTER_PLAN` 的输入是两份全局计划（可直接传生成目录中的 plan.json）。MoonBit 用 `project.diff_plans(before, after, book)`。两份都用当前项目依赖重新规划、校验分区和回放。输入失效会报错。此命令不读缓存的 slots.json，也不生成网格。另用 [world-audit](drift.md) 查已生成的两份世界中的精修。
+
+- 按完整键比较顶层摆位，每个跟随层独立计数，`followers` 给出前后数量。排除自动地面切片，数量见 `terrainExcluded`。
+- `added` 和 `removed` 表示新增和退出。`addedReasons` 看旧版为何被挡，`removedReasons` 看新版。各列前三种首个阻挡原因及其数量，`otherReasons` 是未列出的原因种数，无避让记录记为 unknown。每类附前两个键，可用 land --id 或 trace 继续查。
+- 两版共有的键分成三类。世界姿态、资产名或直接来源、种子或跟随源有变化的计入 `changed`，细分为 `moved`、`assetChanged`、`seedChanged`、`layerChanged`，可重叠。其余只换区计入 `zoneOnly`，同区计入 `samePlacement`。这只核对摆位，不判断后代、参数、网格、材质和最终可见性。

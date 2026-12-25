@@ -28,6 +28,9 @@ fn locate_help() -> Unit {
     "world-plan --example | world-plan PLAN.json NEW 全程布点并分区 | world NEW/world.json DIR [区键]",
   )
   println(
+    "world-diff PLAN NEXT_PLAN 对比两个全局计划的物件进出、姿态、选型、种子和换区。",
+  )
+  println(
     "world-audit BEFORE.json AFTER.json [--follow] [--all] 检查世界编辑漂移，按 ok 和 complete 判断",
   )
   println("keep PICK或INTENT 名称@版本 [--style FILE] [--about JSON]")
