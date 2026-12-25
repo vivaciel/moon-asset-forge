@@ -24,10 +24,28 @@ fn world_export(
   key : String?,
   mesh : Bool,
   draft : Bool,
+  subset? : String,
 ) -> Unit raise {
   let world = @recipe.World::new(read(file))
   let zones = match key {
-    None => world.zones
+    None =>
+      if subset is Some(path) {
+        guard read(path) is Array(keys) && !keys.is_empty() else {
+          raise @core.Invalid("expected nonempty array of zone names")
+        }
+        let seen = Map([])
+        let parts = []
+        for item in keys {
+          guard item is String(id) && !seen.contains(id) else {
+            raise @core.Invalid("expected unique zone names")
+          }
+          seen[id] = true
+          parts.push(world.zone(id))
+        }
+        parts
+      } else {
+        world.zones
+      }
     Some(id) => [world.zone(id)]
   }
   let templates : Map[String, Json] = Map([])
@@ -74,7 +92,7 @@ fn world_export(
     "/" +
     (match key {
       Some(id) => "index-" + id + ".json"
-      None => "index.json"
+      None => if subset is Some(_) { "subset.json" } else { "index.json" }
     })
   @fs.write_string_to_file(
     index,

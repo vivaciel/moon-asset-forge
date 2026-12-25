@@ -11,9 +11,9 @@ from tempfile import TemporaryDirectory
 import time
 
 if __package__:
-    from .atlas_cache import carry, destination, digest, encode, inspect, runtime, seal, staging
+    from .atlas_cache import carry, clone, destination, digest, encode, inspect, runtime, seal, staging, stamp
 else:
-    from atlas_cache import carry, destination, digest, encode, inspect, runtime, seal, staging
+    from atlas_cache import carry, clone, destination, digest, encode, inspect, runtime, seal, staging, stamp
 
 FORGE = Path(__file__).resolve().parents[1]/"_build/native/debug/build/cmd/forge/forge.exe"
 
@@ -162,18 +162,82 @@ def statuses(row,meta):
             yield k
 
 
-def compile_index(base,source,notes):
+def zone_signature(manifest,zone,template,rows):
+    # Frozen templates include all transitive definitions. Include the
+    # frame, ordered edits, actual world slots and derived status metadata.
+    return digest(encode([manifest["seed"],zone,template,rows]))
+
+
+def layouts(base,manifest,roots,terrain,hashes,store,previous,work):
+    old,checked=previous if previous else (None,None)
+    prior=old.get("inputs") if old else {}
+    signatures={}
+    needed=[]
+    cloned=copied=0
+    for spec in manifest["zones"]:
+        zone=spec["id"]
+        key="zone-"+zone
+        value=zone_signature(manifest,spec,hashes[spec["recipe"]],roots[zone])
+        signatures[zone]=value
+        if prior.get(zone)!=value:
+            needed.append(zone)
+            continue
+        src=old.base/"atlas"/key
+        if clone(src,base/"atlas"/key):
+            cloned+=checked[key][2]
+        else:
+            copied+=checked[key][2]
+        old.stats+=1
+        if stamp(src)!=checked[key]:
+            raise ValueError("changed zone during update: "+zone)
+        hashes[key]=old.hashes[key]
+    store("inputs",signatures)
+    if work is not None:
+        work.update(globalSamples=1,planningZones=len(signatures),layoutExportBytes=0,layoutsRebuilt=len(needed),
+                    layoutsReused=len(signatures)-len(needed),clonedBytes=cloned,copiedBytes=copied,
+                    exportExamples=needed[:4])
+    if not needed:
+        return
+    with TemporaryDirectory() as temp:
+        if len(needed)==len(signatures):
+            forge("world",base/"world.json",temp)
+        else:
+            subset=Path(temp)/"zones.json"
+            subset.write_bytes(encode(needed))
+            forge("world",base/"world.json",temp,"--zones",subset)
+        for zone in needed:
+            raw=(Path(temp)/zone/"layout.json").read_bytes()
+            if work is not None:
+                work["layoutExportBytes"]+=len(raw)
+            layout=json.loads(raw)
+            children=defaultdict(list)
+            for row in layout["instances"]:
+                if row["id"].startswith("terrain/") and terrain:
+                    continue
+                k=root(row["id"])
+                if k not in roots[zone]:
+                    raise ValueError("unindexed instance "+row["id"])
+                children[k].append(row)
+            for k,v in roots[zone].items():
+                v["nodes"]=children[k]
+            store("zone-"+zone,roots[zone])
+
+
+def compile_index(base,source,notes,previous=None,work=None,reader=None):
     implementation=runtime(FORGE)
     summary=forge("world-plan",source,base,"--snapshot")
-    plan=load(base/"plan.json")
+    reads=reader or Reads(base)
+    def snapshot(key):
+        return json.loads(reads.read(base/key))
+    plan=snapshot("plan.json")
     refs={a["id"]:a["ref"] for a in load(source)["assets"] if "ref" in a}
-    manifest=load(base/"world.json")
+    manifest=snapshot("world.json")
     land=plan.get("land",{})
-    report=load(base/"land.json") if "land" in plan else {}
+    report=snapshot("land.json") if "land" in plan else {}
     zones={v["id"]:dict(rect=bounds(v),count=0,batches=[]) for v in manifest["zones"]}
     for name,z in zones.items():
         z["neighbors"]=[k for k,r in zones.items() if k!=name and touches(z["rect"],r["rect"])]
-    roads=network(load(base/"routes.json"),zones)
+    roads=network(snapshot("routes.json"),zones)
     batches=dependencies(plan,roads,notes)
     regions=annotations(notes,batches)
     edits=defaultdict(list)
@@ -186,7 +250,7 @@ def compile_index(base,source,notes):
     status_zones=defaultdict(set)
     roots=defaultdict(dict)
     lookup=defaultdict(dict)
-    for row in load(base/"slots.json")["slots"]:
+    for row in snapshot("slots.json")["slots"]:
         k,name,zone=row["id"],row["batch"],row["zone"]
         if name=="terrain" and "land" in plan:
             continue
@@ -233,21 +297,9 @@ def compile_index(base,source,notes):
         hashes[name]=sha256(raw).hexdigest()
     for key,table in lookup.items():
         store("keys-"+key,table)
-    with TemporaryDirectory() as temp:
-        forge("world",base/"world.json",temp)
-        for zone in zones:
-            layout=load(Path(temp)/zone/"layout.json")
-            children=defaultdict(list)
-            for row in layout["instances"]:
-                if row["id"].startswith("terrain/") and "land" in plan:
-                    continue
-                k=root(row["id"])
-                if k not in roots[zone]:
-                    raise ValueError("unindexed instance "+row["id"])
-                children[k].append(row)
-            for k,v in roots[zone].items():
-                v["nodes"]=children[k]
-            store("zone-"+zone,roots[zone])
+    for path in base.rglob("*.json"):
+        hashes[str(path.relative_to(base))]=digest(reads.read(path))
+    layouts(base,manifest,roots,"land" in plan,hashes,store,previous,work)
     sources={a["id"]:a.get("source",a.get("external","group")) for a in plan["assets"]}
     store("catalog",dict(zones=zones,roads=roads,batches=batches,regions=regions,sources=sources,
                          refs=refs,statusZones={k:sorted(v) for k,v in status_zones.items()}))
@@ -261,8 +313,6 @@ def compile_index(base,source,notes):
     store("overview",info)
     store("notes",notes)
     # Each shard has a checksum. Reads of small queries never open other zones.
-    for path in base.rglob("*.json"):
-        hashes[str(path.relative_to(base))]=sha256(path.read_bytes()).hexdigest()
     # A small root allows a true constant-size overview. Open the shard
     # directory only for drill-down and source checks.
     if runtime(FORGE)!=implementation:
@@ -271,15 +321,12 @@ def compile_index(base,source,notes):
     return info
 
 
-class Atlas:
+class Reads:
     def __init__(self,folder):
         self.base=Path(folder)
         self.bytes=self.files=self.shard_bytes=self.source_bytes=self.stats=0
         self.shards=set()
         self.templates=set()
-        self.top=json.loads(self.read(self.base/"atlas"/"root"))
-        self.directory=None
-        self.loaded={}
 
     def read(self,path):
         raw=path.read_bytes()
@@ -293,6 +340,22 @@ class Atlas:
             if path.parent==self.base/"zones":
                 self.templates.add(path.stem)
         return raw
+
+    def cost(self):
+        return dict(indexBytes=self.bytes,files=self.files,zonesRead=len(self.shards|self.templates),
+                    shardZones=len(self.shards),shardBytes=self.shard_bytes,
+                    templateZones=len(self.templates),snapshotBytes=self.source_bytes,
+                    metadataBytes=self.bytes-self.shard_bytes-self.source_bytes,statChecks=self.stats)
+
+class Atlas(Reads):
+    def __init__(self,folder,reader=None):
+        if reader is None:
+            super().__init__(folder)
+        else:
+            self.__dict__.update(vars(reader))
+        self.top=json.loads(self.read(self.base/"atlas"/"root"))
+        self.directory=None
+        self.loaded={}
 
     @property
     def hashes(self):
@@ -313,12 +376,6 @@ class Atlas:
                 raise ValueError("changed index, rebuild: "+key)
             self.loaded[key]=json.loads(data)
         return self.loaded[key]
-
-    def cost(self):
-        return dict(indexBytes=self.bytes,files=self.files,zonesRead=len(self.shards|self.templates),
-                    shardZones=len(self.shards),shardBytes=self.shard_bytes,
-                    templateZones=len(self.templates),snapshotBytes=self.source_bytes,
-                    metadataBytes=self.bytes-self.shard_bytes-self.source_bytes,statChecks=self.stats)
 
     def query(self,*,region=None,zone=None,batch=None,status=None,near=None,name=None,id=None,under=None):
         catalog=self.get("catalog")
@@ -412,7 +469,7 @@ def verify(index,dest,filters=None,params=None):
                     if rebuilt.hashes.get(key)!=value:
                         raise ValueError("full planning mismatch: "+key)
             # Start before the first override. All other fields are frozen.
-            plan=load(index.base/"plan.json")
+            plan=json.loads(index.read(index.base/"plan.json"))
             if draft["originalEdits"] is None:
                 plan.pop("edits",None)
             else:
@@ -443,7 +500,7 @@ def verify(index,dest,filters=None,params=None):
             if i==last_local:
                 candidate=current/"candidate.json"
                 forge("focus-apply",trial,candidate)
-                if load(candidate)!=load(index.base/"world.json"):
+                if load(candidate)!=json.loads(index.read(index.base/"world.json")):
                     raise ValueError("history does not reproduce draft")
                 forge("world-focus",index.base/"world.json",zone,key,path/"isolated")
                 if preview_files(index.base)!=preview_files_from_pack(path/"isolated/base"):
@@ -506,6 +563,12 @@ def edit(index,dest,filters,params):
         changes={"plan.json":(trial/"plan.json").read_bytes(),"world.json":(trial/"world.json").read_bytes(),
                  "overview":encode(summary),"catalog":encode(catalog),"zone-"+zone:encode(shard),
                  "draft":encode(draft)}
+        inputs=index.get("inputs")
+        manifest=json.loads(changes["world.json"])
+        spec=next(z for z in manifest["zones"] if z["id"]==zone)
+        rows={k:{n:v for n,v in r.items() if n!="nodes"} for k,r in shard.items()}
+        inputs[zone]=zone_signature(manifest,spec,index.hashes[spec["recipe"]],rows)
+        changes["inputs"]=encode(inputs)
         cost=carry(index,base,changes,checked,implementation)
         cost.update(globalSamples=0,layoutsRebuilt=1,layoutsReused=summary["zones"]-1,
                     nativeZone=zone,nativeInputsBytes=sum(checked[k][2] for k in
@@ -636,13 +699,30 @@ def node_changes(a,b,sources):
     return "parameters"
 
 
-def compare(before,after,prediction=None,details=None):
-    for index in (before,after):
-        validate_source(index)
-    result=forge("world-diff",before.base/"plan.json",after.base/"plan.json")
-    audit=forge("world-audit",before.base/"world.json",after.base/"world.json",*(["--all"] if details else []))
-    old,new=({r["id"]:r for r in i.query()} for i in (before,after))
+def changed_rows(before,after,sources):
+    # If source identifiers changed, a byte-identical node can still have
+    # a different binding. Compare all families in that case.
+    zones=[set(i.get("catalog")["zones"]) for i in (before,after)]
+    changed=sorted(z for z in zones[0]|zones[1] if sources[0]!=sources[1] or
+                   before.hashes.get("zone-"+z)!=after.hashes.get("zone-"+z))
+    return [{k:r for z in changed if z in names for k,r in index.get("zone-"+z).items()}
+            for names,index in zip(zones,(before,after))]
+
+
+def compare(before,after,prediction=None,details=None,*,incremental=False):
     sources=[i.get("catalog")["sources"] for i in (before,after)]
+    if incremental:
+        old,new=changed_rows(before,after,sources)
+        result=dict(before=before.get("overview")["roots"],after=after.get("overview")["roots"])
+    else:
+        for index in (before,after):
+            validate_source(index)
+        result=forge("world-diff",before.base/"plan.json",after.base/"plan.json")
+        old,new=({r["id"]:r for r in i.query()} for i in (before,after))
+    if incremental and not any(i.get("overview")["edits"] for i in (before,after)):
+        audit=dict(ok=True,complete=True,edits=0,conflicts=0,added=0,modified=0,issues=[])
+    else:
+        audit=forge("world-audit",before.base/"world.json",after.base/"world.json",*(["--all"] if details else []))
     categories=defaultdict(list)
     affected=set()
     changed=set()
@@ -662,7 +742,7 @@ def compare(before,after,prediction=None,details=None):
                 changed.add(key)
                 affected.update(r["zone"] for r in (a,b) if r)
     report=dict(scope="root families, exclusive first difference; terrain excluded",changes=brief(categories),
-                placement={k:result[k] for k in ("before","after","changed","moved","zoneOnly","seedChanged","assetChanged")},
+                placement={k:result[k] for k in ("before","after","changed","moved","zoneOnly","seedChanged","assetChanged") if k in result},
                 edits={k:audit[k] for k in ("ok","complete","edits","conflicts","added","modified")},
                 issues=audit["issues"][:2],unchecked=["mesh","materials","visibility","navigation"])
     full=dict(changes=categories,placement=result,edits=audit)
@@ -675,6 +755,9 @@ def compare(before,after,prediction=None,details=None):
                       unchangedCandidates=sorted(candidates-changed),
                       unexpectedZones=sorted(affected-set(predicted["zones"])))
         report["forecast"]=brief(forecast)
+        if incremental:
+            omitted=predicted["roots"]-len(candidates)
+            report["forecast"]["unchangedCandidates"]["total"]+=omitted
         full.update(prediction=predicted,forecast=forecast)
     if details:
         with details.open("xb") as output:
@@ -682,6 +765,40 @@ def compare(before,after,prediction=None,details=None):
         report["details"]=str(details)
     report["afterRead"]=after.cost()
     return report
+
+
+def update(index,source,dest,prediction=None,notes=None,full=False):
+    with staging(dest,index.base) as base:
+        implementation=runtime(FORGE)
+        checked=inspect(index,implementation,full=full)
+        work={}
+        previous=None if full else (index,checked)
+        if prediction:
+            impact(index,*prediction)
+        reads=Reads(base)
+        summary=compile_index(base,source,index.get("notes") if notes is None else notes,previous,work,reads)
+        if runtime(FORGE)!=implementation:
+            raise ValueError("Forge changed during update")
+        fresh=Atlas(base,reads)
+        result=compare(index,fresh,prediction,incremental=not full)
+        audit=result["edits"]
+        ok=audit["ok"] and audit["complete"]
+        work.update(worldDiffPlans=2 if full else 0,
+                    auditZones=[index.get("overview")["zones"],summary["zones"]]
+                    if full or summary["edits"] or index.get("overview")["edits"] else [])
+        result.update(index=str(dest),ok=ok,work=work,
+                      scope="global plan, full diff" if full else "global plan, changed root families; terrain excluded")
+        if "draft" in index.hashes:
+            result["history"]="new snapshot only, verify original draft before transferring its record"
+        if not ok:
+            result["next"]="review edit conflicts before use, run diff --details or rebuild from an adopted record"
+            summary["reviewRequired"]=True
+            hashes=fresh.hashes.copy()
+            raw=encode(summary)
+            (base/"atlas/overview").write_bytes(raw)
+            hashes["overview"]=digest(raw)
+            seal(base,hashes,implementation)
+        return result
 
 
 def checks(index,filters,config):
@@ -739,21 +856,25 @@ def main():
     make.add_argument("plan",type=Path)
     make.add_argument("dest",type=Path)
     make.add_argument("--notes",type=Path)
-    for op in ("overview","query","impact","diff","check","edit","verify"):
+    for op in ("overview","query","impact","diff","check","edit","verify","update"):
         sub=commands.add_parser(op)
         sub.add_argument("folder",type=Path)
         if op=="overview":
             group=sub.add_mutually_exclusive_group()
             for key in ("region","batch","road","zone"):
                 group.add_argument("--"+key)
-        if op in ("impact","diff"):
+        if op in ("impact","diff","update"):
             group=sub.add_mutually_exclusive_group(required=op=="impact")
             for key in ("batch","rule","asset","road"):
                 group.add_argument("--"+key)
         if op=="diff":
             sub.add_argument("after",type=Path)
             sub.add_argument("--details",type=Path)
-        if op in ("edit","verify"):
+        if op=="update":
+            sub.add_argument("plan",type=Path)
+            sub.add_argument("--notes",type=Path)
+            sub.add_argument("--full",action="store_true")
+        if op in ("edit","verify","update"):
             sub.add_argument("dest",type=Path)
         if op=="edit":
             sub.add_argument("--full",action="store_true")
@@ -781,7 +902,11 @@ def main():
     else:
         index=Atlas(a.folder)
         filters={k:v for k,v in vars(a).items() if k in ("batch","region","zone","id","near","under","name","status") and v is not None}
-        if a.cmd=="overview":
+        if a.cmd in ("edit","verify","update") and index.get("overview").get("reviewRequired"):
+            raise ValueError("review edit conflicts and re-index an approved plan first")
+        if a.cmd=="update":
+            result=update(index,a.plan,a.dest,selector(a),load(a.notes) if a.notes else None,a.full)
+        elif a.cmd=="overview":
             result=overview(index,a)
         elif a.cmd=="query":
             if not 1<=a.limit<=100 or a.offset<0:

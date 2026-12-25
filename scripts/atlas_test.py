@@ -12,6 +12,22 @@ from field_test import large_source
 from focus import ROOT, read, run, save
 
 
+def packs_equal(d,left,right):
+    """Compare real manifests and prototype bytes one zone at a time."""
+    files=instances=0
+    for zone in read(d/left/"world.json")["zones"]:
+        with TemporaryDirectory() as folder:
+            comparisons=[]
+            for source in (left,right):
+                dest=Path(folder)/source
+                data=json.loads(run("world-pack",source+"/world.json",dest,zone["id"],cwd=d))
+                comparisons.append({p.relative_to(dest):p.read_bytes() for p in dest.rglob("*.json")})
+            assert comparisons[0]==comparisons[1],zone["id"]
+            files+=len(comparisons[0])
+            instances+=data["instances"]
+    return dict(files=files,instances=instances)
+
+
 def check(d):
     def atlas(*args,error=None):
         p=subprocess.run([sys.executable,ROOT/"scripts/atlas.py",*args],cwd=d,capture_output=True,text=True)
@@ -140,6 +156,78 @@ def check(d):
     test=atlas("check","base","--config","custom.json")
     assert test["issues"]==dict(total=1,examples=[dict(level="risk",group="seat",count=test["roots"]-1)])
     assert not atlas("check","base")["issues"]["total"]
+    def compare_update(plan,name,*options):
+        quick=atlas("update","base",plan,name,*options)
+        full=atlas("update","base",plan,name+"-all",*options,"--full")
+        assert quick["changes"]==full["changes"] and quick["edits"]==full["edits"]
+        assert quick["ok"]==full["ok"] and quick["issues"]==full["issues"]
+        assert full["work"]["layoutsReused"]==0
+        assert quick["work"]["globalSamples"]==1
+        assert quick["afterRead"]["templateZones"]==quick["work"]["planningZones"]
+        assert read(d/name/"atlas/manifest")==read(d/(name+"-all")/"atlas/manifest")
+        return quick
+
+    shorter=read(d/"plan.json")
+    shorter["land"]["roads"][0]["points"][1]=[20,12]
+    save(d/"short.json",shorter)
+    short=compare_update("short.json","short","--road","lane")
+    assert short["work"]["layoutsReused"]==1 and short["work"]["layoutsRebuilt"]==1
+    assert short["read"]["zonesRead"]==short["afterRead"]["shardZones"]==1
+    assert not (d/"short/atlas/zone-r0c1").samefile(d/"base/atlas/zone-r0c1")
+    assert atlas("overview","short","--batch","chairs")["details"]["status"]=="review"
+    packs_equal(d,"short","short-all")
+    same=compare_update("plan.json","same")
+    assert same["work"]["layoutsReused"]==2 and same["read"]["zonesRead"]==0
+    rezone=compare_update("cut.json","rezone")
+    assert rezone["changes"]==cut["changes"]
+    drift=compare_update("move.json","drift","--road","lane")
+    assert not drift["ok"] and drift["issues"][0]["kind"]=="moved"
+    atlas("edit","drift","bad","--id",target,"--params","@patch.json",error="conflicts")
+    atlas("update","base","stale.json","bad",error=target)
+    # A formerly independent hand-written tree is now on another road.
+    indirect=read(d/"plan.json")
+    indirect["land"]["roads"][1]["points"]=[[55,2],[55,24]]
+    save(d/"indirect.json",indirect)
+    unexpected=compare_update("indirect.json","indirect","--road","cross")
+    assert set(unexpected["forecast"]["missed"]["examples"])=={"park/one","chairs/mark6"}
+    assert unexpected["changes"]["removed"]["examples"]==["park/one"]
+    # Multiple batches on the same algorithm.
+    shared=read(d/"plan.json")
+    shared["scene"].append(dict(id="more",asset="pine",space="cross",rule="studio/frontage@1"))
+    save(d/"shared.json",shared)
+    atlas("index","shared.json","shared")
+    shared["scene"][0]["params"]=dict(gaps=[[5,8]])
+    shared["scene"][-1]["params"]=dict(gaps=[[5,8]])
+    save(d/"gaps.json",shared)
+    check=atlas("update","shared","gaps.json","revised","--rule","studio/frontage@1")
+    assert check["changes"] and not check["forecast"]["missed"]["total"]
+    assert atlas("impact","shared","--rule","studio/frontage@1")["batches"]["total"]==2
+    # An unrelated live project change must not redirect a frozen edit.
+    library=read(d/"project/cafe.json")
+    chair=next(r for r in library["assets"] if r["id"]=="coralChair")
+    seat=next(r for r in chair["children"] if r["id"]=="seat")
+    seat["override"]["color"]=[43,21,77]
+    save(d/"project/cafe.json",library)
+    frozen=atlas("edit","base","old","--id",target,"--params","@patch.json")
+    assert frozen["impact"]["changed"]["total"]==1
+    assert read(d/"old/plan.json")==read(d/"one/plan.json")
+    refreshed=compare_update("plan.json","refresh")
+    assert refreshed["work"]["layoutsReused"]==0 and refreshed["changes"]["colorFields"]["total"]
+    copyfile(ROOT/"project/cafe.json",d/"project/cafe.json")
+    save(d/"list.json",["r0c0","r0c0"])
+    run("world","base/world.json","bad","--zones","list.json",error="unique",cwd=d)
+    assert not (d/"bad").exists()
+    guard=read(d/"same/atlas/root")
+    guard["runtime"]["forge"]="previous"
+    save(d/"same/atlas/root",guard)
+    atlas("update","same","plan.json","bad",error="runtime")
+    del guard["runtime"]
+    save(d/"same/atlas/root",guard)
+    atlas("edit","same","bad","--id",target,"--params","@patch.json",error="old index")
+    assert atlas("query","same","--id",target)["total"]==1
+    (d/"refresh/zones/r0c1.json").unlink()
+    atlas("update","refresh","plan.json","bad",error="r0c1")
+    print("OK  update vs full, indirect loss, shared rule, pure rezone, stale edit, frozen project and runtime guards")
     (d/"base/atlas/zone-r0c1").write_text("{}")
     assert atlas("query","base","--id",target)["total"]==1
     atlas("query","base","--id","park/one",error="changed index")
@@ -176,7 +264,17 @@ def check(d):
     assert first["work"]["layoutsReused"]==127 and first["read"]["zonesRead"]==1
     assert first["read"]["indexBytes"]*20<all_rows["read"]["indexBytes"]
     metrics["edit"]=first
+    data["land"]["roads"][0]["points"]=[[6,238],[1018,238]]
+    save(d/"shift.json",data)
+    quick=atlas("update","large","shift.json","shifted","--road","westEast")
+    full=atlas("update","large","shift.json","shifted-all","--road","westEast","--full")
+    assert quick["changes"]==full["changes"] and quick["forecast"]==full["forecast"]
+    assert quick["forecast"]["missed"]["total"]>1000
+    assert quick["work"]["layoutsReused"]==96 and quick["read"]["zonesRead"]==32
+    assert read(d/"shifted/atlas/manifest")==read(d/"shifted-all/atlas/manifest")
+    metrics.update(update=quick,reference=full,packs=packs_equal(d,"shifted","shifted-all"))
     save(d/"cost.json",metrics)
+    print("OK  road shift, 128 zones, identical packs:",metrics["packs"])
     print("OK  overview, near, full read bytes:",*[metrics[k]["read"]["indexBytes"] for k in ("overview","near","full")])
 
 

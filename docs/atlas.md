@@ -24,7 +24,7 @@ python3 "$A" impact large --road westEast
 
 ## 成本及可信范围
 
-运行 `python3 scripts/atlas_test.py --keep out/index-check` 生成独立项目和 cost.json。一次本机实测 128 区、23,967 件，建索引约 1.13 秒，含可编辑世界约 40.7 MB。概览实际读 499 字节、零区，近点查询读 181,258 字节、一区，无过滤即使只取一条也读 17,949,344 字节、128 区。ms 为命令主体耗时，不含 Python 启动；read 计 Python 读取的快照字节和分区文件数，不计操作系统缓存与子进程额外读取。未换算 token。
+运行 `python3 scripts/atlas_test.py --keep out/index-check` 生成独立项目和 cost.json。一次本机实测 128 区、23,967 件，建索引约 1.29 秒，含可编辑世界约 40.7 MB。概览实际读 673 字节、零区，近点查询读 181,730 字节、一区，无过滤即使只取一条也读 17,949,816 字节、128 区。ms 为命令主体耗时，不含 Python 启动；read 计 Python 读取的快照字节和分区文件数，不计操作系统缓存与子进程额外读取。未换算 token。
 
 查询针对建索引时的快照，只核对所读分片，不重新扫描原项目或重跑布局。摘要防意外损坏，无身份认证。不要原地改缓存，输入或代码变化后另建索引。在空目录运行也须有对应版本的编译实现。改稿前按 pick 在真实世界上重新定位并核对。
 
@@ -57,3 +57,17 @@ python3 "$A" edit base higher --id park/one --params '{"height":1.32}' --full
 - 要扩大检查范围，直接给 edit 加 --full。它先复核已有草稿轮次，再按原有完整采用路径检查新参数，允许满足原布局规则的高度等改动。真正超限仍拒绝。--full 和 verify 生成正式采用目录，可再从其中的 plan.json 建索引开始新草稿链。尚未核验样式迁移、视线、装配或导航。
 - 索引固定项目定义，外部项目文件更新不会自动改变快照。使用新项目定义应从原始输入重新规划。运行二进制摘要不同、旧索引或缓存损坏时先重新 index。局部副本逐文件检查元数据，文件身份、大小、mtime 或 ctime 变化时复查摘要。verify 和 --full 全读核对摘要。仅限可信本地文件系统与确定性实现，期间不要并发修改，无防伪保证。支持 APFS 独立写时复制，其他环境可能完整复制，不用硬链接。
 - read 统计 Python 读取的快照内容。zonesRead 对模板与区分片按区名取并集去重，字节和文件次数包含重复读取。shardBytes、snapshotBytes、metadataBytes 分别记录区分片、源 JSON 和其余目录数据。statChecks 统计对已登记文件的元数据检查。work 单列写时复制、普通复制字节、原生输入文件大小及区布局复用数。全量时 fullZones 表示原生规划范围。计数不含操作系统缓存、工具二进制、临时输出与原生内部重复读取量。
+
+## 改路、换算法或重新分区
+
+```sh
+python3 "$A" impact large --road westEast
+python3 "$A" update large shift.json shifted --road westEast
+python3 "$A" update large shift.json shifted-all --road westEast --full
+python3 "$A" diff large shifted --road westEast --details changes.json
+```
+
+- update 接受完整的新计划。默认沿用旧标注，可给 --notes 文件替换。--road、--asset、--batch、--rule 仅指定对照的预判范围，不约束真实修改或可复用区域。使用含 ref 的计划读取当前项目定义，使用已展开的 plan.json 保持旧定义。输出是新规划快照，旧草稿链不会自动移入。跨计划保留精修应先 verify 原草稿，再用 rebuild 核验新输入。
+- 始终重新全局采样、选路、避让、分区并完成每区的绝对与局部回验。随后只对输入变化的区再次导出布局。运行实现、区配方（含全部定义与地表）、区域描述、种子、世界槽位及状态均相同才复制旧分片。未用的资产定义变化也可能保守地触发重建。自写脚本可独立使用 `forge world WORLD DIR --zones LIST.json`，LIST 是非空不重复的区名数组，写 subset.json 和各区 layout.json。
+- 默认按分片摘要跳过相同内容，读取有变化的区核对物件。sources 变化时读取全部分片。有精修时仍运行全局 world-audit。检查 ok、edits 和 forecast，特别是预测外的间接挤占。规划失败时不输出。精修冲突留下 ok 为假的待审候选，禁止直接在该索引上续改。纯换区按全局键列 zoneOnly，旧 world-audit 按区判定，带精修的换区需要通过 rebuild 复核。--full 强制重导全部布局，另跑两份 world-diff 规划及完整审计。详细键仍从 diff --details 取得。
+- work.planningZones 是完整原生规划区数，layoutsRebuilt 与 layoutsReused 只计其后布局导出阶段。auditZones 为审计两侧区数，worldDiffPlans 为额外重算次数。read 与 afterRead 分别记录两份快照的实际读取，新快照还包含建索引时全读的模板、槽位等。layoutExportBytes 单列临时布局量。测试将道路端点从 z=258 改到 238，更新约 0.95 秒，全量约 2.69 秒。128 区中复用 96 区。605 件退出、637 件新增均在直接依赖预测之外。自动回归逐区比较了两种更新的清单和原型共 384 个文件。日常 update 不生成实包。
