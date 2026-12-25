@@ -117,3 +117,9 @@ MoonBit 调用同一组 API。用 `project.expand_land(input, book)` 取可改�
 - 按完整键比较顶层摆位，每个跟随层独立计数，`followers` 给出前后数量。排除自动地面切片，数量见 `terrainExcluded`。
 - `added` 和 `removed` 表示新增和退出。`addedReasons` 看旧版为何被挡，`removedReasons` 看新版。各列前三种首个阻挡原因及其数量，`otherReasons` 是未列出的原因种数，无避让记录记为 unknown。每类附前两个键，可用 land --id 或 trace 继续查。
 - 两版共有的键分成三类。世界姿态、资产名或直接来源、种子或跟随源有变化的计入 `changed`，细分为 `moved`、`assetChanged`、`seedChanged`、`layerChanged`，可重叠。其余只换区计入 `zoneOnly`，同区计入 `samePlacement`。这只核对摆位，不判断后代、参数、网格、材质和最终可见性。
+
+## 地形接缝与精度
+
+世界原点较大，或分区边界恰好压在地格边或三角形对角线上时，裁剪会按浮点舍入范围对齐交点。不会用统一的平方米阈值删面。自动切片在需要时携带角点误差范围 `cornerTolerance`。旧切片仍能读取，只有从原计划重新执行 `world-plan` 才能补全世界原点参与的边界判断。修正后受影响区的局部参数、网格及原型键可能改变，建议重新生成实包。若旧目录与新规划模板不符，请保留旧版，使用采用记录在新计划重建。
+
+`python3 scripts/tile_test.py` 按实际 OBJ 与 pack 复算投影面积，覆盖负坐标、大原点、毫米级分区、对角线交点和真实微小裁切。用双精度核验，宿主转成单精度后仍需选择合适的局部原点。

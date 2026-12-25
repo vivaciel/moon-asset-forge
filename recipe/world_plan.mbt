@@ -53,6 +53,7 @@ fn Partition::materialize(
   self : Partition,
   source : Obj,
   global~ : Bool = false,
+  tiled~ : Bool = false,
 ) -> Json raise {
   let data = source.copy()
   data.remove("spaces")
@@ -77,7 +78,25 @@ fn Partition::materialize(
         if global {
           items
         } else {
-          items.map(item => { ..item, pose: self.inverse.compose(item.pose), })
+          items.map(item => {
+            let pose = self.inverse.compose(item.pose)
+            // The generated ground spans this exact zone. Subtracting a
+            // large world origin back out of a tiny half-extent can cause
+            // adjacent tiles to disagree on their shared edge by an ulp.
+            let localized = if tiled && name == "terrain" {
+              {
+                ..pose,
+                position: @forge.vec(
+                  self.zone.area.width / 2,
+                  pose.position.y,
+                  self.zone.area.depth / 2,
+                ),
+              }
+            } else {
+              pose
+            }
+            { ..item, pose: localized, }
+          })
         },
       ),
     )
@@ -275,7 +294,7 @@ fn Project::plan_with_capture(
     } else {
       raw
     }
-    let recipe = part.materialize(source)
+    let recipe = part.materialize(source, tiled=land is Some(_))
     recipes[zone.file] = recipe
     let assigned = { ..zone, edits: part.edits, }
     let replay = assigned.build(self.expand(recipe), book) catch {

@@ -1,4 +1,38 @@
 ///|
+/// Subtracting a large world origin can lose more precision than the
+/// whole local clip calculation. Classify lattice coincidences while that
+/// origin is still known. Keep the exact zone span and the tile wire format.
+fn tile_axis(
+  start : Double,
+  span : Double,
+  origin : Double,
+  step : Double,
+  cells : Int32,
+) -> (Int32, Int32, Json) {
+  let a = start - origin
+  let b = start + span - origin
+  let tolerance = 4.0 *
+    2.220446049250313e-16 *
+    (start.abs() + origin.abs() + span + step)
+  let i = (a / step + 0.5).floor()
+  let j = (b / step + 0.5).floor()
+  let aligned_start = (a - i * step).abs() <= tolerance
+  let aligned_end = (b - j * step).abs() <= tolerance
+  let lo = (if aligned_start { i } else { (a / step).floor() }).to_int().max(0)
+  let hi = (if aligned_end { j } else { (b / step).ceil() }).to_int().min(cells)
+  let count = (hi - lo).max(1).to_double()
+  let crop = if aligned_start {
+    0.0
+  } else if aligned_end {
+    (count * step - span).max(0.0)
+  } else {
+    (a - lo.to_double() * step).max(0.0)
+  }
+  let stride = if aligned_start && aligned_end { span / count } else { step }
+  (lo, hi, [span, stride, crop])
+}
+
+///|
 /// Only the samples needed by this zone travel to the zone template.
 /// Include the shared edge vertices, even when a seam is inside a cell.
 pub fn Surface::tile(
@@ -9,10 +43,8 @@ pub fn Surface::tile(
 ) -> (@forge.Vec, Json) raise {
   let x = origin.x
   let z = origin.z
-  let l = self.column(x)
-  let t = self.row(z)
-  let r = ((x + width - self.origin.x) / self.dx).ceil().to_int().min(self.nx)
-  let b = ((z + depth - self.origin.z) / self.dz).ceil().to_int().min(self.nz)
+  let (l, r, horizontal) = tile_axis(x, width, self.origin.x, self.dx, self.nx)
+  let (t, b, vertical) = tile_axis(z, depth, self.origin.z, self.dz, self.nz)
   if l >= r ||
     t >= b ||
     x < self.origin.x - 1.0e-8 ||
@@ -34,21 +66,41 @@ pub fn Surface::tile(
   let rows = Array::makei(b - t + 1, j => {
     Array::makei(r - l + 1, i => self.heights[j + t][i + l] - floor_y)
   })
-  let data : Json = {
-    "x": [
-      width,
-      self.dx,
-      (x - self.origin.x - l.to_double() * self.dx).max(0.0),
-    ],
-    "z": [
-      depth,
-      self.dz,
-      (z - self.origin.z - t.to_double() * self.dz).max(0.0),
-    ],
+  let data : @forge.Params = {
+    "x": horizontal,
+    "z": vertical,
     "heights": rows,
     "roads": cover,
   }
-  (@forge.vec(x + width / 2, self.origin.y + floor_y, z + depth / 2), data)
+  // A corner inside a cell can coincide with the shared diagonal even
+  // when neither axis touches a lattice line. Carry the small uncertainty
+  // only in that case. X is clipped first, so express it in Z units.
+  let ux = 4.0 *
+    2.220446049250313e-16 *
+    (x.abs() + self.origin.x.abs() + width + self.dx) /
+    self.dx
+  let uz = 4.0 *
+    2.220446049250313e-16 *
+    (z.abs() + self.origin.z.abs() + depth + self.dz) /
+    self.dz
+  for a in [x, x + width] {
+    let u = (a - self.origin.x) / self.dx
+    let fu = u - u.floor()
+    if fu <= ux || 1.0 - fu <= ux {
+      continue
+    }
+    for b in [z, z + depth] {
+      let v = (b - self.origin.z) / self.dz
+      let fv = v - v.floor()
+      if fv > uz && 1.0 - fv > uz && (fu - fv).abs() <= ux + uz {
+        data["cornerTolerance"] = Json::number((ux + uz) * self.dz)
+      }
+    }
+  }
+  (
+    @forge.vec(x + width / 2, self.origin.y + floor_y, z + depth / 2),
+    Json::object(data),
+  )
 }
 
 ///|
@@ -58,12 +110,13 @@ priv struct Tile {
   h : Array[Array[Double]]
   roads : Array[Bool]
   size : @forge.Vec
+  tolerance : Double
 }
 
 ///|
 fn read_tile(v : Json, path : String) -> Tile raise {
   guard v is Object(m) &&
-    m.length() == 4 &&
+    (m.length() == 4 || (m.length() == 5 && m.contains("cornerTolerance"))) &&
     m.get("x") is Some(xdata) &&
     m.get("z") is Some(zdata) &&
     m.get("heights") is Some(data) &&
@@ -102,7 +155,32 @@ fn read_tile(v : Json, path : String) -> Tile raise {
       top = top.max(y)
     }
   }
-  { x, z, h, roads, size: @forge.vec(x.x, top, z.x), }
+  let tolerance = @forge.number(
+    m.get_or_default("cornerTolerance", 0),
+    path + ".cornerTolerance",
+    0,
+    z.y * 0.001,
+  )
+  { x, z, h, roads, tolerance, size: @forge.vec(x.x, top, z.x), }
+}
+
+///|
+/// Local lattice and crop edges use different arithmetic. Resolve only
+/// roundoff-sized distances to the actual clipping planes. A fixed area
+/// cutoff would also discard legitimate small triangles at shallow cuts.
+fn boundary_coordinate(
+  value : Double,
+  half : Double,
+  stride : Double,
+) -> Double {
+  let tolerance = 8.0 * 2.220446049250313e-16 * (half + stride)
+  if (value - half).abs() <= tolerance {
+    half
+  } else if (value + half).abs() <= tolerance {
+    -half
+  } else {
+    value
+  }
 }
 
 ///|
@@ -113,6 +191,7 @@ fn clip(
   x_axis : Bool,
   edge : Double,
   greater : Bool,
+  tile : Tile,
 ) -> Array[@forge.Vec] {
   guard poly.last() is Some(last) else { return [] }
   fn distance(v : @forge.Vec) -> Double {
@@ -131,7 +210,23 @@ fn clip(
     if (d < 0 && next > 0) || (d > 0 && next < 0) {
       let u = d / (d - next)
       let v = a.times(1 - u).plus(b.times(u))
-      result.push(if x_axis { { ..v, x: edge, } } else { { ..v, z: edge, } })
+      if x_axis {
+        let half = tile.size.z / 2
+        let z = if a.z == b.z {
+          a.z
+        } else if (v.z.abs() - half).abs() <= tile.tolerance {
+          if v.z < 0 {
+            -half
+          } else {
+            half
+          }
+        } else {
+          boundary_coordinate(v.z, half, tile.z.y)
+        }
+        result.push({ ..v, x: edge, z, })
+      } else {
+        result.push({ ..v, z: edge, x: if a.x == b.x { a.x } else { v.x }, })
+      }
     }
     if next >= 0 {
       result.push(b)
@@ -154,9 +249,9 @@ fn Tile::draw(
   let d = self.size.z / 2
   fn vertex(i : Int32, j : Int32) -> @forge.Vec {
     @forge.vec(
-      i.to_double() * self.x.y - self.x.z - w,
+      boundary_coordinate(i.to_double() * self.x.y - self.x.z - w, w, self.x.y),
       self.h[j][i],
-      j.to_double() * self.z.y - self.z.z - d,
+      boundary_coordinate(j.to_double() * self.z.y - self.z.z - d, d, self.z.y),
     )
   }
   fn triangle(
@@ -167,14 +262,16 @@ fn Tile::draw(
   ) {
     let poly = clip(
       clip(
-        clip(clip([a, b, c], true, -w, true), true, w, false),
+        clip(clip([a, b, c], true, -w, true, self), true, w, false, self),
         false,
         -d,
         true,
+        self,
       ),
       false,
       d,
       false,
+      self,
     )
     if poly.length() < 3 {
       return
@@ -183,7 +280,10 @@ fn Tile::draw(
     for k in 2..<poly.length() {
       let p = poly[k - 1]
       let q = poly[k]
-      if (p.z - v.z) * (q.x - v.x) - (p.x - v.x) * (q.z - v.z) <= 1.0e-18 {
+      let left = (p.z - v.z) * (q.x - v.x)
+      let right = (p.x - v.x) * (q.z - v.z)
+      if left - right <=
+        4.0 * 2.220446049250313e-16 * (left.abs() + right.abs()) {
         continue
       }
       let start = mesh.vertices.length()
