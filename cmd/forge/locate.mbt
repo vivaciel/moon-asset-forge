@@ -16,6 +16,12 @@ fn locate_help() -> Unit {
     "配方共用同级前序规则的槽位可写 follow，示例见 docs/layers.md",
   )
   println(
+    "show forge/field@1 --example 野外散布，show forge/mask@1 --example 规则空位",
+  )
+  println(
+    "slots FILE BATCH 只把一条顶层规则展开成可编辑点位，输出完整配方或计划",
+  )
+  println(
     "slots --example 自写算法将 key 和 position 写入摆位的 slots，可继续用 follow",
   )
   println(
@@ -41,6 +47,12 @@ fn locate_help() -> Unit {
   )
   println(
     "take PICK INTENT [--work WORK | --look] | reuse INTENT NEW [--style FILE] [--file FILE] (--to PICK... | --ids ID... | --set SET)",
+  )
+  println(
+    "world-plan --grid-example 自动分区。locate FILE [TEXT] --near X Z 半径 按世界坐标查锚点。",
+  )
+  println(
+    "land --example 取地形、道路与跨区避让计划。land FILE --expand 展开高度和路线，land FILE --candidates 查候选占地与冲突。world-plan FILE NEW 分区。",
   )
   println("list TEXT | show ID --brief | show ID --example")
 }
@@ -102,7 +114,7 @@ fn locate_request(
       m["status"] == "unique" &&
       m["zone"] is String(key) {
       // Use the ordinary zone pick. Mark it so try-edit also rechecks
-      // uniqueness in *all* zones, even for a one-row page.
+      // uniqueness in the same spatial scope, even for a one-row page.
       let one = locate_request(book, file, Some(key), labels, request, true)
       guard one.pick is Some(Object(p)) &&
         one.selection is Some(selected) &&
@@ -270,6 +282,17 @@ fn locate(
       | "--id"
       | "--material"
       | "--style" => q[flag[2:].to_owned()] = Json::string(value)
+      "--near" => {
+        guard i + 3 < args.length() else {
+          raise @core.Invalid("--near requires X Z RADIUS")
+        }
+        q["near"] = Json::array([
+          @json.parse(value),
+          @json.parse(args[i + 2]),
+          @json.parse(args[i + 3]),
+        ])
+        i += 2
+      }
       "--limit" | "--offset" => q[flag[2:].to_owned()] = @json.parse(value)
       _ => raise @core.Invalid("unknown option " + flag)
     }

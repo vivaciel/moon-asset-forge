@@ -8,6 +8,7 @@ pub struct WorldPlan {
   positions : Int32
   instances : Int32
   warnings : Array[String]
+  land : Json?
 }
 
 ///|
@@ -70,22 +71,16 @@ fn Partition::materialize(
     }
     let name = identifier(m, "scene")
     guard self.groups.get(name) is Some(items) else { continue }
-    let call = m.copy()
-    for
-      k in [
-        "position", "yaw", "pitch", "scale", "rule", "params", "space", "width",
-        "depth",
-      ] {
-      call.remove(k)
-    }
-    call["slots"] = slots_json(
-      if global {
-        items
-      } else {
-        items.map(item => { ..item, pose: self.inverse.compose(item.pose), })
-      },
+    scene.push(
+      slot_call(
+        m,
+        if global {
+          items
+        } else {
+          items.map(item => { ..item, pose: self.inverse.compose(item.pose), })
+        },
+      ),
     )
-    scene.push(Json::object(call))
   }
   data["scene"] = Json::array(scene)
   Json::object(data)
@@ -118,11 +113,41 @@ pub fn Project::world_plan(
   input : Json,
   book : @forge.Catalog,
 ) -> WorldPlan raise {
-  let raw = obj(
-    input, "plan", "format seed zones assets spaces scene edits about namespace version",
-  ).copy()
+  self.plan_with_capture(input, book)
+}
+
+///|
+fn Project::plan_with_capture(
+  self : Project,
+  input : Json,
+  book : @forge.Catalog,
+  capture? : (String, SharedSlots) -> Unit raise,
+) -> WorldPlan raise {
+  let sample = self.sample_plan(input, book, capture?)
+  let { raw, grid, calls, edits, land, .. } = sample
+  let (inputs, report) = match land {
+    None => (sample.items, None)
+    Some(field) => {
+      let (kept, report) = field.place(sample.items, calls)
+      if report is Object(m) &&
+        m["skipped"] is Array(skips) &&
+        !skips.is_empty() {
+        sample.warnings.push(
+          "land: skipped " +
+          skips.length().to_string() +
+          " leader slots, see land.json",
+        )
+      }
+      (kept, Some(report))
+    }
+  }
+  let indices : Map[String, Int32] = Map([])
+  let specs = match grid {
+    Some(grid) => grid.partition(inputs, calls, indices)
+    None => sample.explicit
+  }
   let rows : Array[Json] = []
-  for i, item in arr(raw, "zones", "plan") {
+  for i, item in specs {
     let at = "zones[\{i}]"
     let spec = obj(item, at, "id width depth position yaw scale").copy()
     spec["recipe"] = Json::string("zones/" + identifier(spec, at) + ".json")
@@ -134,22 +159,34 @@ pub fn Project::world_plan(
     "zones": rows,
   }
   let world = World::new(manifest)
-  raw.remove("zones")
-  let calls : Map[String, Obj] = Map([])
-  for item in arr(raw, "scene", "plan") {
-    let call = obj(item, "scene", "")
-    let name = identifier(call, "scene")
-    if !call.contains("rule") &&
-      !call.contains("slots") &&
-      !call.contains("follow") {
-      raise @forge.Invalid(name + ": world-plan expects rule, slots or follow")
-    }
-    calls[name] = call
-  }
-  let edits = if raw.contains("edits") { arr(raw, "edits", "plan") } else { [] }
-  raw.remove("edits")
   let parts : Array[Partition] = []
-  for zone in world.zones {
+  let tiles : Map[String, Json] = Map([])
+  for i, zone in world.zones {
+    if land is Some(field) {
+      let (asset, call) = field.ground(zone)
+      let m = obj(call, "terrain", "")
+      // Ask the same placement code for the synthetic root's checked
+      // footprint, transform and derived seed. No terrain mesh is drawn.
+      let unit : Json = {
+        "format": 1,
+        "seed": raw["seed"],
+        "assets": [asset],
+        "scene": [call],
+      }
+      ignore(
+        assemble(unit, book, route=item => {
+          if inputs.length() >= 200000 {
+            raise @forge.Invalid(
+              "land: global root budget exceeded including terrain",
+            )
+          }
+          indices["terrain/" + zone.id] = i
+          inputs.push(item)
+        }),
+      )
+      calls["terrain"] = m
+      tiles[zone.id] = asset
+    }
     parts.push({
       zone,
       inverse: zone.frame.inverse(),
@@ -163,19 +200,10 @@ pub fn Project::world_plan(
   // Dispatch top-level poses only. No children or per-instance generator
   // calls are issued until the owning zone has been established.
   let expected : Map[String, (String, Int32, @forge.Transform)] = Map([])
-  fn route(
-    batch : String,
-    item : @forge.Placement,
-    asset : String,
-    branch : Int32,
-  ) -> Unit raise {
+  for input in inputs {
+    let { batch, item, asset, branch, .. } = input
     let key = item.key
     let id = batch + "/" + key
-    if owners.length() >= 200000 {
-      raise @forge.Invalid(
-        "world-plan: global root budget exceeded (200000 including followers), split the plan",
-      )
-    }
     let call = calls[batch]
     let part = if call.get("follow") is Some(String(leader)) {
       guard owners.get(leader + "/" + key) is Some(part) else {
@@ -183,7 +211,10 @@ pub fn Project::world_plan(
       }
       part
     } else {
-      let part = owner_at(parts, id, item.pose.position)
+      let part = match indices.get(id) {
+        Some(index) => parts[index]
+        None => owner_at(parts, id, item.pose.position)
+      }
       let items = part.groups.get_or_default(batch, [])
       items.push(item)
       part.groups[batch] = items
@@ -204,13 +235,6 @@ pub fn Project::world_plan(
       "follow": value(call, "follow"),
     })
   }
-  let planned = assemble(self.expand(Json::object(raw)), book, route~) catch {
-    @forge.Invalid(msg) if msg.contains("placement budget exceeded") =>
-      raise @forge.Invalid(
-        msg + " (max 20000 per rule, split the call or increase spacing)",
-      )
-    e => raise e
-  }
   // Both batch and slot key are slash-free. This selects the owner only;
   // the normal edit consumer still validates the complete path and asset.
   for item in edits {
@@ -228,7 +252,20 @@ pub fn Project::world_plan(
     if !part.edits.is_empty() && rows[i] is Object(spec) {
       spec["edits"] = Json::array(part.edits)
     }
-    let recipe = part.materialize(raw)
+    let source = if tiles.get(zone.id) is Some(asset) {
+      let copy = raw.copy()
+      let defs = arr(raw, "assets", "plan").copy()
+      defs.push(asset)
+      copy["assets"] = Json::array(defs)
+      let list = arr(raw, "scene", "plan").copy()
+      // materialize substitutes the concrete slots owned by this zone.
+      list.push({ "id": "terrain", "asset": "terrain" })
+      copy["scene"] = Json::array(list)
+      copy
+    } else {
+      raw
+    }
+    let recipe = part.materialize(source)
     recipes[zone.file] = recipe
     let assigned = { ..zone, edits: part.edits, }
     let replay = assigned.build(self.expand(recipe), book) catch {
@@ -243,7 +280,10 @@ pub fn Project::world_plan(
     }
     // Check against the world-space subset independently, before converting
     // slots to local coordinates. Both builds keep the ordinary zone budget.
-    let absolute = build(self.expand(part.materialize(raw, global=true)), book)
+    let absolute = build(
+      self.expand(part.materialize(source, global=true)),
+      book,
+    )
     if absolute.count() != replay.count() {
       raise @forge.Invalid(zone.id + ": partition size changed")
     }
@@ -289,6 +329,119 @@ pub fn Project::world_plan(
     slots,
     positions,
     instances,
-    warnings: planned.warnings,
+    warnings: sample.warnings,
+    land: report,
   }
+}
+
+///|
+priv struct PlanSample {
+  raw : Obj
+  grid : Grid?
+  explicit : Array[Json]
+  calls : Map[String, Obj]
+  edits : Array[Json]
+  items : Array[RoutedSlot]
+  warnings : Array[String]
+  land : Landscape?
+}
+
+///|
+fn Project::sample_plan(
+  self : Project,
+  input : Json,
+  book : @forge.Catalog,
+  capture? : (String, SharedSlots) -> Unit raise,
+) -> PlanSample raise {
+  let original = obj(
+    input, "plan", "format seed zones land assets spaces scene edits about namespace version",
+  )
+  let raw = original.copy()
+  let zones = value(raw, "zones")
+  let grid = if zones is Object(_) { Some(read_grid(zones)) } else { None }
+  let has_land = raw.contains("land")
+  if has_land &&
+    arr(raw, "assets", "plan").any(v => {
+      v is Object(def) && def.get("id") == Some("terrain")
+    }) {
+    raise @forge.Invalid("land reserves asset id terrain")
+  }
+  raw.remove("land")
+  raw.remove("zones")
+  let calls : Map[String, Obj] = Map([])
+  for item in arr(raw, "scene", "plan") {
+    let call = obj(item, "scene", "")
+    let name = identifier(call, "scene")
+    if !call.contains("rule") &&
+      !call.contains("slots") &&
+      !call.contains("follow") {
+      raise @forge.Invalid(name + ": world-plan expects rule, slots or follow")
+    }
+    if has_land && name == "terrain" {
+      raise @forge.Invalid("land reserves batch id terrain")
+    }
+    calls[name] = call
+  }
+  let edits = if raw.contains("edits") { arr(raw, "edits", "plan") } else { [] }
+  raw.remove("edits")
+  // Sample rules once. Keep only placements and their already resolved
+  // slot bounds until automatic seams (if requested) are known.
+  let inputs : Array[RoutedSlot] = []
+  fn collect(item : RoutedSlot) -> Unit raise {
+    if inputs.length() >= 200000 {
+      raise @forge.Invalid(
+        "world-plan: global root budget exceeded (200000 including followers), split the plan",
+      )
+    }
+    inputs.push(item)
+  }
+  let planned = assemble(
+    self.expand(Json::object(raw)),
+    book,
+    route=collect,
+    capture?,
+  ) catch {
+    @forge.Invalid(msg) if msg.contains("placement budget exceeded") =>
+      raise @forge.Invalid(
+        msg + " (max 20000 per rule, split the call or increase spacing)",
+      )
+    e => raise e
+  }
+  let land = if has_land {
+    guard grid is Some(region) else {
+      raise @forge.Invalid(
+        "land: provide zones as a grid with width, depth, rows and columns",
+      )
+    }
+    Some(landscape(original, region, inputs, calls))
+  } else {
+    None
+  }
+  let explicit = if grid is None { arr(original, "zones", "plan") } else { [] }
+  {
+    raw,
+    grid,
+    explicit,
+    calls,
+    edits,
+    items: inputs,
+    warnings: planned.warnings,
+    land,
+  }
+}
+
+///|
+/// Give host algorithms the actual reserved bounds, world poses and stable
+/// keys before filtering. No partitioning, mesh generation or edit replay.
+pub fn Project::land_candidates(
+  self : Project,
+  input : Json,
+  book : @forge.Catalog,
+) -> Json raise {
+  let sample = self.sample_plan(input, book)
+  guard sample.land is Some(field) else {
+    raise @forge.Invalid("expected land in source plan")
+  }
+  let (_, report) = field.place(sample.items, sample.calls, inspect=true)
+  report
 }

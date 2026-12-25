@@ -142,8 +142,9 @@ pub fn Project::locate(
   style? : Json,
 ) -> Json raise {
   let q = obj(
-    request, "locate", "text id under children in offset limit material batch",
+    request, "locate", "text id under children in offset limit material batch near",
   )
+  let near = read_near(q)
   let material = if q.contains("material") {
     Some(str(q, "material", "locate"))
   } else {
@@ -278,6 +279,12 @@ pub fn Project::locate(
       if branch is Some(m) && (!m.contains(id) || id == root) {
         continue
       }
+      if !narrowing && near is Some(area) {
+        let p = frame.apply(place.node.world.position)
+        if !area.contains(p.x, p.z) {
+          continue
+        }
+      }
       if !narrowing && batch != "" && place.batch != batch {
         continue
       }
@@ -355,6 +362,14 @@ pub fn Project::locate(
         "match": reason,
       }
       if row is Object(m) {
+        // Include the effective pose for nearby instances. Their common
+        // asset parameters alone do not describe sampled size or heading.
+        if !narrowing &&
+          near is Some(_) &&
+          transform_json(frame.compose(n.world)) is Object(pose) {
+          m["rotation"] = pose["rotation"]
+          m["scale"] = pose["scale"]
+        }
         if !narrowing && bindings.get(n.id) is Some(Object(binding)) {
           for field in ["material", "slot", "external", "version"] {
             if binding.get(field) is Some(v) {
@@ -422,6 +437,9 @@ pub fn Project::locate(
       "hits": page,
     }
     if result is Object(m) {
+      if near is Some(_) {
+        m["near"] = q["near"]
+      }
       if uncertain {
         m["uncertainLabels"] = true
       }

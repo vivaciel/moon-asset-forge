@@ -1,0 +1,79 @@
+# 地形、道路和跨区避让
+
+先确定整张地图的范围，再在同一个坐标系内铺地、选路、筛选摆位，最后才划加载区。相邻风景区可以共用一条路。只在全局计划中加 `land` 才启用这些步骤，以前的配方仍按原方式运行。
+
+| 要做什么 | 选现成做法 | 交给自己的算法 |
+| --- | --- | --- |
+| 地形 | `terrain` 选 `flat` 平地或 `hills` 起伏 | 用二维顶点高度数组替换 `terrain`，可从自动结果开始修 |
+| 道路 | 给两个端点，按整条路宽绕开禁区、保护对象和超限坡面 | 传 `mode: "line"` 和自己的折线，工具检查并铺到地表 |
+| 跨区避让 | `skip` 保留优先项，跳过冲突项。要逐个解决可选 `error` | 读 `--candidates` 的实际占地，用 `omit` 指定舍弃的键。需要自己完全决定间距时显式选 `off` |
+| 物件摆位 | [随机林地或规则格心](regions.md)，自动贴地 | [slots](slots.md) 可只接管一批，`absolute` 指定哪些批次已经给出了世界高度 |
+
+## 跑通一次
+
+在仓库根目录运行。示例只有一份树资产。两批野外树与一个指定树池共用起伏地面，路中间有禁区。
+
+```sh
+moon build --target native --debug
+forge=_build/native/debug/build/cmd/forge/forge.exe
+d=$(mktemp -d)
+"$forge" land --example > "$d/source.json"
+"$forge" overview "$d/source.json"
+"$forge" land "$d/source.json" --candidates > "$d/candidates.json"
+"$forge" world-plan "$d/source.json" "$d/v1"
+"$forge" world-build "$d/v1/world.json" "$d/mesh" r0c0
+"$forge" locate "$d/v1/world.json" --batch avenue --near 16 14 0.1
+```
+
+`overview` 只显示保留数、跳过数和前三处冲突。完整结果在 `v1/land.json`。每个 `skipped` 条目给出主件 ID 和首个阻挡原因，包括道路、禁区、其他主件或作者明确写的 `omit`。同一主件的跟随层一起移动或跳过。每个加载区额外生成一件 `terrain/区键`，所以 `world-plan` 的位置计数含地面，`land.json` 的保留数只计物件主槽。地形切片随区界改变。地形的长期修改保存在源高度表或生成脚本中。
+
+只要平地和自动避让时，在已有的[网格分区计划](world-plan.md)顶层写 `"land":{}`。也可以从下面的完整空地开始，逐步加 `assets` 和 `scene`。
+
+```json
+{
+  "format":1, "seed":7, "assets":[], "scene":[],
+  "zones":{"width":80,"depth":40,"columns":4,"rows":2},
+  "land":{"terrain":"hills","roads":[{"id":"main","points":[[1,21],[79,21]]}]}
+}
+```
+
+## 只接管想改的部分
+
+以下命令接着用前面的临时目录。让工具先算一版，把一个地形顶点抬高半米，给道路换一条折线，再让脚本额外留出一个空位。也可只复制展开结果中的 `terrain` 或某一条路到源计划，保持其他步骤自动求值。
+
+```sh
+"$forge" land "$d/source.json" --expand > "$d/editable.json"
+python3 - "$d" <<'PY'
+from pathlib import Path
+import json, sys
+d = Path(sys.argv[1])
+source = json.loads((d / "editable.json").read_text())
+land = source["land"]
+land["terrain"][1][2] += 0.5
+land["roads"][0]["points"] = [[1,7],[9,7],[9,3],[23,3],[23,7],[31,7]]
+land["omit"] = ["west/r0c0"]
+(d / "edited.json").write_text(json.dumps(source))
+PY
+"$forge" world-plan "$d/edited.json" "$d/v2"
+"$forge" world-pack "$d/v2/world.json" "$d/pack" r0c0
+```
+
+`--expand` 得到完整源计划的副本，里面的高度和路线都已显式化，植物分布规则仍可改。多格路径输出经过的格心。若想让道路随新地形重新选择，保留原始两端点和自动模式。完整数组可能很大，建议重定向到新文件让脚本处理。
+
+`--candidates` 返回按优先级排列的主件，每项含 `id`、`asset`、世界姿态 `world`、含预留与跟随层的水平范围 `bounds` 和 `blockedBy`。可以自己排序、检测圆形或多边形碰撞，输出要舍弃的主件完整 ID 到 `land.omit`。只想额外禁种时保留默认避让。选择 `avoid: "off"` 后，物件与道路、禁区、其他物件之间的避让全归调用者，预留、ID、失效编辑、分区边界和预算检查仍生效。候选查询在分区及完整实例回放之前结束，最终以 `world-plan` 成功为准。
+
+MoonBit 调用同一组 API。用 `project.expand_land(input, book)` 取可改的源，用 `project.land_candidates(input, book)` 查候选，最终交给 `project.world_plan(input, book)`。需要独立取样时可用 [Surface](../library/land/surface.mbt) 的 `height(x,z)`。可编译示例见 [land_test.mbt](../tests/land_test.mbt)。
+
+## 参数和边界
+
+- `zones` 采用矩形网格对象，`position` 为世界起点，单位米。地形和道路合用固定分辨率，加载区行列数独立。开启 `land` 时为地面保留 `terrain` 这个资产名和摆位名。每区只携带自己的高度样本，跨界三角形按实际区界裁切。
+- `step` 默认 2 米，按宽和深分别向上取整格数。`hills` 的 `relief` 默认 3 米。自带高度表时去掉这两个字段，列沿 +X，行沿 +Z，数值相对起点 Y，单位米，范围 −4000 到 4000。一个格子由四个相邻顶点决定。每轴最多 2048 格，全局最多 262,144 格。还需满足[每区节点及导出预算](world-plan.md)。
+- 物件保持竖直，主锚点沿 Y 贴到同一三角面，原 Y 作为额外高度偏移。`absolute` 是使用绝对世界 Y 的主批次 ID 列表。跟随层保留与主件的相对姿态。大建筑不会自动削平山坡，桥、洞穴、悬挑和多层道路需另建部件。
+- 道路 `points` 为世界 `[x,z]` 数组。两个端点默认 `auto`，多个控制点默认 `line`。路径对齐地格，自动模式先尝试直连，受阻后找上下左右连通的最少格数路径。多条路允许交叉。`width` 单位米，默认一格，向上覆盖到足够宽的奇数格。斜路会有阶梯，减小 `step` 可细化。路面与地形共用三角面，可用 `color` 和 `roadColor` 改顶点色。没有生成导航网格。
+- `maxGrade` 可选，按每格两个三角面中较大的坡度筛选。0.2 表示每水平 1 米最多升高 0.2 米。起终点放不下整条路宽、没有可行路线或自写折线穿越禁区都会报错。
+- `blocks` 是世界坐标矩形列表，每项为 `[最小X,最小Z,最大X,最大Z]`，覆盖相交的地格。`protect` 中的主批次优先，自动选路也避开它们。保护对象相互冲突时拒绝。其他物件按源顺序判断，`gap` 为非负净距，默认 0 米。按声明的占地或预留在 XZ 平面取轴对齐包围框，旋转物件和圆形物件可能被保守地多留空间。不同高度仍会相互阻挡。
+- 修改道路、地面或优先级后，已编辑目标被剔除会触发失效检查。换加载区但保留同一棵树时，按 [accept 与 rebuild](accept.md) 继续。已保存的精修不会自动转给附近另一棵树。
+
+## 回归
+
+`python3 scripts/land_test.py` 从 4 份区内 OBJ 还原世界三角面，核对 512 平方米地面、72 平方米路面、区界顶点高度和物件落点。另测脚本改选另一侧的物件、严格冲突、无路可走和 4 区改 2 区后的单件精修。128 区压力测试复用原散布输入，24,648 个候选跳过 681 个，保留的 23,967 件逐项核对 XZ、朝向、缩放、资产和种子。此处测的是离线工具。

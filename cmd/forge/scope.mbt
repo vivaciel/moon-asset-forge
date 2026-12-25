@@ -186,7 +186,7 @@ fn save_trial(
       "obj": dir + "/preview/scene.obj",
       "pack": dir + "/preview/pack.json",
     }
-    r["next"] = ["focus-apply", dir]
+    r["next"] = trial_next(dir, c)
     r["unchecked"] = ["full-pack", "visibility"]
     reply(report, details)
   }

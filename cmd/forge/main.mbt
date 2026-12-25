@@ -63,6 +63,16 @@ fn dispatch(args : Array[String], details : ReplyFile?) -> Unit raise {
       println(report.stringify(escape_slash=false))
     }
     [_, "slots", "--example"] => slots_example(book)
+    [_, "slots", file, batch] => {
+      let result = discover(missing=[]).materialize_slots(
+        read(file),
+        batch,
+        book,
+      )
+      println(result.stringify(escape_slash=false))
+    }
+    [_, "slots", ..] =>
+      raise @core.Invalid("slots --example | slots FILE BATCH")
     [_, "help"] | [_, "--help"] | [_, "locate", "--help"] => locate_help()
     [_, "search", text] if !text.has_prefix("--") => search(book, text, 0)
     [_, "search", text, "--offset", n] if !text.has_prefix("--") =>
@@ -179,8 +189,26 @@ fn dispatch(args : Array[String], details : ReplyFile?) -> Unit raise {
     [_, "world-preserve", .. args] => world_preserve(book, args)
     [_, "world-audit", before, after, .. flags] =>
       world_audit(book, before, after, flags)
+    [_, "land", "--example"] =>
+      println(land_example().stringify(escape_slash=false))
+    [_, "land", file, "--expand"] =>
+      println(
+        discover(missing=[])
+        .expand_land(read(file), book)
+        .stringify(escape_slash=false),
+      )
+    [_, "land", file, "--candidates"] => {
+      let report = discover(missing=[]).land_candidates(read(file), book)
+      println(report.stringify(escape_slash=false))
+    }
+    [_, "land", ..] =>
+      raise @core.Invalid(
+        "land --example | land FILE --expand | land FILE --candidates | world-plan FILE NEW",
+      )
     [_, "world-plan", "--example"] =>
       println(world_plan_example().stringify(escape_slash=false))
+    [_, "world-plan", "--grid-example"] =>
+      println(world_plan_example(grid=true).stringify(escape_slash=false))
     [_, "world-plan", file, dir] => world_plan(book, file, dir)
     [_, "world", file, dir] => world_export(book, file, dir, None, false, draft)
     [_, "world", file, dir, key] =>

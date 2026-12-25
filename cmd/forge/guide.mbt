@@ -21,7 +21,7 @@ fn plan_report(
     None => discover(missing=[])
   }
   let plan = source.world_plan(data, book)
-  {
+  let info : @core.Params = {
     "kind": "plan",
     "geometry": false,
     "zones": plan.recipes.length(),
@@ -33,6 +33,31 @@ fn plan_report(
     "next": ["world-plan", file, "NEW"],
     "trace": ["trace", file, "ID"],
     "locate": ["locate", "NEW/world.json", "关键词"],
+  }
+  if plan.land is Some(Object(m)) && m["skipped"] is Array(rows) {
+    info["land"] = {
+      "kept": m["kept"],
+      "skipped": rows.length(),
+      "first": rows[:rows.length().min(3)].to_owned(),
+      "inspect": ["land", file, "--candidates"],
+    }
+  }
+  Json::object(info)
+}
+
+///|
+/// Offer a replayable adoption for recipe and plan edits. Manual worlds
+/// have no global plan to adopt into and swaps need the copy workflow.
+fn trial_next(dir : String, context : @core.Params) -> Json {
+  if @fs.path_exists(dir + "/swap.json") ||
+    (
+      context.get("zone") is Some(String(_)) &&
+      context.get("file") is Some(String(file)) &&
+      !@fs.path_exists(folder(file) + "plan.json")
+    ) {
+    ["focus-apply", dir]
+  } else {
+    ["accept", dir, "ORIGINAL_PACK", "NEW"]
   }
 }
 
@@ -56,7 +81,7 @@ fn guide(book : @core.Catalog, file : String?) -> Unit raise {
           "scope": target,
           "zone": c.get_or_default("zone", Json::null()),
           "status": "workspace",
-          "next": ["accept", path, "ORIGINAL_PACK", "NEW"],
+          "next": trial_next(path, c),
           "more": "docs/accept.md",
         }
         println(hint.stringify(escape_slash=false))
@@ -89,7 +114,26 @@ fn guide(book : @core.Catalog, file : String?) -> Unit raise {
     "discover": ["search 关键词", "show ID --brief", "show ID --example"],
     "build": [
       "overview FILE", "pack FILE DIR", "slots --example", "world-plan --example",
+      "world-plan --grid-example",
     ],
+    "land": {
+      "start": "land --example",
+      "terrain": "flat | hills | 高度二维数组",
+      "roads": "auto 绕开 blocks | line 按控制点铺路",
+      "avoid": "skip 跳过冲突 | error 拒绝冲突 | off 用自己的选择",
+      "edit": "land FILE --expand",
+      "inspect": "land FILE --candidates",
+      "build": "world-plan FILE NEW",
+      "more": "docs/land.md",
+    },
+    "placement": {
+      "wild": "show forge/field@1 --example",
+      "regular": "show forge/mask@1 --example",
+      "custom": "slots --example",
+      "customize": "slots FILE BATCH",
+      "register": "docs/authoring.md",
+      "more": "docs/regions.md",
+    },
     "observe": [
       "python3 scripts/observe.py PACK --camera CAM --watch ID --brief", "locate FILE 关键词",
       "locate FILE --id ID --save PICK",
@@ -133,8 +177,8 @@ fn guide(book : @core.Catalog, file : String?) -> Unit raise {
       ]
       report["observe"] = [
         "python3 scripts/observe.py PACK --camera CAM --world FILE --watch ZONE/ID --brief",
-        "locate FILE 关键词", "locate FILE --id ID --save PICK", "重名加 --zone KEY",
-        "world-find FILE ZONE --id ID", "trace PLAN ID",
+        "locate FILE 关键词", "locate FILE --id ID --save PICK", "locate FILE --near X Z RADIUS",
+        "重名加 --zone KEY", "world-find FILE ZONE --id ID", "trace PLAN ID",
       ]
       report["next"] = ["locate", path, "关键词"]
     } else {

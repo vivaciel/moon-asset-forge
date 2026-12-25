@@ -59,9 +59,12 @@ pub fn Project::capture_world(Self, @json.Json, World, World, (String) -> @json.
 pub fn Project::collect(Self, @json.Json, String, Array[String], Map[String, @moon_asset_forge.Entry]) -> @json.Json raise
 pub fn Project::discover(Self, String, Map[String, @moon_asset_forge.Entry], kept? : Array[Map[String, @json.Json]], offset? : Int32) -> @json.Json raise
 pub fn Project::expand(Self, @json.Json) -> @json.Json raise
+pub fn Project::expand_land(Self, @json.Json, Map[String, @moon_asset_forge.Entry]) -> @json.Json raise
 pub fn Project::keep(Self, Scene, @json.Json, @json.Json, String, Map[String, @moon_asset_forge.Entry], style? : @json.Json, edit? : @json.Json) -> @json.Json raise
+pub fn Project::land_candidates(Self, @json.Json, Map[String, @moon_asset_forge.Entry]) -> @json.Json raise
 pub fn Project::locate(Self, Scene, @json.Json, Map[String, @moon_asset_forge.Entry], @json.Json, zone? : Zone, labels? : @json.Json, roles? : @json.Json, members? : Bool, style? : @json.Json) -> @json.Json raise
 pub fn Project::locate_world(Self, World, Map[String, @moon_asset_forge.Entry], @json.Json, (String) -> @json.Json raise, labels? : @json.Json, roles? : @json.Json) -> @json.Json raise
+pub fn Project::materialize_slots(Self, @json.Json, String, Map[String, @moon_asset_forge.Entry]) -> @json.Json raise
 pub fn Project::new() -> Self
 pub fn Project::preserve_recipe(Self, @json.Json, @json.Json, Map[String, @moon_asset_forge.Entry]) -> (@json.Json, @json.Json) raise
 pub fn Project::preserve_world(Self, @json.Json, @json.Json, Map[String, @moon_asset_forge.Entry]) -> PreservedWorld raise
@@ -124,6 +127,7 @@ pub struct WorldPlan {
   positions : Int32
   instances : Int32
   warnings : Array[String]
+  land : @json.Json?
 }
 
 pub struct Zone {

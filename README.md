@@ -6,9 +6,13 @@ MoonAssetForge 是给 Coding Agent 用的 MoonBit 三维建造工具。先从项
 
 **第一次接手项目**　先用 [search](docs/search.md) 查项目、规则和作者收录的版本。运行 `moon run cmd/forge --target native -- search 沿路`，按返回的 `next` 取可运行配方。搜 `search 海蓝坐垫` 可以找到上一位作者调过的餐椅。用 `place` 放入新场景，用 `borrow` 改当前选择，用 [adopt](docs/adopt.md) 让整条规则今后也用这一版。多层资产要一起移动，在后续摆位写 [follow](docs/layers.md) 共用前一条规则的位置。详见[跨场景使用](docs/handoff.md)。
 
+**先搭地形和道路**　运行 `moon run cmd/forge --target native -- land --example` 取[整图规划输入](docs/land.md)。起伏地面能自动采样，给道路两个端点可绕开禁区和保护对象。也能单独接管高度表、折线或跨区避让，再用 `world-plan` 输出各区。
+
+**按区域布置**　运行 `moon run cmd/forge --target native -- search 野外`，跟随 `next` 取[同一份树在山坡、河岸、街道的三种用法](docs/regions.md)。只给矩形和资产可自动散布。要接管其中一批，用 `forge slots FILE BATCH` 把这一批展开成可编辑点位，其他批次保留规则。
+
 **自己算位置**　运行 `forge slots --example`。用[带键点位](docs/slots.md)传入任意算法的坐标和朝向，继续用项目资产、混排、跟随和局部编辑。
 
-**跨区连续排布**　用 `forge world-plan --example` 取带 zones 的全路配方，`forge world-plan PLAN.json NEW` 输出[可独立构建的分区](docs/world-plan.md)。
+**跨区连续排布**　用 `forge world-plan --grid-example` 取自动分区示例，用 `forge locate WORLD --near X Z R` 只查附近。用 `forge world-plan --example` 取带 zones 的全路配方，`forge world-plan PLAN.json NEW` 输出[可独立构建的分区](docs/world-plan.md)。
 
 **续接精修**　普通配方或全局计划用 `try-edit PICK @PATCH WORK --brief DETAIL`，核对后 [accept WORK ORIGINAL_PACK NEW](docs/accept.md)。用 `guide NEW` 查新选择和记录，脚本下次重建用 `rebuild NEW/record.json NEXT_INPUT OUT`。已有世界副本看 [world-preserve](docs/preserve.md)。
 
@@ -171,6 +175,9 @@ python3 scripts/world_keep_test.py
 python3 scripts/adopt_test.py
 python3 scripts/slots_test.py
 python3 scripts/world_plan_test.py
+python3 scripts/grid_test.py
+python3 scripts/field_test.py
+python3 scripts/land_test.py
 python3 scripts/drift_test.py
 python3 scripts/preserve_test.py
 python3 scripts/refinement.py

@@ -11,8 +11,20 @@ pub fn Project::locate_world(
   roles~ : Json = {},
 ) -> Json raise {
   let q = obj(
-    request, "locate world (use --zone KEY for local filters)", "text id offset limit batch",
+    request, "locate world (use --zone KEY for local filters)", "text id offset limit batch near",
   )
+  let near = read_near(q)
+  let mut scanned = 0
+  // Validate even when no manifest rectangle intersects the search.
+  if q.contains("id") {
+    ignore(str(q, "id", "locate"))
+    if q.contains("text") {
+      raise @forge.Invalid("use either id or text")
+    }
+  }
+  if q.contains("batch") {
+    ignore(str(q, "batch", "locate"))
+  }
   let offset = page_number(q, "offset", 0, 0, 81920000)
   let limit = page_number(q, "limit", 5, 1, 100)
   let names : Map[String, Obj] = Map([])
@@ -50,6 +62,10 @@ pub fn Project::locate_world(
   let templates : Map[String, (Json, Json)] = Map([])
   let subquery = q.copy()
   for z in world.zones {
+    if near is Some(area) && !area.intersects(z) {
+      continue
+    }
+    scanned += 1
     let (raw, data) = match templates.get(z.file) {
       Some(pair) => pair
       None => {
@@ -126,6 +142,10 @@ pub fn Project::locate_world(
     "staleLabels": stale,
     "geometry": false,
     "hits": page,
+  }
+  if near is Some(_) {
+    report["near"] = q["near"]
+    report["scannedZones"] = Json::number(scanned.to_double())
   }
   if remaining > 0 {
     report["nextOffset"] = Json::number((offset + page.length()).to_double())

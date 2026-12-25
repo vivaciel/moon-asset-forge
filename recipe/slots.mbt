@@ -88,3 +88,61 @@ fn read_slots(
   checked_slots(items, path)
   items
 }
+
+///|
+/// Fold the full space and placement frame into the poses once. Keep
+/// asset choices, seed, overrides and reservations on the original call.
+fn slot_call(source : Obj, items : Array[@forge.Placement]) -> Json raise {
+  let call = source.copy()
+  for
+    key in [
+      "position", "yaw", "pitch", "scale", "rule", "params", "space", "width", "depth",
+    ] {
+    call.remove(key)
+  }
+  call["slots"] = slots_json(items)
+  Json::object(call)
+}
+
+///|
+/// Return an editable copy of one top-level rule in a recipe or global plan.
+/// Capture its evaluated poses before refinement, including an empty plan.
+/// Do not expand references or freeze the other rules in the returned source.
+pub fn Project::materialize_slots(
+  self : Project,
+  input : Json,
+  batch : String,
+  book : @forge.Catalog,
+) -> Json raise {
+  let source = obj(input, "slots", "").copy()
+  let scene = arr(source, "scene", "slots").copy()
+  let mut found = false
+  fn capture(name : String, plan : SharedSlots) -> Unit raise {
+    if name != batch {
+      return
+    }
+    for i, row in scene {
+      if row is Object(call) && call.get("id") == Some(Json::string(name)) {
+        scene[i] = slot_call(
+          call,
+          plan.slots.map(item => {
+            ..item,
+            pose: plan.frame.compose(item.pose),
+          }),
+        )
+        found = true
+        return
+      }
+    }
+  }
+  if source.contains("zones") {
+    ignore(self.plan_with_capture(input, book, capture~))
+  } else {
+    ignore(assemble(self.expand(input), book, capture~))
+  }
+  if !found {
+    raise @forge.Invalid("slots: expected a top-level rule id, got " + batch)
+  }
+  source["scene"] = Json::array(scene)
+  Json::object(source)
+}

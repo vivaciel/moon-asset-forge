@@ -159,7 +159,8 @@ fn assemble(
   data : Json,
   book : @forge.Catalog,
   replay? : (String, String, Invocation),
-  route? : (String, @forge.Placement, String, Int32) -> Unit raise,
+  route? : (RoutedSlot) -> Unit raise,
+  capture? : (String, SharedSlots) -> Unit raise,
 ) -> Scene raise {
   let root = obj(
     data, "recipe", "format seed seedScope assets scene edits about namespace version spaces refine",
@@ -290,6 +291,9 @@ fn assemble(
       base,
       route?,
     )
+    if capture is Some(emit) && child.layout is Some(_) {
+      emit(child.name, plans[child.name])
+    }
   }
   for id, r in scene.refinements.singles {
     raise @forge.Invalid(r.path + ".id: stale placement " + id)

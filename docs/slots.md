@@ -2,6 +2,10 @@
 
 一条 `scene` 摆位或组合里的一个 `children` 可以直接填写 `slots`。把外部脚本算出来的键和姿态放在这个数组里，照常用 `asset` 或带 `reserve` 的 `mix` 选型。多层共享位置用 [follow](layers.md)，顶层单资产批次也可以用 [adopt](adopt.md) 引入精修版本。
 
+## 从现成规则接手
+
+`forge slots FILE BATCH > NEW.json` 接受普通配方或带 zones 的源计划，返回一份完整副本。只把指定顶层规则展开成带键点位，合并空间和批次的变换，保留选型、预留、跟随、种子和编辑。其他规则仍可改参数。输入已有 slots 时直接改数组，跟随层要改主层。请另存，避免重定向截断原稿。MoonBit 对应 `project.materialize_slots(input, batch, book)`。见[从默认散布到只动一棵](regions.md)。
+
 ## 从现有命令接入脚本
 
 ```sh

@@ -207,23 +207,34 @@ fn Zone::check_footprint(
   b : @forge.Footprint,
   path : String,
 ) -> Unit raise {
+  if !footprint_inside(t, b, path, p => inside(p, self.area)) {
+    raise @forge.Invalid(path + ": outside zone")
+  }
+}
+
+///|
+/// Share the support points between automatic partitioning and final
+/// per-node validation, including tilted cylinders and scaled boxes.
+fn footprint_inside(
+  t : @forge.Transform,
+  b : @forge.Footprint,
+  path : String,
+  contains : (@forge.Vec) -> Bool,
+) -> Bool raise {
   t.validate(path)
   if b.size is Some(s) {
     for x in [-s.x / 2, s.x / 2] {
       for y in [0.0, s.y] {
         for z in [-s.z / 2, s.z / 2] {
-          if !inside(t.apply(@forge.vec(x, y, z)), self.area) {
-            raise @forge.Invalid(path + ": outside zone")
+          if !contains(t.apply(@forge.vec(x, y, z))) {
+            return false
           }
         }
       }
     }
   } else if b.radius is Some(r) {
     if b.cylinder_height is Some(h) {
-      if !t.cylinder_inside(r, h, p => inside(p, self.area)) {
-        raise @forge.Invalid(path + ": outside zone")
-      }
-      return
+      return t.cylinder_inside(r, h, contains)
     }
     if t.axis.x.abs() + t.axis.z.abs() > 1.0e-8 {
       raise @forge.Invalid(
@@ -232,11 +243,12 @@ fn Zone::check_footprint(
     }
     for sign in [-1.0, 1.0] {
       let delta = sign * t.scale * r
-      if !inside(t.position.plus(@forge.vec(delta, 0, delta)), self.area) {
-        raise @forge.Invalid(path + ": outside zone")
+      if !contains(t.position.plus(@forge.vec(delta, 0, delta))) {
+        return false
       }
     }
   }
+  true
 }
 
 ///|

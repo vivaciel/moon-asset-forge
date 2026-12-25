@@ -1,0 +1,290 @@
+///|
+priv struct Landscape {
+  surface : @land.Surface
+  options : Obj
+  boxes : Map[String, Occupied]
+}
+
+///|
+fn landscape(
+  raw : Obj,
+  grid : Grid,
+  inputs : Array[RoutedSlot],
+  calls : Map[String, Obj],
+) -> Landscape raise {
+  let m = obj(
+    value(raw, "land"),
+    "land",
+    "terrain step relief roads maxGrade blocks gap avoid protect omit absolute color roadColor",
+  )
+  let terrain = m.get_or_default("terrain", "flat")
+  if terrain is Array(_) && (m.contains("step") || m.contains("relief")) {
+    raise @forge.Invalid(
+      "land: the supplied height grid already defines step and relief",
+    )
+  }
+  let surface = @land.Surface::new(
+    grid.origin,
+    grid.width,
+    grid.depth,
+    seed(raw, "plan"),
+    terrain~,
+    step=@forge.number(m.get_or_default("step", 2), "land.step", 0.01, 200000),
+    relief=@forge.number(m.get_or_default("relief", 3), "land.relief", 0, 4000),
+  )
+  if m.contains("blocks") {
+    surface.block(arr(m, "blocks", "land"))
+  }
+  let boxes = grid.envelopes(inputs, calls)
+  let result : Landscape = { surface, options: m, boxes, }
+  let max_grade = m
+    .get("maxGrade")
+    .map(v => @forge.number(v, "land.maxGrade", 0, 10000))
+  if m.contains("roads") {
+    let keepout : Array[Json] = []
+    let fixed = result.names("protect", calls)
+    let gap = @forge.number(m.get_or_default("gap", 0), "land.gap", 0, 10000)
+    for item in inputs {
+      if fixed.contains(item.batch) {
+        let b = boxes[item.batch + "/" + item.item.key]
+        keepout.push([
+          (b.left - gap).max(grid.origin.x),
+          (b.back - gap).max(grid.origin.z),
+          (b.right + gap).min(grid.origin.x + grid.width),
+          (b.front + gap).min(grid.origin.z + grid.depth),
+        ])
+      }
+    }
+    surface.pave(arr(m, "roads", "land"), keepout~, max_grade?)
+  }
+  result
+}
+
+///|
+/// Make just the sampled heights and routed roads explicit. The rest of
+/// the input stays procedural, including placement and avoidance.
+pub fn Project::expand_land(
+  self : Project,
+  input : Json,
+  book : @forge.Catalog,
+) -> Json raise {
+  let raw = obj(input, "plan", "").copy()
+  guard self.sample_plan(input, book).land is Some(land) else {
+    raise @forge.Invalid("expected land in source plan")
+  }
+  let options = land.options.copy()
+  options.remove("step")
+  options.remove("relief")
+  let result = obj(land.surface.expanded(), "surface", "")
+  options["terrain"] = result["terrain"]
+  options["roads"] = result["roads"]
+  raw["land"] = Json::object(options)
+  Json::object(raw)
+}
+
+///|
+fn Landscape::names(
+  self : Landscape,
+  name : String,
+  calls : Map[String, Obj],
+) -> Map[String, Bool] raise {
+  let result = Map([])
+  if self.options.contains(name) {
+    for entry in arr(self.options, name, "land") {
+      guard entry is String(id) && !result.contains(id) else {
+        raise @forge.Invalid("land." + name + ": expected unique names")
+      }
+      if name != "omit" {
+        guard calls.get(id) is Some(call) && !call.contains("follow") else {
+          raise @forge.Invalid(
+            "land." + name + ": expected a leader batch, got " + id,
+          )
+        }
+      }
+      result[id] = true
+    }
+  }
+  result
+}
+
+///|
+priv struct Clearance {
+  surface : @land.Surface
+  occupied : Map[Int32, Array[Occupied]]
+  gap : Double
+  mut work : Int32
+}
+
+///|
+/// Compare reservations in world XZ, independent of which zone will own
+/// the anchor. Only inspect buckets touched by the expanded footprint.
+fn Clearance::conflict(self : Clearance, b : Occupied) -> String? raise {
+  let s = self.surface
+  let gap = self.gap
+  let l = b.left - gap
+  let r = b.right + gap
+  let t = b.back - gap
+  let end = b.front + gap
+  for j in s.row(t)..<(s.row(end) + 1) {
+    for i in s.column(l)..<(s.column(r) + 1) {
+      self.work += 1
+      if self.work > 32000000 {
+        raise @forge.Invalid(
+          "land: clearance budget exceeded, adjust step or split plan",
+        )
+      }
+      let name = s.obstacle(i, j)
+      let x = s.origin.x + i.to_double() * s.dx
+      let z = s.origin.z + j.to_double() * s.dz
+      if name != "" &&
+        l < x + s.dx - 1.0e-8 &&
+        r > x + 1.0e-8 &&
+        t < z + s.dz - 1.0e-8 &&
+        end > z + 1.0e-8 {
+        return Some(name)
+      }
+      if self.occupied.get(j * s.nx + i) is Some(bucket) {
+        self.work += bucket.length()
+        for other in bucket {
+          if l < other.right - 1.0e-8 &&
+            r > other.left + 1.0e-8 &&
+            t < other.front - 1.0e-8 &&
+            end > other.back + 1.0e-8 {
+            return Some(other.id)
+          }
+        }
+      }
+    }
+  }
+  for j in s.row(b.back)..<(s.row(b.front) + 1) {
+    for i in s.column(b.left)..<(s.column(b.right) + 1) {
+      let n = j * s.nx + i
+      let bucket = self.occupied.get_or_default(n, [])
+      bucket.push(b)
+      self.occupied[n] = bucket
+    }
+  }
+  None
+}
+
+///|
+/// Process protected batches first. Keep source order in the output.
+/// Do not change any key, angle, random choice or per-instance branch.
+fn Landscape::place(
+  self : Landscape,
+  inputs : Array[RoutedSlot],
+  calls : Map[String, Obj],
+  inspect~ : Bool = false,
+) -> (Array[RoutedSlot], Json) raise {
+  let s = self.surface
+  let m = self.options
+  let policy = m.get_or_default("avoid", "skip")
+  if policy != "skip" && policy != "error" && policy != "off" {
+    raise @forge.Invalid("land.avoid: use skip, error or off")
+  }
+  let fixed = self.names("protect", calls)
+  let absolute = self.names("absolute", calls)
+  let omit = self.names("omit", calls)
+  let boxes = self.boxes
+  let index : Clearance = {
+    surface: s,
+    gap: @forge.number(m.get_or_default("gap", 0), "land.gap", 0, 10000),
+    occupied: Map([]),
+    work: 0,
+  }
+  let shifts : Map[String, Double] = Map([])
+  let skipped : Array[Json] = []
+  let candidates : Array[Json] = []
+  for priority in [true, false] {
+    for input in inputs {
+      let { batch, item, .. } = input
+      if fixed.contains(batch) != priority || calls[batch].contains("follow") {
+        continue
+      }
+      let id = batch + "/" + item.key
+      let b = boxes[id]
+      let p = item.pose.position
+      let y = if absolute.contains(batch) { 0.0 } else { s.height(p.x, p.z) }
+      let reason = if omit.contains(id) {
+        omit.remove(id)
+        Some("omit")
+      } else if policy == "off" {
+        None
+      } else {
+        index.conflict(b)
+      }
+      if inspect {
+        let world = { ..item.pose, position: @forge.vec(p.x, p.y + y, p.z), }
+        candidates.push({
+          "id": id,
+          "asset": input.asset,
+          "world": transform_json(world),
+          "bounds": [b.left, b.back, b.right, b.front],
+          "blockedBy": reason.map(Json::string).unwrap_or(Json::null()),
+        })
+      }
+      if reason is Some(by) {
+        if !inspect && (priority || (policy == "error" && by != "omit")) {
+          raise @forge.Invalid("land: " + id + " conflicts with " + by)
+        }
+        skipped.push({ "id": id, "blockedBy": by })
+      } else {
+        shifts[id] = y
+      }
+    }
+  }
+  for name, _ in omit {
+    raise @forge.Invalid("land.omit: missing leader " + name)
+  }
+  let kept = []
+  for input in inputs {
+    let { batch, item, .. } = input
+    let leader = match calls[batch].get("follow") {
+      Some(String(name)) => name
+      _ => batch
+    }
+    if shifts.get(leader + "/" + item.key) is Some(y) {
+      let p = item.pose.position
+      let pose = { ..item.pose, position: @forge.vec(p.x, p.y + y, p.z), }
+      kept.push({ ..input, item: { ..item, pose, }, })
+    }
+  }
+  let report : Obj = {
+    "columns": s.nx,
+    "rows": s.nz,
+    "cell": [s.dx, s.dz],
+    "kept": shifts.length(),
+    "skipped": skipped,
+    "avoid": policy,
+  }
+  if inspect {
+    report["candidates"] = Json::array(candidates)
+  }
+  (kept, Json::object(report))
+}
+
+///|
+fn Landscape::ground(self : Landscape, zone : Zone) -> (Json, Json) raise {
+  let (position, tile) = self.surface.tile(
+    zone.frame.position,
+    zone.area.width,
+    zone.area.depth,
+  )
+  let params : Obj = { "tile": tile }
+  for name in ["color", "roadColor"] {
+    if self.options.get(name) is Some(color) {
+      params[name] = color
+    }
+  }
+  let asset : Json = {
+    "id": "terrain",
+    "source": "forge/terrain@1",
+    "params": Json::object(params),
+  }
+  let call : Json = {
+    "id": "terrain",
+    "asset": "terrain",
+    "slots": [{ "key": zone.id, "position": position.to_json() }],
+  }
+  (asset, call)
+}

@@ -1,0 +1,37 @@
+// Generated file, DON'T EDIT IT
+package "vivaciel/moon_asset_forge/library/land"
+
+import {
+  "moonbitlang/core/json",
+  "vivaciel/moon_asset_forge",
+}
+
+// Values
+pub fn register(Map[String, @moon_asset_forge.Entry]) -> Unit raise
+
+// Errors
+
+// Types and methods
+pub struct Surface {
+  origin : @moon_asset_forge.Vec
+  width : Double
+  depth : Double
+  nx : Int32
+  nz : Int32
+  dx : Double
+  dz : Double
+  // private fields
+}
+pub fn Surface::block(Self, Array[@json.Json]) -> Unit raise
+pub fn Surface::column(Self, Double) -> Int32
+pub fn Surface::expanded(Self) -> @json.Json
+pub fn Surface::height(Self, Double, Double) -> Double raise
+pub fn Surface::new(@moon_asset_forge.Vec, Double, Double, Int32, terrain? : @json.Json, step? : Double, relief? : Double) -> Self raise
+pub fn Surface::obstacle(Self, Int32, Int32) -> String
+pub fn Surface::pave(Self, Array[@json.Json], keepout? : Array[@json.Json], max_grade? : Double) -> Unit raise
+pub fn Surface::row(Self, Double) -> Int32
+pub fn Surface::tile(Self, @moon_asset_forge.Vec, Double, Double) -> (@moon_asset_forge.Vec, @json.Json) raise
+
+// Type aliases
+
+// Traits

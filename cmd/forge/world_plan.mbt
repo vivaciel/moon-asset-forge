@@ -1,6 +1,6 @@
 ///|
-fn world_plan_example() -> Json {
-  {
+fn world_plan_example(grid~ : Bool = false) -> Json {
+  let data : @core.Params = {
     "format": 1,
     "seed": 42,
     "assets": [
@@ -36,6 +36,10 @@ fn world_plan_example() -> Json {
       },
     ],
   }
+  if grid {
+    data["zones"] = { "width": 12, "depth": 4, "rows": 1, "columns": 3 }
+  }
+  Json::object(data)
 }
 
 ///|
@@ -59,6 +63,9 @@ fn write_plan(
   for name, recipe in plan.recipes {
     save_new(dir + "/" + name, recipe)
   }
+  if plan.land is Some(report) {
+    save_new(dir + "/land.json", report)
+  }
   let file = dir + "/world.json"
   save_new(file, plan.world)
   let summary : Json = {
@@ -73,6 +80,12 @@ fn write_plan(
     "warnings": plan.warnings[:plan.warnings.length().min(3)].to_owned(),
     "warningCount": plan.warnings.length(),
     "next": ["world", file, dir + "/layout"],
+  }
+  if plan.land is Some(Object(report)) &&
+    report["skipped"] is Array(skipped) &&
+    summary is Object(m) {
+    m["land"] = Json::string(dir + "/land.json")
+    m["skipped"] = Json::number(skipped.length().to_double())
   }
   summary
 }
