@@ -4,6 +4,8 @@ priv struct Landscape {
   options : Obj
   boxes : Map[String, Occupied]
   moves : Obj
+  intents : Map[String, Intent]
+  edited : Map[String, String]
 }
 
 ///|
@@ -17,7 +19,7 @@ fn landscape(
   let m = obj(
     value(raw, "land"),
     "land",
-    "terrain step relief roads maxGrade blocks gap avoid protect omit absolute color roadColor",
+    "terrain step relief roads maxGrade blocks gap avoid protect omit absolute color roadColor intent",
   )
   let terrain = m.get_or_default("terrain", "flat")
   if terrain is Array(_) && (m.contains("step") || m.contains("relief")) {
@@ -38,7 +40,14 @@ fn landscape(
     surface.block(arr(m, "blocks", "land"))
   }
   let boxes = grid.envelopes(inputs, calls)
-  let result : Landscape = { surface, options: m, boxes, moves, }
+  let result : Landscape = {
+    surface,
+    options: m,
+    boxes,
+    moves,
+    intents: read_intents(m, calls, boxes),
+    edited: edited_leaders(raw, calls),
+  }
   let fixed = result.names("protect", calls)
   let max_grade = m
     .get("maxGrade")
@@ -209,6 +218,7 @@ fn Landscape::place(
   calls : Map[String, Obj],
   inspect~ : Bool = false,
   page? : LandPage,
+  review~ : LandReview = LandReview::new(),
 ) -> (Array[RoutedSlot], Json) raise {
   let s = self.surface
   let m = self.options
@@ -226,6 +236,7 @@ fn Landscape::place(
     occupied: Map([]),
     work: 0,
   }
+  let mut failure = ""
   let shifts : Map[String, Double] = Map([])
   let skipped : Array[Json] = []
   let candidates : Array[Json] = []
@@ -249,6 +260,19 @@ fn Landscape::place(
         index.conflict(b)
       }
       let reason = blocker.map(o => o.id)
+      let intent = if self.intents.contains(id) {
+        self.intents.get(id)
+      } else {
+        self.intents.get(batch)
+      }
+      let required = priority ||
+        self.moves.contains(id) ||
+        self.edited.contains(id) ||
+        (match intent {
+          Some(rule) => rule.required
+          None => policy == "error" && reason != Some("omit")
+        })
+      let manual = calls[batch].contains("slots")
       if inspect &&
         (
           page is None ||
@@ -266,6 +290,33 @@ fn Landscape::place(
           if self.moves.get(id) is Some(change) {
             candidate["move"] = change
           }
+          candidate["status"] = if blocker is None {
+            Json::string("placed")
+          } else if required {
+            Json::string("blocked")
+          } else {
+            Json::string("skipped")
+          }
+          candidate["onFail"] = if policy == "off" {
+            Json::string("off")
+          } else if required {
+            Json::string("error")
+          } else {
+            Json::string("skip")
+          }
+          candidate["manual"] = Json::boolean(manual)
+          if intent is Some(_) {
+            candidate["intent"] = Json::string(
+              if self.intents.contains(id) {
+                id
+              } else {
+                batch
+              },
+            )
+          }
+          if self.edited.get(id) is Some(edit) {
+            candidate["edit"] = Json::string(edit)
+          }
           candidate["seed"] = Json::number(input.branch.to_double())
           candidate["ground"] = s.probe(p.x, p.z)
           candidate["absolute"] = Json::boolean(absolute.contains(batch))
@@ -277,21 +328,42 @@ fn Landscape::place(
         candidates.push(Json::object(candidate))
       }
       if reason is Some(by) {
-        if !inspect &&
-          (
-            priority ||
-            self.moves.contains(id) ||
-            (policy == "error" && by != "omit")
-          ) {
-          raise @forge.Invalid("land: " + id + " conflicts with " + by)
+        review.note(id, by, required, manual && intent is None && by != "omit")
+        if !required && (intent is Some(_) || by == "omit") {
+          review.explicit_skips += 1
+        }
+        if required && failure == "" {
+          failure = if !priority &&
+            !self.moves.contains(id) &&
+            (policy != "error" || intent is Some(_)) &&
+            self.edited.get(id) is Some(edit) {
+            "stale target " +
+            edit +
+            " (blocked by " +
+            by +
+            ", check land PLAN --id " +
+            id +
+            ")"
+          } else {
+            "land: " +
+            id +
+            " conflicts with " +
+            by +
+            ", check land PLAN --preflight"
+          }
         }
         if page is None {
           skipped.push({ "id": id, "blockedBy": by })
         }
       } else {
+        review.placed += 1
         shifts[id] = y
       }
     }
+  }
+  review.stage = "placement"
+  if !inspect && failure != "" {
+    raise @forge.Invalid(failure)
   }
   for name, _ in omit {
     raise @forge.Invalid("land.omit: missing leader " + name)

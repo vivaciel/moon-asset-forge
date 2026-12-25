@@ -93,6 +93,70 @@ def space(d):
     print("OK  road, block, boundary, gaps, skipped reserve, file input, points, search limits and both plain plans")
 
 
+def policy(d):
+    data=gate()
+    src=d/"gate.json"
+    check=lambda: cli("land",src,"--preflight")
+    original=check()
+    assert original["ok"] and original["implicitSlotSkips"]==1 and original["placed"]==0
+    assert "avenue/gate" in cli("world-plan",src,d/"old")["warnings"][0]
+    assert read(d/"old/land.json")["kept"]==0
+    data["scene"][0]["slots"] += [dict(key=f"s{i}",position=[i+2,0,7]) for i in range(5)]
+    data["scene"].append(cli("land","--example")["scene"][0])
+    must=dict(onFail="error")
+    optional=dict(onFail="skip")
+    data["land"]["intent"]={"avenue":must,"avenue/gate":optional}
+    src=d/"mixed.json"
+    save(src,data)
+    report=check()
+    assert not report["ok"] and report["blocked"]==5 and report["placed"]>0
+    assert len(report["blockedExamples"])==3 and report["explicitSkips"]==1
+    assert report["skippedExamples"][0]==dict(id="avenue/gate",blockedBy="road/link")
+    run("world-plan",src,d/"never",error="avenue/s0 conflicts with road/link")
+    assert not (d/"never").exists()
+    page=cli("land",src,"--batch","avenue","--skipped","--limit","2")["candidates"]
+    assert [r["status"] for r in page]==["skipped","blocked"]
+    src=d/"check.json"
+    for change,reason in [
+        (dict(intent={"avenue/bad":must}),"missing leader"),
+        (dict(intent={"avenue":dict(onFail="silent")}),"onFail"),
+        (dict(avoid="off"),"incompatible"),
+        (dict(intent={"avenue":optional},omit=["avenue/absent"]),"missing leader")]:
+        bad=deepcopy(data)
+        bad["land"].update(change)
+        save(src,bad)
+        assert not check()["ok"] and reason in check()["error"]
+        run("world-plan",src,d/"never",error=reason)
+    data=gate()
+    data["land"].update(intent={"avenue":optional},avoid="error")
+    save(src,data)
+    assert check()["ok"] and check()["explicitSkips"]==1
+    data["edits"]=[dict(id="avenue/gate",asset="pine",params=dict(height=2))]
+    save(src,data)
+    assert check()["blocked"]==1 and "stale target" in check()["error"]
+    data=gate()
+    data["land"].update(protect=["avenue/gate"],intent={"avenue":must})
+    save(src,data)
+    assert check()["ok"] and check()["placed"]==1
+    data["land"]["roads"][0]["mode"]="line"
+    save(src,data)
+    assert not check()["ok"] and "blocked cell" in check()["error"]
+    run("world-plan",src,d/"never",error="blocked cell")
+    off=gate()
+    off["land"]["avoid"]="off"
+    save(src,off)
+    assert check()["ok"] and check()["placed"]==1 and check()["avoid"]=="off"
+    for flag in ("--example","--grid-example"):
+        plain=cli("world-plan",flag)
+        save(src,plain)
+        assert check()["ok"] and not check()["terrain"] and check()["avoid"]=="off"
+        assert check()["placed"]==4
+        plain["edits"][0]["id"]="lights/lost"
+        save(src,plain)
+        assert not check()["ok"] and check()["stage"]=="replay"
+    print("OK  default warning, mixed policies, many conflicts, fixed road, detour, edit, off and plain replay")
+
+
 def large(d):
     data = large_source()
     data["land"] = dict(terrain="hills",step=4,gap=.4)
@@ -113,4 +177,5 @@ if __name__=="__main__":
         if keep:
             dest.mkdir()
         space(dest)
+        policy(dest)
         large(dest)

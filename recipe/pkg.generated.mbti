@@ -70,6 +70,7 @@ pub fn Project::locate(Self, Scene, @json.Json, Map[String, @moon_asset_forge.En
 pub fn Project::locate_world(Self, World, Map[String, @moon_asset_forge.Entry], @json.Json, (String) -> @json.Json raise, labels? : @json.Json, roles? : @json.Json) -> @json.Json raise
 pub fn Project::materialize_slots(Self, @json.Json, String, Map[String, @moon_asset_forge.Entry]) -> @json.Json raise
 pub fn Project::new() -> Self
+pub fn Project::preflight(Self, @json.Json, Map[String, @moon_asset_forge.Entry]) -> @json.Json raise
 pub fn Project::preserve_recipe(Self, @json.Json, @json.Json, Map[String, @moon_asset_forge.Entry]) -> (@json.Json, @json.Json) raise
 pub fn Project::preserve_world(Self, @json.Json, @json.Json, Map[String, @moon_asset_forge.Entry]) -> PreservedWorld raise
 pub fn Project::query_land(Self, @json.Json, @json.Json, Map[String, @moon_asset_forge.Entry]) -> @json.Json raise

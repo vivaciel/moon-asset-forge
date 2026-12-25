@@ -122,6 +122,8 @@ fn guide(book : @core.Catalog, file : String?) -> Unit raise {
     "land": {
       "start": "land --example",
       "space": "land PLAN --space @FILE",
+      "preflight": "land PLAN --preflight",
+      "intent": "land.intent[BATCH or BATCH/KEY].onFail = error or skip, docs/intent.md",
       "ask": { "size": [2, 3], "points": [[15, 7], [15, 12]] },
       "terrain": "flat | hills | 高度二维数组",
       "roads": "auto 绕开 blocks | line 按控制点铺路",

@@ -207,6 +207,12 @@ fn dispatch(args : Array[String], details : ReplyFile?) -> Unit raise {
         .expand_land(read(file), book)
         .stringify(escape_slash=false),
       )
+    [_, "land", file, "--preflight"] =>
+      println(
+        discover(missing=[])
+        .preflight(read(file), book)
+        .stringify(escape_slash=false),
+      )
     [_, "land", file, "--space", query] => {
       let request = if query.strip_prefix("@") is Some(path) {
         read(path.to_owned())
@@ -230,7 +236,7 @@ fn dispatch(args : Array[String], details : ReplyFile?) -> Unit raise {
     }
     [_, "land", ..] =>
       raise @core.Invalid(
-        "land --example | land FILE --expand | land FILE --candidates | land FILE --id BATCH/KEY | land FILE --near X Z R | land FILE --point X Z | world-plan FILE NEW",
+        "land --example | land FILE --preflight | land FILE --space @FILE | land FILE --expand | land FILE --candidates | land FILE --id BATCH/KEY | land FILE --near X Z R | land FILE --point X Z | world-plan FILE NEW",
       )
     [_, "world-plan", "--example"] =>
       println(world_plan_example().stringify(escape_slash=false))

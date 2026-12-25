@@ -141,14 +141,30 @@ fn Project::plan_with_capture(
   input : Json,
   book : @forge.Catalog,
   capture? : (String, SharedSlots) -> Unit raise,
+  review? : LandReview,
   observe? : (String, RoutedSlot, String, String?) -> Unit raise,
 ) -> WorldPlan raise {
   let sample = self.sample_plan(input, book, capture?)
   let { raw, grid, calls, edits, land, .. } = sample
   let (inputs, report) = match land {
-    None => (sample.items, None)
+    None => {
+      if review is Some(summary) {
+        summary.stage = "replay"
+        for item in sample.items {
+          if !calls[item.batch].contains("follow") {
+            summary.placed += 1
+          }
+        }
+      }
+      (sample.items, None)
+    }
     Some(field) => {
-      let (kept, report) = field.place(sample.items, calls)
+      let summary = review.unwrap_or(LandReview::new())
+      let (kept, report) = field.place(sample.items, calls, review=summary)
+      summary.stage = "replay"
+      if summary.manual > 0 {
+        sample.warnings.insert(0, summary.warning)
+      }
       if report is Object(m) &&
         m["skipped"] is Array(skips) &&
         !skips.is_empty() {

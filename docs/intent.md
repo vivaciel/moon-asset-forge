@@ -15,3 +15,21 @@ forge land PLAN --space '{"size":[2,3],"rect":[0,0,32,16],"step":1,"limit":4}'
 - 这里仍会全局采样，不造网格。自动划区只检查总边界，显式分区要求矩形落在同一区。它不会替作者检查新物件实际几何、竖向空间、坡面支撑或插入后的重新分区。选好后把真实资产和点位写进新计划，运行 `world-plan PLAN NEW` 和 `world-diff BEFORE_PLAN PLAN`。
 
 复验运行 `python3 scripts/intent_test.py`。
+
+## 指明哪些主槽必须保留
+
+```json
+{"intent":{"avenue":{"onFail":"skip"},"avenue/gate":{"onFail":"error"}}}
+```
+
+把以上字段并入计划的 land。单个主槽覆盖批次策略，未指明的沿用 land.avoid（默认 skip）。error 要求原位放下，否则整份计划拒绝写出。skip 允许放弃。手填 slots 默认仍可被过滤，旧计划会提示首个意外跳过的手填键。已有 edits（含跟随件）、moves、protect 不允许被 skip 悄悄丢弃。omit 主动舍弃，不可与必留冲突。avoid 为 off 时仍可自写取舍，不接受 intent。
+
+error 本身不改变道路或优先级。确需优先占地并允许自动路绕开时另加 `"protect":["avenue/gate"]`。固定 mode 为 line 的路不会绕行。无法铺路会在采样阶段报错。
+
+```sh
+forge land PLAN --preflight
+forge land PLAN --id avenue/gate
+forge land PLAN --skipped --limit 5
+```
+
+SDK 用 `project.preflight(input, book)`。读取 JSON 的 ok 判断能否生成，规划冲突本身作为正常查询返回。stage 为 sampling 时尚未完成采样，placement 汇总主槽的 placed、skipped、blocked，每类问题最多展示三例。explicitSkips 计明确策略和 omit 的放弃，implicitSlotSkips 计未单独指明策略的手填跳过。详情用 --id，--skipped 也含被阻断项。通过占地检查后进入 replay，继续检查区界、实例预算和编辑，verified 表示与 world-plan 同源的无网格验证通过。没有 land 的全局计划也可预检，terrain 为 false、avoid 为 off，不做贴地与自动避让。仅关闭避让则仍贴地。预检仍需解析整个计划，不生成 OBJ 或包，也不检查可见性。

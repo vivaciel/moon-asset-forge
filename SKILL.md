@@ -7,7 +7,8 @@ description: 在 MoonAssetForge 中查找、编写和复用 MoonBit 部件与布
 
 在项目根目录运行 `moon build --target native --debug`。以下 forge 指 `_build/native/debug/build/cmd/forge/forge.exe`。先用 `forge guide [FILE]` 查看项目目录、输入类型和下一步。按任务找命令看[接手速查](docs/quick.md)。
 
-- 建模前用 [空间试算](docs/intent.md) `land PLAN --space '{"size":[2,3],"points":[[15,7],[15,12]]}'` 或 `--space @FILE`。各点独立，自动贴地的无变换主批次用返回的 slotPosition。
+- 建模前用 [空间试算](docs/intent.md) `land PLAN --space '{"size":[2,3],"points":[[15,7],[15,12]]}'` 或 `--space @FILE`。默认各点独立，rect 加 separate:true 可一起选。自动贴地的无变换主批次用返回的 slotPosition。
+- 全局计划先跑 `land PLAN --preflight` 看 ok、跳过和冲突。必留主件用 `land.intent` 中的 `"avenue/gate":{"onFail":"error"}`，可放弃用 skip。允许自动路绕开才加 protect。
 - [地形、道路和跨区避让](docs/land.md)看 `guide` 的 `land`。先用 `forge land --example` 取全局计划。给道路端点和禁区，用 `land.protect` 指定主批次或单个主槽 `BATCH/KEY`。只挪一件用计划顶层 `moves` 的 `id` 配 `position` 或 `offset`，按世界轴、贴地前计算。`forge overview PLAN` 看冲突摘要，`forge world-plan PLAN NEW` 写出各区和 NEW/land.json。只接管高度和路线用 `forge land PLAN --expand > NEW.json`。查消失主件用 `land PLAN --id BATCH/KEY`，附近用 `--near X Z R --skipped`，地面用 `--point X Z`。自写取舍先读 `forge land PLAN --candidates` 的实际占地，再用 `omit` 指定舍弃的键。大数组先存文件。
 - [从零布置不同区域](docs/regions.md)先看 `guide` 的 `placement`。共用一份资产，各批用 `override` 调颜色和高度。野外用 `forge/field@1`，只给矩形也能散布，`params.grid` 可留路。格心用 `forge/mask@1`，指定树池或自写算法用 `slots`。先跑 `forge show forge/field@1 --example`。
 - 部分接管用 `forge slots FILE BATCH > NEW.json`，只把一个顶层规则展开成世界点位。保留原稿和稳定键。想只改外观时直接用编辑。需要复用算法时看[登记入口](docs/authoring.md)。

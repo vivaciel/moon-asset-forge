@@ -42,6 +42,11 @@ test "surface sampling follows rendered triangle diagonal and height origin" {
   }
   assert_eq(busy["blockedBy"], "trees/a")
   assert_eq(free["slotPosition"], [1, 0, 3])
+  guard project.preflight(source, book) is Object(report) else {
+    fail("missing review")
+  }
+  assert_eq(report["placed"], 2)
+  assert_eq(report["ok"], true)
   let result = project.world_plan(source, book)
   assert_eq(result.instances, 3)
   guard result.slots[0] is Object(tree) &&
