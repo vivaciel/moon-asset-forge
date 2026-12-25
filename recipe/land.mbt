@@ -217,6 +217,7 @@ fn Landscape::place(
   inputs : Array[RoutedSlot],
   calls : Map[String, Obj],
   inspect~ : Bool = false,
+  alternatives~ : Bool = false,
   page? : LandPage,
   review~ : LandReview = LandReview::new(),
 ) -> (Array[RoutedSlot], Json) raise {
@@ -362,7 +363,7 @@ fn Landscape::place(
     }
   }
   review.stage = "placement"
-  if !inspect && failure != "" {
+  if !inspect && !alternatives && failure != "" {
     raise @forge.Invalid(failure)
   }
   for name, _ in omit {

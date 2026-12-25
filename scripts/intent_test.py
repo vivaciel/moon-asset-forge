@@ -112,6 +112,10 @@ def policy(d):
     assert not report["ok"] and report["blocked"]==5 and report["placed"]>0
     assert len(report["blockedExamples"])==3 and report["explicitSkips"]==1
     assert report["skippedExamples"][0]==dict(id="avenue/gate",blockedBy="road/link")
+    query='{"size":[1.1,1.1],"points":[[15,7],[15,9],[15,12]]}'
+    ask=cli("land",src,"--space",query)
+    assert ask["blocked"]==5 and "original plan blocked" in ask["warning"]
+    assert ask["results"][0]["blockedBy"]=="road/link" and check()==report
     run("world-plan",src,d/"never",error="avenue/s0 conflicts with road/link")
     assert not (d/"never").exists()
     page=cli("land",src,"--batch","avenue","--skipped","--limit","2")["candidates"]
@@ -141,6 +145,7 @@ def policy(d):
     data["land"]["roads"][0]["mode"]="line"
     save(src,data)
     assert not check()["ok"] and "blocked cell" in check()["error"]
+    run("land",src,"--space",query,error="blocked cell")
     run("world-plan",src,d/"never",error="blocked cell")
     off=gate()
     off["land"]["avoid"]="off"

@@ -59,8 +59,14 @@ pub fn Project::query_space(
       })
     }
   }
+  let review = LandReview::new()
   let (items, minimum) = if sample.land is Some(field) {
-    let (kept, _) = field.place(sample.items, sample.calls)
+    let (kept, _) = field.place(
+      sample.items,
+      sample.calls,
+      alternatives=true,
+      review~,
+    )
     (
       kept,
       @forge.number(
@@ -235,7 +241,7 @@ pub fn Project::query_space(
       }
     }
   }
-  {
+  let result : Obj = {
     "tested": tested,
     "samples": count,
     "freeTested": free,
@@ -249,4 +255,10 @@ pub fn Project::query_space(
     "unchecked": ["partition replay", "edits", "mesh"],
     "next": "world-plan PLAN NEW",
   }
+  if review.blocked > 0 {
+    result["blocked"] = Json::number(review.blocked.to_double())
+    result["warning"] = "Unresolved placements excluded. Alternatives only, original plan blocked."
+    result["next"] = "land PLAN --preflight"
+  }
+  Json::object(result)
 }
