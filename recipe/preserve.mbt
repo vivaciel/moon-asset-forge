@@ -277,8 +277,7 @@ fn changed_fields(old : Obj, next : Obj) -> Array[PreservedField] raise {
 priv struct PreserveCheck {
   id : String
   before : Obj
-  adopted : Obj
-  fields : Array[PreservedField]
+  fields : Array[(PreservedField, Obj)]
 }
 
 ///|
@@ -473,9 +472,6 @@ pub fn Project::preserve_world(
     let proposed = edit_index(zone.edits)
     let checks : Array[PreserveCheck] = []
     let results : Array[Json] = []
-    let mut writes = 0
-    let mut matches = 0
-    let mut crossings = 0
     for row in items {
       let id = str(row, "id", "change")
       let old = params(row, "before", id)
@@ -517,11 +513,9 @@ pub fn Project::preserve_world(
           "next": c,
         }
         if c == b {
-          matches += 1
           detail["status"] = "already"
         } else if c == a {
           field.put(patch, target)
-          writes += 1
           detail["status"] = if field.patch(target).contains(field.key) {
             "applied"
           } else {
@@ -532,14 +526,10 @@ pub fn Project::preserve_world(
           issues.push(Json::object(detail))
           continue
         }
-        kept.push(field)
-        results.push(Json::object(detail))
+        kept.push((field, detail))
       }
       if !kept.is_empty() {
-        if row.get("zone") != Some(Json::string(zone.id)) {
-          crossings += 1
-        }
-        checks.push({ id, before: old, adopted: accepted, fields: kept, })
+        checks.push({ id, before: old, fields: kept, })
         if patch.is_empty() {
           proposed.remove(id)
         } else {
@@ -554,28 +544,60 @@ pub fn Project::preserve_world(
     if checks.is_empty() {
       continue
     }
-    // A combination can be illegal even when both branches were valid.
-    // Roll the zone back as a unit if final expansion invalidates a witness.
-    let trial = { ..zone, edits: proposed.values().collect(), }
+    // A removed override can expose an unexpected inherited value.
+    // Restore only the affected fields, then recheck the whole combination.
     try {
-      let verified = audit_zone(trial, cache, load, book)
-      for check in checks {
-        guard verified.nodes.get(check.id) is Some(n) else {
-          raise @forge.Invalid(check.id + ": missing after merge")
-        }
-        let checked = verified.witness(n, sources)
-        if witness_change(check.before, checked) is Some(kind) {
-          raise @forge.Invalid(check.id + ": " + kind)
-        }
-        for field in check.fields {
-          if field.state(check.adopted) != field.state(checked) {
-            raise @forge.Invalid(
-              check.id +
-              "." +
-              field.key +
-              ": effective value changed after merge",
-            )
+      for pass in 0..<2 {
+        let trial = { ..zone, edits: proposed.values().collect(), }
+        let verified = audit_zone(trial, cache, load, book)
+        let mut retry = false
+        for check in checks {
+          let id = check.id
+          guard verified.nodes.get(id) is Some(n) else {
+            raise @forge.Invalid(id + ": missing after merge")
           }
+          let checked = verified.witness(n, sources)
+          if witness_change(check.before, checked) is Some(kind) {
+            raise @forge.Invalid(id + ": " + kind)
+          }
+          let patch = params(checked, "edit", id).copy()
+          let original = fresh.scene.overrides.get_or_default(id, Map([]))
+          for (field, detail) in check.fields {
+            let state = field.state(checked)
+            if detail.contains("kind") {
+              if state != detail["next"] {
+                raise @forge.Invalid(id + ": rollback changed again")
+              }
+              continue
+            }
+            if detail["adopted"] != state {
+              if pass > 0 {
+                raise @forge.Invalid(
+                  id + ": dependent field changed after rollback",
+                )
+              }
+              field.put(patch, original)
+              detail.remove("status")
+              detail["kind"] = "rollback"
+              detail["observed"] = state
+              issues.push(Json::object(detail))
+              retry = true
+            } else {
+              detail["verified"] = state
+            }
+          }
+          if patch.is_empty() {
+            proposed.remove(id)
+          } else {
+            proposed[id] = {
+              "id": id,
+              "asset": n.asset,
+              "params": Json::object(patch),
+            }
+          }
+        }
+        if !retry {
+          break
         }
       }
     } catch {
@@ -584,22 +606,35 @@ pub fn Project::preserve_world(
           "kind": "rollback",
           "zone": zone.id,
           "message": msg,
-          "unchecked": results,
+          "unchecked": checks.map(check => check.id),
         })
         continue
       }
       e => raise e
     }
     for check in checks {
+      let mut crosses = false
+      for (_, detail) in check.fields {
+        if detail.contains("kind") {
+          continue
+        }
+        if detail["status"] == "already" {
+          same += 1
+        } else {
+          applied += 1
+        }
+        crosses = detail["from"] != detail["zone"]
+        results.push(Json::object(detail))
+      }
+      if crosses {
+        migrated += 1
+      }
       if proposed.get(check.id) is Some(change) {
         edits[check.id] = change
       } else {
         edits.remove(check.id)
       }
     }
-    applied += writes
-    same += matches
-    migrated += crossings
     details.append(results)
   }
   if !sites.is_empty() {

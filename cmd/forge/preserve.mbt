@@ -105,7 +105,7 @@ fn world_preserve(book : @core.Catalog, args : ArrayView[String]) -> Unit raise 
   for issue in issues[:issues.length().min(3)] {
     if issue is Object(row) {
       let hint = row.copy()
-      for key in ["targets", "unchecked", "base", "adopted", "next"] {
+      for key in ["targets", "unchecked", "base", "adopted", "next", "observed"] {
         hint.remove(key)
       }
       examples.push(Json::object(hint))

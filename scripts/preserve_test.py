@@ -169,6 +169,14 @@ def test(d):
     save(local / 'project/shore.json', defs)
     # Dropping a previously explicit color would now expose a different default.
     assert replay('rollback', first, 'remove', 'rollback', cwd=local)[0] == first
+    # Keep another safe field on the same object when cancellation fails.
+    mixed = read(d / 'offline/inherit.json')
+    mixed['zones'][0]['edits'][0]['params']['segments'] = 4
+    save(d / 'offline/mixed.json', mixed)
+    cli('world-preserve', d / 'offline/blue.json', d / 'offline/mixed.json',
+        '--snapshot', d / 'mixed.json')
+    result, report = replay('mixed-result', first, 'mixed', 'rollback', cwd=local)
+    assert report['applied'] == 1 and result == independent
     (local / 'project/shore.json').unlink()
     run('world-preserve', '--from', d / 'one.json', start, d / 'invalid', cwd=local, error='error:')
     assert not (d / 'invalid').exists()
