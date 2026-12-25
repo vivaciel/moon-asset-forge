@@ -126,6 +126,7 @@ fn guide(book : @core.Catalog, file : String?) -> Unit raise {
       "intent": "land.intent[BATCH or BATCH/KEY].onFail = error or skip, optional try with offset / position / scale, docs/intent.md",
       "ask": { "size": [2, 3], "points": [[15, 7], [15, 12]] },
       "terrain": "flat | hills | 高度二维数组",
+      "path": "scene[].space = road id, docs/road-space.md",
       "roads": "auto 绕开 blocks | line 按控制点铺路",
       "avoid": "skip 跳过冲突 | error 拒绝冲突 | off 用自己的选择",
       "edit": "land FILE --expand",

@@ -179,6 +179,7 @@ python3 scripts/grid_test.py
 python3 scripts/field_test.py
 python3 scripts/land_test.py
 python3 scripts/intent_test.py
+python3 scripts/road_test.py
 python3 scripts/tile_test.py
 python3 scripts/drift_test.py
 python3 scripts/preserve_test.py

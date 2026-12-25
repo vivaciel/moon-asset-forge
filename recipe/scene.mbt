@@ -161,6 +161,7 @@ fn assemble(
   replay? : (String, String, Invocation),
   route? : (RoutedSlot) -> Unit raise,
   capture? : (String, SharedSlots) -> Unit raise,
+  roads? : RoadPass,
 ) -> Scene raise {
   let root = obj(
     data, "recipe", "format seed seedScope assets scene edits about namespace version spaces refine",
@@ -269,7 +270,26 @@ fn assemble(
   let spaces = read_spaces(root, "recipe")
   let names : Map[String, Bool] = Map([])
   let plans = Map([])
-  for i, j in arr(root, "scene", "recipe") {
+  let rows = arr(root, "scene", "recipe")
+  let order = []
+  let later = []
+  for i, j in rows {
+    if roads is Some(pass) &&
+      j is Object(row) &&
+      row.get("id") is Some(String(name)) &&
+      pass.downstream.contains(name) {
+      later.push(i)
+    } else {
+      order.push(i)
+    }
+  }
+  let barrier = order.length()
+  order.append(later)
+  for n, i in order {
+    if n == barrier && roads is Some(pass) {
+      (pass.connect)(spaces)
+    }
+    let j = rows[i]
     let path = "scene[\{i}]"
     let child = read_child(j, path, book, spaces, names)
     ignore(asset_at(assets, child.asset, path))

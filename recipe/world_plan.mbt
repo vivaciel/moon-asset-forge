@@ -423,6 +423,9 @@ fn Project::sample_plan(
     if has_land && name == "terrain" {
       raise @forge.Invalid("land reserves batch id terrain")
     }
+    if calls.contains(name) {
+      raise @forge.Invalid("scene: duplicate " + name)
+    }
     calls[name] = call
   }
   let edits = if raw.contains("edits") { arr(raw, "edits", "plan") } else { [] }
@@ -438,10 +441,15 @@ fn Project::sample_plan(
     }
     inputs.push(item)
   }
+  let mut routed = None
+  let roads = road_pass(original, raw, calls, grid, inputs, land => {
+    routed = Some(land)
+  })
   let planned = assemble(
     self.expand(Json::object(raw)),
     book,
     route=collect,
+    roads?,
     capture?,
   ) catch {
     @forge.Invalid(msg) if msg.contains("placement budget exceeded") =>
@@ -450,6 +458,20 @@ fn Project::sample_plan(
       )
     e => raise e
   }
+  if roads is Some(_) {
+    let groups : Map[String, Array[RoutedSlot]] = Map([])
+    for entry in inputs {
+      let group = groups.get_or_default(entry.batch, [])
+      group.push(entry)
+      groups[entry.batch] = group
+    }
+    inputs.clear()
+    for name, _ in calls {
+      if groups.get(name) is Some(group) {
+        inputs.append(group)
+      }
+    }
+  }
   let moves = apply_moves(original, inputs, calls, edits, planned.warnings)
   let land = if has_land {
     guard grid is Some(region) else {
@@ -457,7 +479,17 @@ fn Project::sample_plan(
         "land: provide zones as a grid with width, depth, rows and columns",
       )
     }
-    Some(landscape(original, region, inputs, calls, moves))
+    if routed is Some(field) {
+      let boxes = region.envelopes(inputs, calls)
+      Some({
+        ..field,
+        boxes,
+        moves,
+        intents: read_intents(field.options, calls, boxes),
+      })
+    } else {
+      Some(landscape(original, region, inputs, calls, moves))
+    }
   } else {
     None
   }

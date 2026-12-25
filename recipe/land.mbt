@@ -16,6 +16,7 @@ fn landscape(
   inputs : Array[RoutedSlot],
   calls : Map[String, Obj],
   moves : Obj,
+  routing~ : Bool = false,
 ) -> Landscape raise {
   let m = obj(
     value(raw, "land"),
@@ -47,7 +48,11 @@ fn landscape(
     options: m,
     boxes,
     moves,
-    intents: read_intents(m, calls, boxes),
+    intents: if routing {
+      Map([])
+    } else {
+      read_intents(m, calls, boxes)
+    },
     edited: edited_leaders(raw, calls),
   }
   let fixed = result.names("protect", calls)
