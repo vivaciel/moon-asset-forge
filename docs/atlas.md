@@ -27,3 +27,7 @@ python3 "$A" impact large --road westEast
 运行 `python3 scripts/atlas_test.py --keep out/index-check` 生成独立项目和 cost.json。一次本机实测 128 区、23,967 件，建索引约 1.13 秒，含可编辑世界约 40.7 MB。概览实际读 499 字节、零区，近点查询读 181,258 字节、一区，无过滤即使只取一条也读 17,949,344 字节、128 区。ms 为命令主体耗时，不含 Python 启动；read 计 Python 读取的快照字节和分区文件数，不计操作系统缓存与子进程额外读取。未换算 token。
 
 查询针对建索引时的快照，只核对所读分片，不重新扫描原项目或重跑布局。摘要防意外损坏，无身份认证。不要原地改缓存，输入或代码变化后另建索引。在空目录运行也须有对应版本的编译实现。改稿前按 pick 在真实世界上重新定位并核对。
+
+新索引按实际状态记下对应区。--status edited 命中有编辑的所属根，editIds 列前三条路径。跟随件的编辑落在跟随批次上，保护、移动和退让取自其主槽。批次标注的 status 与内置状态同名时按并集筛选。早期缺状态目录的索引仍逐区过滤，重新 index 可缩小读取范围。
+
+`diff BEFORE AFTER --road lane --details NEW.json` 额外保存所有分类键、精修审计与预判。forecast.addedInBatches 是预判批次里新出现的键，missed 只含其他未覆盖的变化，unchangedCandidates 是事前候选中未变的旧键。仅换区单列，不计实际物件改变。Python 可用 `impact(Atlas("base"),"road","lane")` 取全量依赖。

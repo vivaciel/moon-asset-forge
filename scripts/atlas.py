@@ -90,16 +90,19 @@ def network(routes,zones):
         for road in result.values():
             road["contacts"]=None
         return result
+    if not routes:
+        return result
+    ox,oz=routes[0]["points"][0]
     for road in routes:
         dx,dz=road["cell"]
         rx,rz=[round((v/s-1)/2) for v,s in zip(road["pavedXZ"],(dx,dz))]
         for x,z in road["points"]:
             for i in range(-rx,rx+1):
                 for j in range(-rz,rz+1):
-                    cells[round(x/dx*2)+2*i,round(z/dz*2)+2*j].add(road["id"])
+                    cells[round((x-ox)/dx)+i,round((z-oz)/dz)+j].add(road["id"])
     pairs=0
     for (x,z),names in cells.items():
-        near=names|cells.get((x+2,z),set())|cells.get((x,z+2),set())
+        near=names|cells.get((x+1,z),set())|cells.get((x,z+1),set())
         pairs+=len(near)*len(names)
         if pairs>4000000:
             for road in result.values():
@@ -146,6 +149,18 @@ def dependencies(plan, roads, notes):
     return batches
 
 
+def statuses(row,meta):
+    # Author labels can coincide with the built-in names. Build and
+    # filter from the same union, including edits below a root.
+    if meta["status"]:
+        yield meta["status"]
+    if row["edits"]:
+        yield "edited"
+    for k in ("protected","corrected","resolved"):
+        if row[k]:
+            yield k
+
+
 def compile_index(base,source,notes):
     summary=forge("world-plan",source,base,"--snapshot")
     plan=load(base/"plan.json")
@@ -165,6 +180,7 @@ def compile_index(base,source,notes):
     protected=set(land.get("protect",[]))
     moved={r["id"] for r in plan.get("moves",[])}
     resolved={r["id"] for r in report.get("resolved",[])}
+    status_zones=defaultdict(set)
     roots=defaultdict(dict)
     lookup=defaultdict(dict)
     for row in load(base/"slots.json")["slots"]:
@@ -180,6 +196,8 @@ def compile_index(base,source,notes):
         leader=(row.get("follow") or name)+"/"+row["key"]
         row.update(edits=edits.get(k,[]),protected=leader in protected or leader.split("/")[0] in protected,
                    corrected=leader in moved,resolved=leader in resolved)
+        for status in statuses(row,batch):
+            status_zones[status].add(zone)
         if k in lookup[bucket(k)]:
             raise ValueError("duplicate root "+k)
         lookup[bucket(k)][k]=zone
@@ -212,7 +230,8 @@ def compile_index(base,source,notes):
                 v["nodes"]=children[k]
             store("zone-"+zone,roots[zone])
     sources={a["id"]:a.get("source",a.get("external","group")) for a in plan["assets"]}
-    store("catalog",dict(zones=zones,roads=roads,batches=batches,regions=regions,sources=sources))
+    store("catalog",dict(zones=zones,roads=roads,batches=batches,regions=regions,sources=sources,
+                         statusZones={k:sorted(v) for k,v in status_zones.items()}))
     info=dict(format=1,zones=len(zones),roots=sum(z["count"] for z in zones.values()),
               nodes=summary["instances"]-(len(zones) if "land" in plan else 0),
               roads=len(roads),batches=len(batches),regions=len(regions),edits=len(plan.get("edits",[])),
@@ -285,6 +304,8 @@ class Atlas:
             selected.intersection_update([zone])
         if batch:
             selected.intersection_update(catalog["batches"][batch]["zones"])
+        if status and "statusZones" in catalog:
+            selected.intersection_update(catalog["statusZones"].get(status,[]))
         if region:
             rect=catalog["regions"][region]["rect"]
             selected.intersection_update(catalog["regions"][region]["zones"])
@@ -299,8 +320,7 @@ class Atlas:
                 if batch and row["batch"]!=batch:
                     continue
                 meta=catalog["batches"][row["batch"]]
-                if status and not (status==meta["status"] or (status=="edited" and row["edits"]) or
-                                   (status in ("protected","corrected","resolved") and row[status])):
+                if status and status not in statuses(row,meta):
                     continue
                 a,_,b=row["world"]["position"]
                 if region and not inside(rect,a,b) or near and math.hypot(a-x,b-z)>r:
@@ -338,6 +358,8 @@ def hits(index,filters):
             result=dict(id=key,zone=row["zone"],asset=node["asset"],batch=row["batch"],
                         rootPosition=row["world"]["position"],rule=row["rule"],follow=row["follow"],
                         edits=len(row["edits"]),children=len(row["nodes"])-1)
+            if row["edits"]:
+                result["editIds"]=row["edits"][:3]
             if exact:
                 result.update(params=node["params"],rootWorld=row["world"],parent=node["parent"],
                               protected=row["protected"],resolved=row["resolved"],corrected=row["corrected"])
@@ -428,11 +450,11 @@ def node_changes(a,b,sources):
     return "parameters"
 
 
-def compare(before,after,prediction=None):
+def compare(before,after,prediction=None,details=None):
     for index in (before,after):
         validate_source(index)
     result=forge("world-diff",before.base/"plan.json",after.base/"plan.json")
-    audit=forge("world-audit",before.base/"world.json",after.base/"world.json")
+    audit=forge("world-audit",before.base/"world.json",after.base/"world.json",*(["--all"] if details else []))
     old,new=({r["id"]:r for r in i.query()} for i in (before,after))
     sources=[i.get("catalog")["sources"] for i in (before,after)]
     categories=defaultdict(list)
@@ -457,11 +479,21 @@ def compare(before,after,prediction=None):
                 placement={k:result[k] for k in ("before","after","changed","moved","zoneOnly","seedChanged","assetChanged")},
                 edits={k:audit[k] for k in ("ok","complete","edits","conflicts","added","modified")},
                 issues=audit["issues"][:2],unchecked=["mesh","materials","visibility","navigation"])
+    full=dict(changes=categories,placement=result,edits=audit)
     if prediction:
         predicted=impact(before,*prediction)
-        candidates={k for k,r in old.items() if r["batch"] in predicted["batches"]}
-        report["forecast"]=brief(dict(missed=sorted(changed-candidates),unchangedCandidates=sorted(candidates-changed),
-                                      unexpectedZones=sorted(affected-set(predicted["zones"]))))
+        batches=set(predicted["batches"])
+        candidates={k for k,r in old.items() if r["batch"] in batches}
+        additions={k for k in new.keys()-old.keys() if new[k]["batch"] in batches}
+        forecast=dict(missed=sorted(changed-candidates-additions),addedInBatches=sorted(additions),
+                      unchangedCandidates=sorted(candidates-changed),
+                      unexpectedZones=sorted(affected-set(predicted["zones"])))
+        report["forecast"]=brief(forecast)
+        full.update(prediction=predicted,forecast=forecast)
+    if details:
+        with details.open("xb") as output:
+            output.write(encode(full))
+        report["details"]=str(details)
     report["afterRead"]=after.cost()
     return report
 
@@ -534,6 +566,7 @@ def main():
                 group.add_argument("--"+key)
         if op=="diff":
             sub.add_argument("after",type=Path)
+            sub.add_argument("--details",type=Path)
         if op in ("query","check"):
             for key in ("batch","region","zone","name","status"):
                 sub.add_argument("--"+key)
@@ -580,9 +613,9 @@ def main():
                     with TemporaryDirectory() as temp:
                         new=Path(temp)/"fresh"
                         compile_index(new,a.after,{})
-                        result=compare(index,Atlas(new),selector(a))
+                        result=compare(index,Atlas(new),selector(a),a.details)
             else:
-                result=compare(index,Atlas(a.after),selector(a))
+                result=compare(index,Atlas(a.after),selector(a),a.details)
         else:
             result=checks(index,filters,load(a.config) if a.config else {})
         result["read"]=index.cost()

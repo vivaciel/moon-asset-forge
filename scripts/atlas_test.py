@@ -45,6 +45,10 @@ def check(d):
     assert atlas("overview","base","--road","lane")["details"]["contacts"]["examples"]==["cross"]
     reply=atlas("query","base","--region","west","--name","排椅","--near","6.5","16","0.2","--status","edited")
     assert reply["total"]==1 and reply["read"]["zonesRead"]==1
+    for status in ["review","edited","missing"]:
+        small=atlas("query","base","--status",status)
+        assert small["read"]["zonesRead"]==int(status!="missing")
+    assert reply["hits"][0]["editIds"]==[target]
     key=reply["hits"][0]["id"]
     assert atlas("query","base","--under",key,"--offset","1","--limit","1")["total"]>2
     row=atlas("query","base","--id",target)["hits"][0]
@@ -58,6 +62,13 @@ def check(d):
     assert after["changes"]["colorFields"]["total"]==1 and after["placement"]["moved"]==0
     assert atlas("impact","base","--road","lane")["edits"]["examples"]==[target]
     assert atlas("impact","base","--asset","cafe:cushion@1")["batches"]["examples"]==["chairs"]
+    extended=read(d/"plan.json")
+    extended["land"]["roads"][0]["points"][1]=[52,12]
+    save(d/"long.json",extended)
+    diff=atlas("diff","base","long.json","--road","lane","--details","details.json")
+    added=diff["forecast"]["addedInBatches"]["total"]
+    assert added>4 and diff["forecast"]["missed"]["total"]==0
+    assert len(read(d/"details.json")["changes"]["added"])==added
     data["zones"]["columns"]=1
     save(d/"cut.json",data)
     cut=atlas("diff","base","cut.json")
@@ -80,6 +91,16 @@ def check(d):
     atlas("index","plan.json","base",error="new directory")
     print("OK  notes, roads, adjacency, nested edit, actual pack, color only, rule and asset, seam, drift, lost edit, custom checks, corruption")
 
+    layers=cli("world-plan","--grid-example")
+    layers["land"]=dict(protect=["lights/mark0"])
+    layers["moves"]=[dict(id="lights/mark1",offset=[0,0,0.1])]
+    layers["edits"]=[dict(id="edges/mark1",asset="stone",params=dict(color=[1,2,3]))]
+    save(d/"layers.json",layers)
+    atlas("index","layers.json","layers")
+    for status,expected in [("edited",{"edges/mark1"}),("protected",{"lights/mark0","edges/mark0"}),
+                            ("corrected",{"lights/mark1","edges/mark1"})]:
+        r=atlas("query","layers","--status",status)
+        assert r["read"]["zonesRead"]==1 and {h["id"] for h in r["hits"]}==expected
     data=large_source()
     data["land"]=dict(terrain="hills",step=4,blocks=[[500,240,524,272]],gap=.4,
                       roads=[dict(id="westEast",points=[[6,258],[1018,258]],width=6)])
