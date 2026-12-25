@@ -52,6 +52,8 @@ fn dispatch(args : Array[String], details : ReplyFile?) -> Unit raise {
   }
   let book = @project.catalog()
   match args {
+    [_, "mount", "--example"] => mount_example(book)
+    [_, "frames", file, id, .. args] => read_frames(book, file, id, args)
     [_, "atlas-trial", file, zone, id, patch, dir] =>
       atlas_trial(book, file, zone, id, patch, dir)
     [_, "accept", work, pack, dir, .. flags] =>

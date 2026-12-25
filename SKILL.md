@@ -9,6 +9,7 @@ description: 在 MoonAssetForge 中查找、编写和复用 MoonBit 部件与布
 
 - 建模前用 [空间试算](docs/intent.md) `land PLAN --space '{"size":[2,3],"points":[[15,7],[15,12]]}'` 或 `--space @FILE`。默认各点独立，rect 加 separate:true 可一起选。自动贴地的无变换主批次用返回的 slotPosition。
 - 全局计划先跑 `land PLAN --preflight` 看 ok、跳过和冲突。必留主件用 `land.intent` 中的 `"avenue/gate":{"onFail":"error"}`，可放弃用 skip。允许自动路绕开才加 protect。可在同一策略写 `"try":[{"offset":[0,0,2]},{"scale":0.8}]`，原位失败才按顺序试。用 `--status blocked` 查阻断，`--status resolved` 查退让结果。
+- [沿曲线挂接](docs/mount.md)用 `mount --example` 开始，`frames FILE ID 0.4 0.8` 取得和扫掠同源的姿态。
 - [大地图分层读取](docs/atlas.md)用 `python3 scripts/atlas.py index PLAN NEW`，再用 overview NEW 或 query NEW --near X Z R，唯一命中可用 `edit NEW DRAFT --id ID --params @PATCH` 局部试改，`diff NEW DRAFT --local` 查同链净变化，`verify DRAFT FULL` 正式采用。改路或共享规则时用 impact 预判，`update NEW PLAN NEXT` 全局规划并复用未变分区，diff 可独立复核。
 
 - [区域方法](docs/methods.md)用 `method-save PLAN NAME@VERSION` 收录可重算计划，固定采样点加 `--freeze`。复制 methods 中对应文件到空项目，用 search 找到后 `method-use NAME@VERSION NEW [@PATCH]`。

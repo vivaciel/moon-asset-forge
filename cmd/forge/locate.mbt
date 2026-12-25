@@ -13,6 +13,9 @@ fn locate_help() -> Unit {
     "adopt 名称@版本 FILE NEW --rule 摆位ID [--style FILE] 让新增位置沿用这一版",
   )
   println(
+    "沿曲线装配 mount --example，frames FILE ID 0.2 0.8 取局部和世界姿态。",
+  )
+  println(
     "配方共用同级前序规则的槽位可写 follow，示例见 docs/layers.md",
   )
   println(

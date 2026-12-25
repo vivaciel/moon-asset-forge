@@ -110,6 +110,7 @@ pub fn Scene::focus(Self, @json.Json, String, raw? : @json.Json, frame? : @moon_
 pub fn Scene::focus_edits(Self) -> @json.Json raise
 pub fn Scene::focus_layout(Self) -> @json.Json raise
 pub fn Scene::focus_scope(Self, @json.Json, String, @json.Json, Map[String, @moon_asset_forge.Entry], zone? : Zone, geometry? : Bool, all? : Bool) -> @json.Json raise
+pub fn Scene::frames(Self, String, Array[Double]) -> @json.Json raise
 pub fn Scene::impact(Self, Self, String) -> @json.Json raise
 pub fn Scene::isolate(Self, String) -> Self raise
 pub fn Scene::layout(Self) -> @json.Json

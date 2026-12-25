@@ -1,0 +1,24 @@
+# 沿实际造型挂接部件
+
+以下命令在项目根用 native 版 forge。先运行 `moon build --target native --debug`，将工具仓库的 `_build/native/debug/build/cmd/forge` 加入 PATH 时请用可执行文件名 forge.exe，或令 forge 指向这个文件。
+
+```sh
+f=_build/native/debug/build/cmd/forge/forge.exe
+d=$(mktemp -d)
+"$f" search 枝条
+"$f" mount --example > "$d/sample.json"
+"$f" frames "$d/sample.json" spine 0.4 0.8
+"$f" build "$d/sample.json" "$d/model"
+"$f" find "$d/sample.json" --id fin
+```
+
+把下面一行放在普通配方的 scene 或组合的 children 里。spine 是同层的一个独立实例，使用 [扫掠](sweep.md) 或自己提供路径姿态的部件。tip 可以是任意已登记资产、项目引用或组合。改路径只需改 spine 使用的那一份参数。调整数组顺序不改变 ID。
+
+```json
+{"id":"fin","asset":"tip","mount":"spine","at":0.4,"orient":"path","offset":[0,0.05,0],"lift":0.02}
+```
+
+- at 在 0 到 1 之间，按实际采样中心线弧长。先解析未挂接的兄弟及其 edits，再放置挂件。挂件不能互相挂接。要在世界里重复，可将整组放进声明了占地的组合再用排布规则。挂件自身是可独立编辑的实例，不接受 position、slots 或 rule。
+- 默认 upright 沿共同父件的 +Y 直立。path 将局部 X、Y、Z 对准截面 U、V、前进方向。offset 在这三个轴上偏移，lift 另沿共同父件 +Y 移动。两种偏移及部件尺寸都随导向件缩放。再应用挂件自身 yaw、pitch、scale。父组的旋转缩放作用于整体。放置的是部件锚点，需按需要给出偏移。
+- frames 一次查 1 到 2048 个比例。local 在导向件锚点坐标系中，已计入底面中心。u、v、tangent 同属此局部坐标系。world 包含配方父链。外部脚本可直接给 world 增加 key 写入顶层 slots。截面站点上取真实环，环间按折线插值中心，切线归一插值并平行传输。未推断任意表面的接触、碰撞或无缝连接。
+- MoonBit 可用 `part.frame(0.4)` 和 `scene.frames("spine", [0.4])`。自写组件用 `call.part(bounds, guide=fraction => ...)` 提供锚点坐标系下的 Transform。旧 start、end 插口语义不变。测试见 tests/sweep_test.mbt 和 `python3 scripts/mount_test.py`。

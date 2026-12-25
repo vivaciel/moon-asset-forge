@@ -62,3 +62,23 @@ test "ported profile: cubic guide, two material bands and the same whole SDK top
   )
   assert_eq(upright.faces.length(), 8)
 }
+
+///|
+test "guide samples follow the anchor and can drive arbitrary SDK composition" {
+  let book = @library.catalog()
+  let runtime = @forge.Runtime::new(book)
+  let part = runtime.run(
+    "b",
+    "forge/sweep@1",
+    { "path": [[0, 0, 0], [0, 0, -1], [0, 0, -4]] },
+    4,
+  )
+  let first = part.frame(0)
+  let last = part.frame(1)
+  assert_eq(first.position, part.socket("start").position)
+  assert_eq(last.position, part.socket("end").position)
+  let p = part.frame(0.25)
+  assert_true((p.position.z - 1).abs() < 1.0e-9)
+  let other = runtime.run("other", "forge/block@1", {}, 5).place(p)
+  assert_true(other.pose.apply(@forge.vec(0, 0, 1)).z.abs() < 1.0e-9)
+}

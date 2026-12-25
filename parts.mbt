@@ -52,6 +52,7 @@ pub struct Part {
   pose : Transform
   children : Array[Part]
   sockets : Map[String, Transform]
+  guide : ((Double) -> Transform raise)?
   spaces : Map[String, Space]
   normal : ((Vec) -> Vec raise)?
   slot : String?
@@ -205,6 +206,7 @@ pub fn Call::part(
   bounds : Footprint,
   children~ : Array[Part] = [],
   sockets~ : Map[String, Transform] = Map([]),
+  guide? : (Double) -> Transform raise,
   spaces~ : Map[String, Space] = Map([]),
   normal? : (Vec) -> Vec raise,
   draw? : () -> Mesh raise,
@@ -250,6 +252,7 @@ pub fn Call::part(
     pose: at(0, 0, 0),
     children: children.copy(),
     sockets: sockets.copy(),
+    guide,
     spaces: spaces.copy(),
     draw,
     normal,
@@ -642,4 +645,19 @@ pub fn Vec::unit(self : Vec) -> Vec raise {
     raise Invalid("invalid normal")
   }
   self.times(1 / d)
+}
+
+///|
+/// Evaluate a provider in the same anchor frame as its sockets, before
+/// applying the part placement. Host components can provide their own guide.
+pub fn Part::frame(self : Part, fraction : Double) -> Transform raise {
+  guard fraction.is_finite() && fraction >= 0 && fraction <= 1 else {
+    raise Invalid(self.path + ": expected fraction in [0,1]")
+  }
+  guard self.guide is Some(sample) else {
+    raise Invalid(self.path + ": no path frame provider")
+  }
+  let frame = sample(fraction)
+  frame.validate(self.path)
+  frame
 }

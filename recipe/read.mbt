@@ -87,6 +87,7 @@ fn pose(m : Obj, path : String) -> @forge.Transform raise {
 
 ///|
 priv struct Child {
+  mount : Mount?
   name : String
   asset : String
   pose : @forge.Transform
@@ -186,7 +187,9 @@ fn read_asset(
   if children.is_empty() {
     raise @forge.Invalid(path + ".children: empty")
   }
-  { kind: Group(children, params(m, "params", path)), bounds, path, }
+  let ordered = children.filter(c => c.mount is None)
+  ordered.append(children.filter(c => c.mount is Some(_)))
+  { kind: Group(ordered, params(m, "params", path)), bounds, path, }
 }
 
 ///|

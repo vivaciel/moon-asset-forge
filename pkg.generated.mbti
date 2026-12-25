@@ -77,7 +77,7 @@ pub fn Call::bind(Self, String, args? : Map[String, @json.Json]) -> Binding rais
 pub fn Call::legacy_catalog(Self) -> Map[String, Entry]
 pub fn Call::make(Self, String, String, args? : Map[String, @json.Json]) -> Part raise
 pub fn Call::mix(Self, String, String, Space, Array[(Binding, Double)], reserve~ : Footprint, params? : Map[String, @json.Json], frame? : Transform, pick? : (Placement, Int32) -> Int32 raise, vary? : (Placement, String, Int32) -> (Double, Map[String, @json.Json]) raise, keep? : (Transform, Footprint) -> Bool raise) -> Batch raise
-pub fn Call::part(Self, Footprint, children? : Array[Part], sockets? : Map[String, Transform], spaces? : Map[String, Space], normal? : (Vec) -> Vec raise, draw? : () -> Mesh raise, external? : (String, String)) -> Part raise
+pub fn Call::part(Self, Footprint, children? : Array[Part], sockets? : Map[String, Transform], guide? : (Double) -> Transform raise, spaces? : Map[String, Space], normal? : (Vec) -> Vec raise, draw? : () -> Mesh raise, external? : (String, String)) -> Part raise
 pub fn Call::warn(Self, String) -> Unit
 
 pub(all) struct Entry {
@@ -141,6 +141,7 @@ pub struct Part {
   pose : Transform
   children : Array[Part]
   sockets : Map[String, Transform]
+  guide : ((Double) -> Transform raise)?
   spaces : Map[String, Space]
   normal : ((Vec) -> Vec raise)?
   slot : String?
@@ -148,6 +149,7 @@ pub struct Part {
   external : (String, String)?
 }
 pub fn Part::attach(Self, String, Transform, offset? : Transform) -> Self raise
+pub fn Part::frame(Self, Double) -> Transform raise
 pub fn Part::place(Self, Transform) -> Self raise
 pub fn Part::socket(Self, String) -> Transform raise
 pub fn Part::with_slot(Self, String) -> Self raise

@@ -317,6 +317,7 @@ fn sampled_path(
 /// Retain the guide and interpolation coefficients for deferred drawing,
 /// not a vertex array. All regions share the same local coordinate system.
 priv struct Bend {
+  fraction : Double
   p : @forge.Vec
   u : @forge.Vec
   v : @forge.Vec
@@ -404,6 +405,7 @@ fn sweep_guide(p : @forge.Params) -> Sweep raise {
     }
     let t = (at - levels[level].at) / (levels[level + 1].at - levels[level].at)
     let frame : Bend = {
+      fraction: at,
       p: point,
       u,
       v,
@@ -504,6 +506,7 @@ fn sweep_band(c : @forge.Call, p : @forge.Params) -> @forge.Part raise {
     g.bounds,
     sockets={ "start": socket(0), "end": socket(g.frames.length() - 1) },
     draw=() => g.mesh(color, Some(region)),
+    guide=fraction => g.frame(fraction),
   )
   .with_slot(region)
 }
@@ -527,7 +530,12 @@ fn swept(c : @forge.Call, p : @forge.Params) -> @forge.Part raise {
     }
     children.push(child)
   }
-  c.part(children[0].bounds, children~, sockets=children[0].sockets)
+  c.part(
+    children[0].bounds,
+    children~,
+    sockets=children[0].sockets,
+    guide?=children[0].guide,
+  )
 }
 
 ///|
@@ -537,7 +545,7 @@ fn sweep_entry() -> @forge.Entry {
     purpose: "沿折线或三次贝塞尔曲线扫掠命名截面，在多截面之间放样，端面和侧面可分配独立材质",
     tags: [
       "扫掠", "放样", "轮廓", "截面", "曲线", "材质", "sweep", "loft",
-      "贝塞尔",
+      "贝塞尔", "沿程装配", "枝条", "弯管", "导轨", "mount",
     ],
     contract: "等顶点数逆时针截面，按采样弧长放样，矩形底面中心。子件 face 与 rim，可用 bands 自定义。",
     fields: {

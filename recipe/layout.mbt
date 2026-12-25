@@ -90,7 +90,9 @@ fn read_child(
   let m = obj(
     item,
     path,
-    if has_rule {
+    if raw.contains("mount") {
+      "id asset mount at offset lift orient yaw pitch scale override seed"
+    } else if has_rule {
       common + " rule params width depth space reserve mix"
     } else if has_slots {
       common + " slots reserve mix slotDefaults"
@@ -178,6 +180,11 @@ fn read_child(
   }
   {
     name,
+    mount: if m.contains("mount") {
+      Some(read_mount(m, path))
+    } else {
+      None
+    },
     follow,
     slot_defaults: params(m, "slotDefaults", path),
     slots: if has_slots {
@@ -279,7 +286,21 @@ fn Scene::expand_child(
   }
   let patch = overlay(child.patch, inherited)
   if child.layout is None && child.slots is None && child.follow is None {
-    self.place(id, child.asset, t, parent, branch, patch, path)
+    let placement = match child.mount {
+      None => t
+      Some(m) => self.mount_pose(child, m, parent, id)
+    }
+    let first = self.nodes.length()
+    self.place(id, child.asset, placement, parent, branch, patch, path)
+    let actual = self.nodes[first]
+    if child.mount is None && actual.part is Some(p) && p.guide is Some(_) {
+      self.guides[id] = actual
+    }
+    if child.mount is Some(_) &&
+      parent is Some(group) &&
+      !fits_replacement(placement, actual, group.bounds) {
+      raise @forge.Invalid(id + ": mounted component exceeds group size")
+    }
     return
   }
   let asset = asset_at(self.assets, child.asset, path)

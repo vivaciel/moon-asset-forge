@@ -91,7 +91,9 @@ pub fn Project::discover(
       } else {
         label + "…"
       },
-      "next": if row.get("kind") == Some("method") {
+      "next": if row.get("kind") == Some("technique") {
+        ["mount", "--example"]
+      } else if row.get("kind") == Some("method") {
         ["method", id]
       } else if priority == 0 {
         ["shelf", id]
@@ -101,6 +103,19 @@ pub fn Project::discover(
     }
     hits.push((cost, priority, id, source, item))
   }
+  consider(
+    {
+      "id": "mount",
+      "kind": "technique",
+      "purpose": "沿实际扫掠路径按比例装配命名部件。frames 取姿态，路径只写一次",
+      "tags": [
+        "装配", "挂接", "枝条", "弯管", "导轨", "沿程", "沿曲线",
+        "frames",
+      ],
+    },
+    "docs/mount.md",
+    1,
+  )
   for row in methods {
     consider(row, "methods/" + str(row, "id", "search") + ".json", 0)
   }

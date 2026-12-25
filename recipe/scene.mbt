@@ -22,6 +22,8 @@ priv struct Edit {
 ///|
 pub struct Scene {
   priv runtime : @forge.Runtime
+  priv guides : Map[String, Node]
+  priv mounts : Map[String, Json]
   priv assets : Map[String, Asset]
   priv nodes : Array[Node]
   priv mut calls : Int32
@@ -215,6 +217,8 @@ fn assemble(
     }
   }
   let scene : Scene = {
+    guides: Map([]),
+    mounts: Map([]),
     assets,
     nodes: [],
     calls: 0,
@@ -273,7 +277,12 @@ fn assemble(
   let rows = arr(root, "scene", "recipe")
   let order = []
   let later = []
+  let mounted = []
   for i, j in rows {
+    if j is Object(c) && c.contains("mount") {
+      mounted.push(i)
+      continue
+    }
     if roads is Some(pass) &&
       j is Object(row) &&
       row.get("id") is Some(String(name)) &&
@@ -285,6 +294,7 @@ fn assemble(
   }
   let barrier = order.length()
   order.append(later)
+  order.append(mounted)
   for n, i in order {
     if n == barrier && roads is Some(pass) {
       (pass.connect)(spaces)
@@ -481,7 +491,8 @@ fn check_envelope(
     return
   }
   for i, child in children {
-    if child.layout is Some(_) ||
+    if child.mount is Some(_) ||
+      child.layout is Some(_) ||
       child.slots is Some(_) ||
       child.follow is Some(_) {
       continue
@@ -533,6 +544,9 @@ pub fn Scene::find(
       },
     }
     if exact {
+      if self.mounts.get(node.id) is Some(info) {
+        hit["mount"] = info
+      }
       hit["params"] = Json::object(node.config.copy())
       hit["source"] = Json::string(self.node_source(node))
       hit["footprint"] = dimensions(node.bounds)
