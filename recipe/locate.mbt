@@ -422,6 +422,9 @@ pub fn Project::locate(
       "hits": page,
     }
     if result is Object(m) {
+      if uncertain {
+        m["uncertainLabels"] = true
+      }
       if mixed {
         m["hint"] = Json::string(
           "命中不同来源。用 --batch 规则路径 限定一批，或 --id 选择单件。",

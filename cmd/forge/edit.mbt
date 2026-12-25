@@ -113,7 +113,12 @@ fn resolve_pick(
     c.get("file") is Some(String(file)) else {
     raise @core.Invalid(path + ": expected a saved locate result")
   }
-  let zone = if c.get("zone") is Some(String(key)) { Some(key) } else { None }
+  let zone = if p.get("worldSearch") != Some(true) &&
+    c.get("zone") is Some(String(key)) {
+    Some(key)
+  } else {
+    None
+  }
   // Format 1 stores the optional path as null or a one-element array.
   let labels = if p.get("labels") is Some(Array([String(s)])) {
     Some(s)

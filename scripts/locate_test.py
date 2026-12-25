@@ -16,7 +16,7 @@ def query(status, *args, cwd=ROOT):
     if status != "ambiguous":
         hits = report["hits"]
         assert report["remaining"] == max(0, report["total"] - report["offset"] - len(hits))
-        assert len(hits) == len({h["id"] for h in hits})
+        assert len(hits) == len({(h.get("zone"), h["id"]) for h in hits})
         if status == "unique":
             assert report["total"] == len(hits) == 1
         if status == "none":
@@ -136,7 +136,9 @@ def district(folder):
     assert not other["staleLabels"] and other["ignoredLabels"] > 0
     stale = query("none", source, "无分区匾额", *east, *opts)
     assert stale["staleLabels"] == ["east0/deleted"]
-    refuse(source, "招牌")
+    across = query("multiple", source, "招牌")
+    assert across["total"] == 8 and across["nextOffset"] == len(across["hits"]) == 5
+    assert {hit["zone"] for hit in across["hits"]} == {"east0", "west0"}
     saved = folder / "picked.json"
     unique = query("unique", source, "招牌", *east, *opts, "--in", "薄荷铺", "--in", "东门面", "--save", saved)
     assert unique["hits"][0]["id"] == key and saved.is_file()

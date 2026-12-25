@@ -100,3 +100,41 @@ pub fn Scene::explain(
     "extend": "docs/authoring.md",
   }
 }
+
+///|
+/// Replay the author's plan, not the materialized copy. Resolve the complete
+/// path (including children) before explaining the original top-level call.
+pub fn Project::trace_plan(
+  self : Project,
+  input : Json,
+  id : String,
+  book : @forge.Catalog,
+) -> Json raise {
+  let plan = self.world_plan(input, book)
+  guard id.split("/").take(2).collect() is [batch, key] else {
+    raise @forge.Invalid("trace expects a full path including the slot key")
+  }
+  let root = Json::string(batch.to_owned() + "/" + key.to_owned())
+  for slot in plan.slots {
+    guard slot is Object(row) && row.get("id") == Some(root) else { continue }
+    let zone = World::new(plan.world).zone(str(row, "zone", "slot"))
+    let scene = zone.build(self.expand(plan.recipes[zone.file]), book)
+    let trace = obj(scene.explain(id, input, book), id, "")
+    let result : Obj = {
+      "id": id,
+      "slot": slot,
+      "placement": trace["placement"],
+      "refs": trace["refs"],
+      "owner": trace["owner"],
+      "implementation": trace["implementation"],
+      "geometry": false,
+      "scope": "plan",
+    }
+    if row.get("follow") is Some(String(leader)) {
+      let parent = leader + "/" + key.to_owned()
+      result["leader"] = obj(scene.explain(parent, input, book), parent, "")["placement"]
+    }
+    return Json::object(result)
+  }
+  raise @forge.Invalid(id + ": no such slot in plan")
+}

@@ -22,6 +22,12 @@ fn execute(args : Array[String]) -> Unit raise {
   }
   let book = @project.catalog()
   match args {
+    [_, "guide"] => guide(book, None)
+    [_, "guide", file] => guide(book, Some(file))
+    [_, "trace", file, id] => {
+      let report = discover(missing=[]).trace_plan(read(file), id, book)
+      println(report.stringify(escape_slash=false))
+    }
     [_, "slots", "--example"] => slots_example(book)
     [_, "help"] | [_, "--help"] | [_, "locate", "--help"] => locate_help()
     [_, "search", text] if !text.has_prefix("--") => search(book, text, 0)
@@ -101,10 +107,12 @@ fn execute(args : Array[String]) -> Unit raise {
     [_, "focus-apply", work, copy] => apply_focus(book, work, Some(copy))
     [_, "overview", file] => {
       let data = read(file)
-      let report = if data is Object(m) && m.contains("zones") {
+      let report = if is_plan(data) {
+        plan_report(book, file, data, draft)
+      } else if data is Object(m) && m.contains("zones") {
         @recipe.World::new(data).overview()
       } else {
-        @recipe.build(load_recipe(file), book, draft~).overview()
+        @recipe.build(expand_recipe(data), book, draft~).overview()
       }
       println(report.stringify(escape_slash=false))
     }
@@ -228,7 +236,29 @@ fn execute(args : Array[String]) -> Unit raise {
         raise @core.Invalid("too many arguments")
       }
       let dir = if args.length() == 4 { args[3] } else { "out" }
-      let data = load_recipe(file)
+      let raw = read(file)
+      if is_plan(raw) {
+        if op != "check" {
+          raise @core.Invalid(
+            "use world-plan " + file + " NEW before exporting a plan",
+          )
+        }
+        println(
+          plan_report(book, file, raw, draft).stringify(escape_slash=false),
+        )
+        return
+      }
+      if raw is Object(m) && m.contains("zones") {
+        ignore(@recipe.World::new(raw))
+        raise @core.Invalid(
+          "use overview " +
+          file +
+          " for the manifest, world " +
+          file +
+          " DIR to check all zone layouts",
+        )
+      }
+      let data = expand_recipe(raw)
       let scene = @recipe.build(data, book, draft~)
       let report : @core.Params = {
         "instances": scene.count(),

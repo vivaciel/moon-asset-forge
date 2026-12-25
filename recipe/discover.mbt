@@ -129,7 +129,7 @@ pub fn Project::discover(
     "hits": Json::array(hits[start:end].map(r => r.4)),
   }
   if total == 0 {
-    result["hint"] = "试更短的名称、标签或版本 ID。找场景中的实例用 locate FILE 关键词"
+    result["hint"] = "试更短的名称、标签或版本 ID。用 guide 核对当前项目与目录。找场景实例用 locate FILE 关键词"
   }
   Json::object(result)
 }
@@ -177,4 +177,10 @@ pub fn code_example(id : String, book : @forge.Catalog) -> Json raise {
   }
   ignore(build(doc, book))
   doc
+}
+
+///|
+/// Number of project definitions available for discovery, including aliases.
+pub fn Project::asset_count(self : Project) -> Int32 {
+  self.entries.length()
 }

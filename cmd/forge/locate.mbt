@@ -1,6 +1,12 @@
 ///|
 fn locate_help() -> Unit {
   println(
+    "forge guide [FILE] 查看当前项目、输入类型和下一步。trace PLAN ID 追查全局摆位。",
+  )
+  println(
+    "locate WORLD [TEXT | --id ID] 默认跨区分页。按 --zone KEY 限域、查子件、材质或存整批。",
+  )
+  println(
     "接手先用 forge search 关键词 [--offset N] 查资产、规则与精修成果，按 next 取用例或查看 shelf 版本",
   )
   println(
@@ -57,14 +63,66 @@ fn locate_request(
   members~ : Bool = false,
 ) -> Located raise {
   let source = read(file)
+  let names = match labels {
+    None => Json::empty_object()
+    Some(path) => {
+      guard read(path) is Object(story) &&
+        story.get("labels") is Some(Object(m)) else {
+        raise @core.Invalid(path + ": expected labels object")
+      }
+      Json::object(m)
+    }
+  }
+  let roles = match optional_doc("forge.labels.json") {
+    None => Json::empty_object()
+    Some(Object(m)) if m.get("roles") is Some(v) && m.length() == 1 => v
+    _ => raise @core.Invalid("expected forge.labels.json with roles")
+  }
+  if is_plan(source) {
+    raise @core.Invalid(
+      "先用 world-plan " +
+      file +
+      " NEW 生成世界，再 locate NEW/world.json",
+    )
+  }
+  if zone is None && source is Object(doc) && doc.contains("zones") {
+    if members {
+      raise @core.Invalid("--save-set requires --zone KEY for worlds")
+    }
+    let result = discover(missing=[]).locate_world(
+      @recipe.World::new(source),
+      book,
+      request,
+      name => read(folder(file) + name),
+      labels=names,
+      roles~,
+    )
+    if save &&
+      result is Object(m) &&
+      m["status"] == "unique" &&
+      m["zone"] is String(key) {
+      // Use the ordinary zone pick. Mark it so try-edit also rechecks
+      // uniqueness in *all* zones, even for a one-row page.
+      let one = locate_request(book, file, Some(key), labels, request, true)
+      guard one.pick is Some(Object(p)) &&
+        one.selection is Some(selected) &&
+        selected.source == source &&
+        m["hits"] is Array([Object(hit)]) else {
+        raise @core.Invalid("world changed during selection")
+      }
+      let expected = hit.copy()
+      expected.remove("zone")
+      if p.get("hit") != Some(Json::object(expected)) {
+        raise @core.Invalid("world changed during selection")
+      }
+      p["worldSearch"] = true
+      return { ..one, result, }
+    }
+    return { result, selection: None, pick: None, }
+  }
   let region = match zone {
     Some(key) => Some(@recipe.World::new(source).zone(key))
-    None => {
-      if source is Object(m) && m.contains("zones") {
-        raise @core.Invalid("locate a world with --zone KEY")
-      }
-      None
-    }
+    None => None
   }
   let raw = match region {
     Some(z) => read(folder(file) + z.file)
@@ -81,21 +139,6 @@ fn locate_request(
   let scene = match region {
     Some(z) => z.build(expanded, book)
     None => @recipe.build(expanded, book)
-  }
-  let names = match labels {
-    None => Json::empty_object()
-    Some(path) => {
-      guard read(path) is Object(story) &&
-        story.get("labels") is Some(Object(m)) else {
-        raise @core.Invalid(path + ": expected labels object")
-      }
-      Json::object(m)
-    }
-  }
-  let roles = match optional_doc("forge.labels.json") {
-    None => Json::empty_object()
-    Some(Object(m)) if m.get("roles") is Some(v) && m.length() == 1 => v
-    _ => raise @core.Invalid("expected forge.labels.json with roles")
   }
   guard request is Object(q) else {
     raise @core.Invalid("expected locate query")
