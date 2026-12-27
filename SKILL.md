@@ -20,6 +20,8 @@ forge="$PWD/_build/native/debug/build/cmd/forge/forge.exe"
 
 [最小配方](#从白盒到精修) · [已有场景](#接手已有场景) · [单件精修](#单件精修) · [跨配方](#在另一份配方引用已有路段) · [按任务查案例](docs/guide.md)
 
+本地候选用 `"$forge" search 缺角`、`"$forge" search "树冠 种子"`、`"$forge" search "瓦 种子"` 找到可改轮廓的版本。已有项目先查精确 ID，按[示例](docs/guide.md#用种子改变形状)在副本升版。Mooncakes 0.1.0 不含这些新版本。
+
 ## 按需查详细用法
 
 - [曲面、风格与远近两档](docs/creator-upgrades.md)可顺次使用。`surface --example` 取可改的贴面和直立挂件。`search 画风` 找风格卡，`style FILE CARD NEW` 从原稿派生。保留 NEW/result.json 和 NEW/style.json，`detail NEW/result.json FAR --style NEW/style.json --level far` 出远包。回近景从同一份配方重出，勿把包当作源文件。

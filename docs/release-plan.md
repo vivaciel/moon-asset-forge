@@ -4,11 +4,13 @@
 
 ## 当前交付状态
 
-- [x] [公开仓库](https://github.com/vivaciel/moon-asset-forge)可匿名克隆。公开基线 `3cf9b25` 有 137 个 Git 提交，12 月 24 日 44 个、25 日 93 个。可用 `git log --reverse --oneline 3cf9b25` 查设计、实现、缺陷与回归。提交日期不能证明各次推送时间。
-- [x] 公开版已在独立 macOS 目录从空包缓存重建。[Ubuntu 工作流 51777656491](https://github.com/vivaciel/moon-asset-forge/actions/runs/51777656491) 的 verify 成功，91 项 native 测试、标准库检查和图像检查均有日志。
-- [x] 候选实现 `3ba57ce` 以第二份公开克隆加本地 Git 增量复验。原生和默认后端各 95 项通过，详见[当前验收记录](verification.md)和[源码审计](languages.md)。
-- [ ] 最终候选的公开提交与对应 Linux Actions。上面的成功记录仅适用于旧提交。需另行授权推送后按同一 SHA 核对。
-- [ ] 参赛者核对报名范围、官方时间及账号要求，亲自准备讲解和提交。未代交表单，未创建发布。
+2026-12-27 的独立预检对照了九项要求。公开快照八项通过，第 3 项因草稿中的缺角、单件种子变化和树升级演示待核实。下表沿用开发前的八项工程分类。新增用例说明本地候选可以做什么，申报原文及复审状态仍需参赛者本人确认。
+
+- [x] [公开快照 41224bf](https://github.com/vivaciel/moon-asset-forge/tree/41224bfbf7a53066300429d89d9a1b013d520aa1) 经匿名克隆复验。共 140 个提交，12 月 24 日 44 个、25 日 96 个。可用 `git log --reverse --oneline 41224bf` 复核。提交日期不能证明各次推送时间。
+- [x] 公开版 [Ubuntu verify](https://github.com/vivaciel/moon-asset-forge/actions/runs/51808261946/job/160167040361) 成功。独立 macOS 预检从空包缓存重建，native 与默认后端各 95/95。[Mooncakes 0.1.0](https://mooncakes.io/docs/vivaciel/moon_asset_forge@0.1.0) 已发布，386 个包文件与该 Git 快照的对应文件一致。见[匿名安装](../README.md#只安装已发布的-cli)。
+- [x] 本地候选代码 `c502edf` 使用干净 Git 归档复验，native 与默认后端各 101/101，通过[新旧生成器对照](verification.md#生成器实物对照)。本地 Git 修订与生成器 ID 共同标识这份候选。模块声明仍为 0.1.0，新能力没有进入已发布的包。
+- [ ] 候选尚无公开提交、对应的 Linux Actions 或新版包。若决定公开更新，需另行授权，再按同一 SHA 做匿名复验。包更新单独定版本、验证安装。
+- [ ] 参赛者核对报名范围、官方时间、账号及讲解要求。未代填表单或联系赛事方。
 
 赛事还关心有效工作和 AI 使用。开发前清单到小院、跨配方、分区和回归均有实际提交。项目归类、是否符合申报起点及本期有效工作量由赛事方认定。原有 Issue、PR 和提交应照实保留。见[原创与依赖](sources.md)、[所有者演示稿](owner-guide.md)。引擎表现、美术与后续目标另看[架构验收](core-v2.md#6-迁移与验收)。
 
@@ -26,14 +28,20 @@ mkdir -p out
 | --- | --- | --- | --- |
 | ✅ 1 登记与目录 | [契约](../registry.mbt)、[目录](../project/catalog.mbt)、[检索](../recipe/discover.mbt) | `"$forge" list 双砖`、`"$forge" show forge/brick@1.0.0` | 能找到 paths:panel@1，砖宽默认 0.24 米。用途、范围和默认值随登记项提供。[发现回归](../scripts/discovery.py)及 A.errors 检查字段路径 |
 | ✅ 2 JSON、种子和版本 | [引用](../recipe/project.mbt)、[随机派生](../registry.mbt)、[解析](../recipe/read.mbt) | `"$forge" check examples/paving.json`、`"$forge" check examples/upgrade.json`、`"$forge" show forge/brick@latest` | 两版各 12 块、144 面，首块上沿 RGB 从 87/112/129 变为 95/120/137，几何不变。最后一条预期失败。见[版本与确定性](../tests/regression_test.mbt)、[引用冻结](../tests/project_test.mbt) |
-| ✅ 3 四种生成器 | [砖](../library/brick.mbt)、[瓦草树](../library/models.mbt)、[三个砖预设](../examples/courtyard.json) | `sh scripts/verify.sh core`，逐个执行下表前四项 | 砖尺寸、颜色和色差，瓦拱高与厚度，草长与倾斜，树高、冠半径、收窄比例和颜色可调。[模型断言](../library/models_test.mbt)、[覆色](../scripts/acceptance.py) |
+| ✅ 3 四种生成器 | [砖](../library/brick.mbt)、[瓦草树](../library/models.mbt)、[三个砖预设](../examples/courtyard.json) | `sh scripts/verify.sh core`，候选再跑 `python3 scripts/seed_test.py` | 砖尺寸、颜色和色差，瓦拱高与厚度，草长与倾斜，树高、冠半径、收窄比例和颜色可调。候选另测[缺角](../library/chip_test.mbt)和[单件种子变化](../library/models_test.mbt) |
 | ✅ 4 四种排列 | [规则与输入约束](../library/rules.mbt) | 同一命令后四项，另执行 `"$forge" check examples/courtyard.json` | 铺地、错缝、搭接、散布均非空。北墙第二行首砖 X 为 0.24，瓦面逐行下降，树草共用 scatter。A.courtyard、A.errors |
 | ✅ 5 网格、颜色和 OBJ | [几何](../geometry.mbt)、[导出](../recipe/obj.mbt) | `"$forge" build examples/courtyard.json out/base`，按[图片步骤](verification.md#重建首页图片)独立读取 | A.geometry 验证顶点有限、RGB 范围、三角索引和尺寸。Trimesh 验证非零面积、绕序一致和顶点色。无贴图、显式法线或封闭性保证 |
 | ✅ 6 可复现小院 | [派生](../courtyard/yard.mbt)、[完整配方](../examples/courtyard.json) | `"$forge" yard 7.2 > out/wider.json` 再执行 `"$forge" build out/wider.json out/wide` | [同机位实物](yard-width.png)可见入口、两段铺路、单坡棚、树草。1,866 → 1,970 节点，无警告。A.courtyard 核对 6.24 米生成配方与样例相等 |
-| ✅ 7 正常与失败测试 | [测试包](../tests/)、[独立检查](../scripts/acceptance.py) | `sh scripts/verify.sh`、`"$forge" yard 3` | 两个后端各 95 项。院宽越界返回非零并指出 5.76–12。A.errors 另查负尺寸、预算、错误引用、递归、失效编辑 |
-| ✅ 8 交付材料 | [首页](../README.md)、[MIT](../LICENSE)、[模块](../moon.mod)、[来源](sources.md)、[CI](../.github/workflows/ci.yml) | `git rev-list --count 3cf9b25`、`python3 scripts/source_stats.py HEAD` | 公开基线提交 137 个，候选代码 MoonBit 占 52.257%，核心可执行链路不依赖 Python。材料已在本地备齐，公开状态见上方 |
+| ✅ 7 正常与失败测试 | [测试包](../tests/)、[独立检查](../scripts/acceptance.py) | `sh scripts/verify.sh`、`"$forge" yard 3` | 候选 native 和默认后端各 101 项。院宽越界返回非零并指出 5.76–12。A.errors 另查负尺寸、预算、错误引用、递归、失效编辑 |
+| ✅ 8 交付材料 | [首页](../README.md)、[MIT](../LICENSE)、[模块](../moon.mod)、[来源](sources.md)、[CI](../.github/workflows/ci.yml) | `git rev-list --count 41224bf`、`python3 scripts/source_stats.py HEAD` | 公开版 MoonBit 字节占比 52.257%，候选本地统计 52.414%，核心可执行链路不依赖 Python。[口径与范围](languages.md) |
 
-### 八个内置最小示例
+### 三个可复跑的使用例
+
+1. **同一砖生成器调出不同预设。** 候选 `"$forge" build examples/versions/seeded.json out/seeded` 用 1.2.0 同时生成旧色墙砖和整块青砖。0.5 概率下 11 块墙砖切去 7 个上角，12 块路砖均完整。相同配方还用真实瓦铺顶、树草按区域散布。见[参数和单件修补](guide.md#用种子改变形状)。
+2. **改排布、保留局部例外。** [小院](../README.md#第一次运行)由 6.24 米换到 7.2 米，北墙首排 26 块变 30 块。再改单树冠色，另 1,969 个实例保持原样。旧版也可跑。[混合用例](../scripts/seed_test.py)另验证单改一砖、一瓦、一树后 41 个其余实例和网格不变。
+3. **两处引用主动升级。** [树的双版本重放](guide.md#用种子改变形状)只改一处共享定义，保留独立锁定的树、单件颜色和按资产绑定的材质。原稿与升级稿各自冻结后与本稿布局、OBJ 一致，缺版本拒绝替换。
+
+### 原版八个内置最小示例
 
 [纯 MoonBit 验证入口](../scripts/verify.sh)依次用 `show ID --example` 取 JSON，再交给 `check` 实际生成网格。八个 ID 都带前缀 `forge/` 和后缀 `@1.0.0`。数据针对各自示例，勿相加推算小院总量。
 
@@ -47,6 +55,8 @@ mkdir -p out
 | pave 铺地 | 32 | 256 | 384 |
 | roof 斜面铺瓦 | 72 | 576 | 864 |
 | scatter 植被散布 | 8 | 120 | 80 |
+
+原版规则示例自动选择首个满足尺寸要求的资产，roof 的 72 件使用矩形砖。候选另外用 [seeded.json](../examples/versions/seeded.json) 实测 10 片弧瓦。核心脚本也对三个新版本执行 show 和 check。
 
 ### 额外保留的验证
 

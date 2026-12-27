@@ -10,6 +10,41 @@ mkdir -p out
 
 正文的 `forge` 表示上述可执行文件，代码块用 `"$forge"` 调用。跳到 [咖啡馆](#先看一间店再看一个区) · [单件精修](#只取一件模型) · [分区建造](#按区建造与精修) · [查找与冻结](#找到并复用已有能力) · [MoonBit 库](#从-moonbit-调用)。
 
+## 用种子改变形状
+
+本节需要本地候选源码。[已发布的 0.1.0](../README.md#只安装已发布的-cli) 没有这三个新生成器版本。用 `"$forge" show ID --brief` 查字段和范围，`--example` 输出可运行的最小配方。
+
+| 精确 ID | 新字段 | 变化与保留项 |
+| --- | --- | --- |
+| `forge/brick@1.2.0` | `chipProbability` 取 0–1，默认 1 | 每块单独抽样，命中就削去一个上角。0 沿用 1.1.0 整砖，1 必切。仍占整砖尺寸，`variation` 仅管明暗 |
+| `forge/tile@1.1.0` | `archVariation` 取 0–1，默认 0.8 | 瓦肩变宽或收拢，保留两边、拱顶和竖向厚度。偏离原曲线不超过拱高的 1/4 乘以该强度。`curve:0` 的平瓦无变化 |
+| `forge/tree@1.1.0` | `crownJitter` 取 0–0.1，默认 0.08 | 冠缘各点上下位移最多为树高乘以该值。保留树干、树尖、半径和收冠比例 |
+
+**单件与排列**　瓦和树的新字段设为 0 可还原 1.0.0 形状。实例种子由根种子、分支和路径派生。想控制造型同时保留位置，就改上述字段或单件 `edits`。改变散布规则种子还会重选位置。草沿用 `forge/grass@1.0.0` 的叶高与倾斜变化。
+
+```sh
+"$forge" show forge/brick@1.2.0 --example > out/chip.json
+"$forge" build out/chip.json out/chip
+"$forge" build examples/versions/seeded.json out/seeded
+"$forge" find examples/versions/seeded.json --id wall/r0c0
+```
+
+[混合配方](../examples/versions/seeded.json) 在同一文件中用旧砖色错缝砌墙、青砖铺地、筒瓦搭接和树草散布。想单独修复一块缺角砖，可在副本根级加 `"edits":[{"id":"wall/r0c0","asset":"old","params":{"chipProbability":0}}]`，再构建到新目录。概率 0.5 不保证每墙恰好一半缺角。
+
+**两处树一起升级，另一处留在原版**　对照[原稿](../examples/versions/trees.json)与[升级稿](../examples/versions/trees-upgraded.json)，唯一改动是 shared 的 source。west、east 共用新版算法，east 的橙色例外继续生效，control 锁定 1.0.0。两版都能冻结后独立重放。
+
+```sh
+for name in trees trees-upgraded; do
+  "$forge" build "examples/versions/$name.json" "out/$name"
+  "$forge" freeze "examples/versions/$name.json" > "out/$name.frozen.json"
+  "$forge" build "out/$name.frozen.json" "out/$name-replay"
+  cmp "out/$name/scene.obj" "out/$name-replay/scene.obj"
+  cmp "out/$name/layout.json" "out/$name-replay/layout.json"
+done
+```
+
+冻结保留版本、种子和例外。重放需要仍含该版本实现的工具。按完整 source 绑定的外部材质要显式配给新版本，沿用资产 ID 的绑定可保留。缺版本会报错，不能写 `@latest`。[三组 OBJ 实物与复验命令](verification.md#生成器实物对照)
+
 ## 按任务展开
 
 **做曲面、换造型、控制远景成本**　从 `forge surface --example` 开始，`style` 在同一份配方上按区或单件生成造型和材质副本，`detail` 读取副本，按远近两档出包。见[四条命令串起三项能力、复用与实测](creator-upgrades.md)。
@@ -168,4 +203,4 @@ fn layout(data : Json) -> Json raise {
 }
 ```
 
-需要网格时调用 `scene.mesh()`，再交给 `@recipe.export_obj`。参见可编译的[扩展测试](../tests/extension_test.mbt)、[使用指南](../SKILL.md)、[设计说明](design.md)和[验收表](release-plan.md)。本次验收直接从 Git 源码构建，无需在 Mooncakes 发布或安装本项目。
+需要网格时调用 `scene.mesh()`，再交给 `@recipe.export_obj`。已发布的 [0.1.0](https://mooncakes.io/docs/vivaciel/moon_asset_forge@0.1.0) 可在其他模块中通过 `moon add vivaciel/moon_asset_forge@0.1.0` 引入。在调用包的 moon.pkg 导入上述两个包，另加 `vivaciel/moon_asset_forge/courtyard` 即可传入 `@courtyard.recipe(7.2)`。项目索引相对当前工作目录查找。SDK 的 wasm-gc 使用范围见[后端与文件系统](verification.md#后端与文件系统)。另见[扩展测试](../tests/extension_test.mbt)、[使用指南](../SKILL.md)、[设计说明](design.md)和[验收表](release-plan.md)。

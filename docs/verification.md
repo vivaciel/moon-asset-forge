@@ -2,14 +2,48 @@
 
 ## 当前可复现版本
 
-2026-12-25。先读[申报逐项对照](release-plan.md)，再按 [README](../README.md#第一次运行) 从新目录跑。当前交付以原生 CLI 和库为准。下表分开列出实际检出的代码。后续只改说明和展示图的提交可用 `git diff --stat 3ba57ce HEAD` 复核。
+2026-12-27。先读[申报逐项对照](release-plan.md)，再按 [README](../README.md#第一次运行) 从新目录跑。原生 CLI 与库是主要入口。公开状态依据当天独立预检，候选结果来自本地复跑。
+
+| 对象 | 证据及范围 |
+| --- | --- |
+| [公开 41224bf](https://github.com/vivaciel/moon-asset-forge/commit/41224bfbf7a53066300429d89d9a1b013d520aa1) | 独立匿名克隆与空包缓存复验。macOS 和 [Ubuntu verify](https://github.com/vivaciel/moon-asset-forge/actions/runs/51808261946/job/160167040361) 的 native 与默认后端各 95/95，标准库脚本 49 条、图像命令 5 条。CI 只跑 Ubuntu，旧日志含 Node 20 弃用提示 |
+| [已发布 0.1.0](https://mooncakes.io/docs/vivaciel/moon_asset_forge@0.1.0) | 匿名 `moon add` 和 `moon install` 已验证。包 SHA-256 为 `0eeb091691c455d5be8ee6bd7117c82f0cbeea1b6a554e67a9e2fc4b9400edd1`。386 个文件对应公开版 388 个跟踪文件，少 .gitignore 和 CI 工作流。独立消费者调用库生成两种院宽，安装版 CLI 与源码 release 的 OBJ 和布局一致 |
+| 本地候选代码 `c502edf` | macOS 26.6 arm64，干净 Git 归档，复用已安装的工具链、缓存的 x 0.5.10 和可选预览环境。格式、严格检查、native 101/101、默认 101/101、50 条标准库脚本和 5 条图像命令通过。另测独立登记与冻结，17 个无关节点不变。无此候选的 Linux CI 或新包安装记录 |
+
+候选工具链与下方 12 月 25 日记录相同，另用 Node 24.24.0 测 JS。新版算法各自登记精确 ID，未改模块发布号。用 `git diff --stat 41224bf HEAD` 审阅本地增量。未把当前源码检查当作注册表安装验证。
+
+## 后端与文件系统
+
+公开版在 `moon test --target all` 的 wasm-gc CLI 编译处失败，首错为 `cmd/forge/accept.mbt` 调用 `fs.identity`。当前 x 在该后端还缺失独占创建等 API。候选只在 [cmd/forge/moon.pkg](../cmd/forge/moon.pkg) 声明 `all-wasm-gc`，保留文件身份、同址和防覆盖检查。显式执行 `moon run cmd/forge --target wasm-gc -- list 双砖` **应报不支持**。这项限制不影响库。
+
+```sh
+moon check --target all --deny-warn
+moon build --target all --debug
+moon build --target all --release
+moon test --target all
+moon test --target all --release
+moon test --target wasm-gc
+```
+
+| 目标 | 两轮 all 测试各自结果 | 候选 CLI 实测 |
+| --- | ---: | --- |
+| native | 101/101 | 运行完整项目回归 |
+| wasm（默认） | 101/101 | moonrun 下检索、两份实物导出及缺版本拒绝 |
+| js | 102/102 | Node 下同样通过。新增一项回归检查 Node 的可执行文件、脚本路径双前缀，修复旧版真实调用误入帮助的问题 |
+| wasm-gc | 100/100 | 限 SDK，未编译 CLI，也不含 CLI 的快照测试 |
+
+本工具链的 all 未包含 LLVM，本机 LLVM 链接提示后端未启用。未验证 Windows、浏览器文件系统或 JS/Wasm 的所有编辑命令。另把候选与独立消费者放入本地 MoonBit 工作区，四个后端各通过两项外部调用测试，覆盖两种院宽和新旧生成器。用 `moon info --target native` 生成的 8 份接口清单与 41224bf 一致。
+
+## 12 月 25 日的源码核对
+
+以下仅保留当时的克隆、CI 和工具链记录。
 
 | 版本 | 实际环境 | 结果 |
 | --- | --- | --- |
 | [公开 3cf9b25](https://github.com/vivaciel/moon-asset-forge/commit/3cf9b25a04f1567c5146df18aef192579c10dda4) | GitHub 匿名完整克隆，macOS 26.6 arm64 | 首次更新索引至默认小院导出 49.084 秒。格式和严格检查通过，native 和默认后端各 91/91，原 CI 49 条标准库命令及 4 条图像命令通过。另跑带图选稿和浏览器检查 |
 | 同一公开提交 | [Ubuntu 26.04.1，verify 作业](https://github.com/vivaciel/moon-asset-forge/actions/runs/51777656491/job/160069470328) | 日志显示同版 moon、moonc、x，格式、严格检查、native 91/91、标准库及图像回归成功。图像步骤用 CPython 3.12.16。未从该日志推断默认后端或本轮新脚本通过 |
 | 候选代码 3ba57ce | 第二次匿名完整克隆，再用 Git bundle 导入两个本地提交，分离检出。另一套空 HOME 和缓存，macOS 26.6 arm64 | 首页准备至两次导出 42.804 秒，格式、严格检查、native 95/95、默认 95/95。49 条标准库和 5 条可选图像命令通过。额外复验见下文。运行后 git status 无变动 |
-| 候选代码的 Linux | 本机未安装 Linux 容器或虚拟机运行器，未推送 | **待验证**。授权推送后核对同一 SHA 对应的 [Actions](https://github.com/vivaciel/moon-asset-forge/actions) 日志。不能沿用公开旧版的勾选 |
+| 当时的 Linux 范围 | 3ba57ce 在本地复验 | 后续公开提交 41224bf 对应的 Ubuntu 作业见页首 |
 
 两次均使用现有工具链的 bin、include、lib 和 share 副本，独立 HOME、包索引和依赖目录。未复制原开发目录的 `out`、`_build`、`.mooncakes`、未提交文件或私有输入。未验证从空白操作系统安装编译器。工具链为 moon / moonrun 0.1.20261218、moonc v1.0.0-rc3+59b6157b9、Apple clang 21.0.0、Git 2.50.1、moonbitlang/x 0.5.10。Python 3.9.6。计时含下载依赖，不含安装工具链、克隆或渲染，网络和硬件会影响结果。CI 安装通道会更新，复现时保存 `moon version --all`。
 
@@ -24,7 +58,7 @@ sh scripts/verify.sh
 
 第二条已包含第一条。它们和 [CI](../.github/workflows/ci.yml) 共用[同一清单](../scripts/verify.sh)。标准流程含 15 组 [acceptance.py](../scripts/acceptance.py) 检查、跨配方、冻结、实包、规划和编辑。真实失败样例返回非零，包括 `show forge/brick@latest` 缺精确版本、`yard 3` 越界和 `build examples/vegetation-external.json out/no-mesh` 缺 game/pine。手记测试最后一条示例返回 blocked 是预期的保留冲突，以测试进程退出码为准。
 
-**隔离 Python**　先确认 NumPy、Pillow、Trimesh 均不可导入。完成标准流程后，以绝对路径运行已编译的 forge，可执行文件搜索路径只设为不存在的目录。独立生成八个最小配方并 check，执行两版小院 build、外部植被 layout、星盘 freeze 和 build、地形规划与分区快照。两院、星盘的 OBJ 和布局及植被布局与正常路径的对应文件逐字节一致。编译与依赖下载仍需正常 PATH。
+**隔离 Python**　12 月 25 日先确认 NumPy、Pillow、Trimesh 均不可导入。完成标准流程后，以绝对路径运行已编译的 forge，可执行文件搜索路径只设为不存在的目录。独立生成八个最小配方并 check，执行两版小院 build、外部植被 layout、星盘 freeze 和 build、地形规划与分区快照。两院、星盘的 OBJ 和布局及植被布局与正常路径的对应文件逐字节一致。27 日候选在同样的受限 PATH 下复跑两种院宽。编译与依赖下载仍需正常 PATH。
 
 ```sh
 forge="$PWD/_build/native/debug/build/cmd/forge/forge.exe"
@@ -46,7 +80,7 @@ PATH="$PWD/out/viewer/bin:$PATH" sh scripts/verify.sh images
 
 目标是让读者看清宽度和围墙数量的联动，保留入口、路面和棚顶。两稿共用 [preview.py](../scripts/preview.py) 默认视向 [0.39, 0.88, 1]、取景和光照。参考图直接采用 out/compare.png。旧文档单幅图使用早期渲染结果，不要求与现版 PNG 相同。Trimesh 对两份网格的顶点色、面绕序、三角形非零面积检查通过。标准库另查 OBJ 索引、坐标范围与布局。把宽院 gateTree 冠色从 [211,109,42] 改为 [45,120,90] 后，1,970 条实例记录中仅该树变化，OBJ 中 18 行改变。
 
-| 本次 macOS 文件 | SHA-256 |
+| macOS native debug 文件 | SHA-256 |
 | --- | --- |
 | out/base/scene.obj | `8cf18bfed63fcfaef19409575e06acd99721ef5ec56eecfc1093e5e871d97382` |
 | out/base/layout.json | `4fd3baf74e11de932b1bbc322664e2d0cd32f6484ca2f472fd7363fb5eab8f8d` |
@@ -54,7 +88,56 @@ PATH="$PWD/out/viewer/bin:$PATH" sh scripts/verify.sh images
 | out/wide/layout.json | `9aba56cb8a959dc32f2e1b4a89c9af77f78642ce580f7fd66b3889001983c889` |
 | out/compare.png | `78a2b8b5bdee9b6e76e23b342a5c127405b369a1060ae5d3de65e43a838d093c` |
 
+## 兼容基线与精度
+
+从有完整 Git 历史的本地仓库运行，脚本会在临时目录编译所选历史源码，仅指定可信修订。
+
+```sh
+python3 scripts/compare_legacy.py
+python3 scripts/compare_legacy.py --revision 41224bf
+python3 scripts/compare_legacy.py --revision 41224bf --release
+```
+
+首条对照 e66ead0 的 11 份布局、9 份 OBJ。后两条分别以相同构建模式对照公开 41224bf 的 19 份布局和 17 份 OBJ。全部逐字节一致。两个外部资产示例只比布局。候选与 41224bf 的两版小院也逐一核对，debug 哈希见上表，release 的 OBJ 相同，布局哈希如下。
+
+| native release | layout.json 的 SHA-256 |
+| --- | --- |
+| 6.24 米 | `583785b8dbcebc4186ce308012fc3a05226e53d3dd646366c33fcd5a49234711` |
+| 7.20 米 | `ec420bed2e656151e5aa5b4e2d12d98b066936d20b0c4c24a2a9bb897e8909ff` |
+
+两种院宽从 debug 切到 release 时，都只有 garden/p33、garden/p55 的 rotation[1] 末位变化，最大绝对差 1.11 × 10⁻¹⁶。另以原院和 seeded.json 比较 native、普通 Wasm、JS，面索引和 RGB 一致，XYZ 最大差约 8.88 × 10⁻¹⁶ 米。精确哈希要锁定工具链、依赖、构建模式与平台。跨构建比较只给浮点量留容差，仍需逐项核对实例、版本、种子和拓扑。
+
+## 生成器实物对照
+
+[用法与字段范围](guide.md#用种子改变形状) · [实测脚本](../scripts/seed_test.py) · [四条规则的最小组合](../examples/versions/seeded.json)
+
+候选以 42、43、9999、20261227 四个种子分别生成单件。砖 1.2.0、瓦 1.1.0、草 1.0.0、树 1.1.0 各得到四组不同的局部顶点 XYZ，重复 42 得到相同布局和 OBJ。位置、旋转、缩放和参数均保持，计数不含颜色。少量样本不能保证任意两种种子都不同。单件变形可能增加实际包中的网格原型数。
+
+以下每一对均由真实 OBJ 用同一取景和光照重建。先在仓库根执行，使用上文预览环境，`out/seed` 取未使用的目录名。
+
+```sh
+mkdir -p out
+python3 scripts/seed_test.py --keep out/seed
+out/viewer/bin/python scripts/preview.py out/seed/intact/scene.obj --compare out/seed/brick42/scene.obj --eye 0.7 0.75 -1 --output out/seed/chip.png
+out/viewer/bin/python scripts/preview.py out/seed/arch0/scene.obj --compare out/seed/arch1/scene.obj --eye 0.06 0.08 1 --output out/seed/arch.png
+out/viewer/bin/python scripts/preview.py out/seed/trees/scene.obj --compare out/seed/trees-upgraded/scene.obj --eye -0.37 0.21 1 --output out/seed/trees.png
+```
+
+**砖**　固定种子 42，概率从 0 改到 1。左侧整砖 8 顶点 12 面，右侧切去一个上角后 10 顶点 16 面，尺寸均为 0.24 × 0.06 × 0.12 米。[极端尺寸测试](../library/chip_test.mbt)检查棱边配对、面朝向、体积和占地。
+
+![同一块砖只有右图的近侧上角被切去](seed-chip.png)
+
+**瓦**　仅换种子 0 → 1，瓦宽 180 毫米，拱高 65 毫米，竖向厚度 14 毫米，archVariation 取 1。各有 36 顶点、68 面。距左边缘 22.5 毫米处的底面高度约从 13.36 变到 44.36 毫米，拱顶保持原位。
+
+![换种子后的两条筒瓦剖面，拱高和两端不变](seed-arch.png)
+
+**树**　左图三棵均为 1.0.0。右图只把共享版本切到 1.1.0，前两棵冠缘起伏不同，中间的橙色例外仍在。最右侧树保持原版。每稿均为 78 顶点、132 面。另在 pack 中核对资产材质绑定、顶点色、控制树网格与独立重放。
+
+![同一组三棵树，升级两棵，保留第三棵作对照](seed-trees.png)
+
 ## 回归、性能与边界
+
+本节为 2026-12-25 的历史对照，涉及当时的两个版本。
 
 - 纯 MoonBit 新增四项测试。[邻区和依赖](../tests/topology_test.mbt)检查旋转、缩放、共边、角点、重叠拒绝、道路别名、跟随和嵌套资产。[路面接触](../library/land/contacts_test.mbt)检查跨行误连、宽路与稠密图超限。首次迁移发现 contacts 多一层数组、默认字符串排序不同、内部 terrain 混入作者批次，修复后重跑。
 - 复用 [atlas_test.py](../scripts/atlas_test.py) 的 plan、layers、large、shift 数据分别交给两版。在 128 区、23,967 个根实例的 large 上，交替调用两版 Atlas index 各五次。命令内 ms 中位数为 1,303.08 → 1,292.12，区间 1,284–1,317 与 1,281–1,313，差异落在波动内。未单独计 Python 启动。首次小图新二进制启动曾达 1.33 秒，复跑约 19 毫秒。不可由此推断冷启动或通用加速。
