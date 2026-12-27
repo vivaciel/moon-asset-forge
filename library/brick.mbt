@@ -52,6 +52,57 @@ fn brick(p : @forge.Params, seed : Int32) -> @forge.Mesh {
 }
 
 ///|
+fn highlighted_brick(p : @forge.Params, seed : Int32) -> @forge.Mesh {
+  let mesh = brick(p, seed)
+  let lift = @forge.num(p, "highlight")
+  for i, v in mesh.vertices {
+    if v.y > 0 {
+      let c = mesh.colors[i]
+      mesh.colors[i] = @forge.vec(
+        (c.x + lift).min(255),
+        (c.y + lift).min(255),
+        (c.z + lift).min(255),
+      )
+    }
+  }
+  mesh
+}
+
+///|
+/// 在 append_box 的上环中选角，用同一平面截断相邻三棱。切点严格在棱内，
+/// 三个相邻面各变成凸五边形，并和新切面共用顶点。底面及矩形占地不动。
+fn chip_corner(m : @forge.Mesh, seed : Int32) -> Unit {
+  let corner = (@forge.sample(seed, "chip.corner") * 4).to_int()
+  let next = (corner + 1) % 4
+  let opposite = (corner + 2) % 4
+  let prev = (corner + 3) % 4
+  let top = corner + 4
+  fn lerp(a : @forge.Vec, b : @forge.Vec, t : Double) -> @forge.Vec {
+    a.plus(b.plus(a.times(-1)).times(t))
+  }
+  // 8、9 在顶边。原顶点沿竖棱下移，颜色沿用原亮度梯度。
+  for (neighbor, key) in [(next, "chip.next"), (prev, "chip.prev")] {
+    let t = 0.2 + 0.15 * @forge.sample(seed, key)
+    m.vertex(lerp(m.vertices[top], m.vertices[neighbor + 4], t), m.colors[top])
+  }
+  let drop = 0.35 + 0.3 * @forge.sample(seed, "chip.drop")
+  m.vertices[top] = lerp(m.vertices[top], m.vertices[corner], drop)
+  m.colors[top] = lerp(m.colors[top], m.colors[corner], drop)
+  m.faces.clear()
+  m.quad(0, 1, 2, 3)
+  m.quad(next, next + 4, opposite + 4, opposite)
+  m.quad(opposite, opposite + 4, prev + 4, prev)
+  fn pentagon(a : Int32, b : Int32, c : Int32, d : Int32, e : Int32) -> Unit {
+    m.quad(a, b, c, d)
+    m.faces.push((a, d, e))
+  }
+  pentagon(next, corner, top, 8, next + 4)
+  pentagon(prev, prev + 4, 9, top, corner)
+  pentagon(opposite + 4, next + 4, 8, 9, prev + 4)
+  m.faces.push((top, 9, 8))
+}
+
+///|
 pub fn catalog() -> @forge.Catalog raise {
   let book : @forge.Catalog = Map([])
   @forge.register(book, {
@@ -89,17 +140,26 @@ pub fn catalog() -> @forge.Catalog raise {
     fields,
     purpose: "长方体砖，可单独提亮上沿",
     algorithm: Generator(p => @forge.footprint(size=dimensions(p)), (p, seed) => {
-      let mesh = brick(p, seed)
-      let lift = @forge.num(p, "highlight")
-      for i, v in mesh.vertices {
-        if v.y > 0 {
-          let c = mesh.colors[i]
-          mesh.colors[i] = @forge.vec(
-            (c.x + lift).min(255),
-            (c.y + lift).min(255),
-            (c.z + lift).min(255),
-          )
-        }
+      highlighted_brick(p, seed)
+    }),
+  })
+  let chipped = fields.copy()
+  chipped["chipProbability"] = @forge.field(
+    Numeric(0, 1),
+    1,
+    "每块砖随机削去一个上角的概率。0 保留整砖，1 必缺角，种子决定角与切面。",
+    appearance=true,
+  )
+  @forge.register(book, {
+    ..original,
+    id: "forge/brick@1.2.0",
+    fields: chipped,
+    purpose: "可提亮上沿，按概率随机缺角，仍按整砖排列",
+    tags: [..original.tags, "缺角", "随机", "chip"],
+    algorithm: Generator(p => @forge.footprint(size=dimensions(p)), (p, seed) => {
+      let mesh = highlighted_brick(p, seed)
+      if @forge.sample(seed, "chip.hit") < @forge.num(p, "chipProbability") {
+        chip_corner(mesh, seed)
       }
       mesh
     }),
