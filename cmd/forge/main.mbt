@@ -502,8 +502,33 @@ fn dispatch(args : Array[String], details : ReplyFile?) -> Unit raise {
 }
 
 ///|
+#cfg(target="js")
+fn cli_args(raw : Array[String]) -> Array[String] {
+  // Node 提供 [node, script, ...]，保留 script 作为命令名。
+  match raw {
+    [_, .. args] => args.to_owned()
+    [] => []
+  }
+}
+
+///|
+#cfg(not(target="js"))
+fn cli_args(raw : Array[String]) -> Array[String] {
+  raw
+}
+
+///|
+#cfg(target="js")
+test "Node keeps the script as the single prefix before the forge command" {
+  assert_eq(cli_args(["node", "forge.js", "list", "双砖"]), [
+    "forge.js", "list", "双砖",
+  ])
+  assert_eq(cli_args([]), [])
+}
+
+///|
 fn main {
-  execute(@env.args()) catch {
+  execute(cli_args(@env.args())) catch {
     @core.Invalid(msg) => {
       println("error: " + msg)
       @env.exit(1)
