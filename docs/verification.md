@@ -2,19 +2,19 @@
 
 ## 当前可复现版本
 
-2026-12-27。先读[申报逐项对照](release-plan.md)，再按 [README](../README.md#第一次运行) 从新目录跑。原生 CLI 与库是主要入口。公开状态依据当天独立预检，候选结果来自本地复跑。
+2026-12-27。先读[申报逐项对照](release-plan.md)，再按 [README](../README.md#第一次运行) 从新目录跑。原生 CLI 与库是主要入口。下表区分源码回归与注册表安装。
 
 | 对象 | 证据及范围 |
 | --- | --- |
 | [公开 41224bf](https://github.com/vivaciel/moon-asset-forge/commit/41224bfbf7a53066300429d89d9a1b013d520aa1) | 独立匿名克隆与空包缓存复验。macOS 和 [Ubuntu verify](https://github.com/vivaciel/moon-asset-forge/actions/runs/51808261946/job/160167040361) 的 native 与默认后端各 95/95，标准库脚本 49 条、图像命令 5 条。CI 只跑 Ubuntu，旧日志含 Node 20 弃用提示 |
 | [已发布 0.1.0](https://mooncakes.io/docs/vivaciel/moon_asset_forge@0.1.0) | 匿名 `moon add` 和 `moon install` 已验证。包 SHA-256 为 `0eeb091691c455d5be8ee6bd7117c82f0cbeea1b6a554e67a9e2fc4b9400edd1`。386 个文件对应公开版 388 个跟踪文件，少 .gitignore 和 CI 工作流。独立消费者调用库生成两种院宽，安装版 CLI 与源码 release 的 OBJ 和布局一致 |
-| 本地候选代码 `c502edf` | macOS 26.6 arm64，干净 Git 归档，复用已安装的工具链、缓存的 x 0.5.10 和可选预览环境。格式、严格检查、native 101/101、默认 101/101、50 条标准库脚本和 5 条图像命令通过。另测独立登记与冻结，17 个无关节点不变。无此候选的 Linux CI 或新包安装记录 |
+| 0.1.1 的[功能快照 1d6f390](https://github.com/vivaciel/moon-asset-forge/tree/1d6f3907c0408a38f8b06b2606a49fcd45efe8c9) | [Ubuntu 26.04.1 verify](https://github.com/vivaciel/moon-asset-forge/actions/runs/52080581008) 和 macOS 26.6 arm64 干净归档均通过格式、严格检查、native 101/101、默认 101/101、50 条标准库脚本和 5 条图像命令。macOS 另测独立登记与冻结，17 个无关节点不变 |
 
-候选工具链与下方 12 月 25 日记录相同，另用 Node 24.24.0 测 JS。新版算法各自登记精确 ID，未改模块发布号。用 `git diff --stat 41224bf HEAD` 审阅本地增量。未把当前源码检查当作注册表安装验证。
+0.1.1 在功能快照之上只更新模块号和使用说明。可对照[注册表](https://mooncakes.io/docs/vivaciel/moon_asset_forge@0.1.1)、[main 上各提交的 CI](https://github.com/vivaciel/moon-asset-forge/actions/workflows/ci.yml?query=branch%3Amain) 和[匿名安装命令](../README.md#只安装已发布的-cli)。用 `git diff --stat 41224bf HEAD` 审阅增量。工具链与下方 12 月 25 日记录相同，另用 Node 24.24.0 测 JS。模块号和配方内的生成器 ID 分别锁定。
 
 ## 后端与文件系统
 
-公开版在 `moon test --target all` 的 wasm-gc CLI 编译处失败，首错为 `cmd/forge/accept.mbt` 调用 `fs.identity`。当前 x 在该后端还缺失独占创建等 API。候选只在 [cmd/forge/moon.pkg](../cmd/forge/moon.pkg) 声明 `all-wasm-gc`，保留文件身份、同址和防覆盖检查。显式执行 `moon run cmd/forge --target wasm-gc -- list 双砖` **应报不支持**。这项限制不影响库。
+0.1.0 在 `moon test --target all` 的 wasm-gc CLI 编译处失败，首错为 `cmd/forge/accept.mbt` 调用 `fs.identity`。当前 x 在该后端还缺失独占创建等 API。0.1.1 只在 [cmd/forge/moon.pkg](../cmd/forge/moon.pkg) 声明 `all-wasm-gc`，保留文件身份、同址和防覆盖检查。显式执行 `moon run cmd/forge --target wasm-gc -- list 双砖` **应报不支持**。这项限制不影响库。
 
 ```sh
 moon check --target all --deny-warn
@@ -25,14 +25,14 @@ moon test --target all --release
 moon test --target wasm-gc
 ```
 
-| 目标 | 两轮 all 测试各自结果 | 候选 CLI 实测 |
+| 目标 | 两轮 all 测试各自结果 | 0.1.1 CLI 实测 |
 | --- | ---: | --- |
 | native | 101/101 | 运行完整项目回归 |
 | wasm（默认） | 101/101 | moonrun 下检索、两份实物导出及缺版本拒绝 |
 | js | 102/102 | Node 下同样通过。新增一项回归检查 Node 的可执行文件、脚本路径双前缀，修复旧版真实调用误入帮助的问题 |
 | wasm-gc | 100/100 | 限 SDK，未编译 CLI，也不含 CLI 的快照测试 |
 
-本工具链的 all 未包含 LLVM，本机 LLVM 链接提示后端未启用。未验证 Windows、浏览器文件系统或 JS/Wasm 的所有编辑命令。另把候选与独立消费者放入本地 MoonBit 工作区，四个后端各通过两项外部调用测试，覆盖两种院宽和新旧生成器。用 `moon info --target native` 生成的 8 份接口清单与 41224bf 一致。
+本工具链的 all 未包含 LLVM，本机 LLVM 链接提示后端未启用。未验证 Windows、浏览器文件系统或 JS/Wasm 的所有编辑命令。另把 0.1.1 源码与独立消费者放入本地 MoonBit 工作区，四个后端各通过两项外部调用测试，覆盖两种院宽和新旧生成器。用 `moon info --target native` 生成的 8 份接口清单与 41224bf 一致。
 
 ## 12 月 25 日的源码核对
 
@@ -58,7 +58,7 @@ sh scripts/verify.sh
 
 第二条已包含第一条。它们和 [CI](../.github/workflows/ci.yml) 共用[同一清单](../scripts/verify.sh)。标准流程含 15 组 [acceptance.py](../scripts/acceptance.py) 检查、跨配方、冻结、实包、规划和编辑。真实失败样例返回非零，包括 `show forge/brick@latest` 缺精确版本、`yard 3` 越界和 `build examples/vegetation-external.json out/no-mesh` 缺 game/pine。手记测试最后一条示例返回 blocked 是预期的保留冲突，以测试进程退出码为准。
 
-**隔离 Python**　12 月 25 日先确认 NumPy、Pillow、Trimesh 均不可导入。完成标准流程后，以绝对路径运行已编译的 forge，可执行文件搜索路径只设为不存在的目录。独立生成八个最小配方并 check，执行两版小院 build、外部植被 layout、星盘 freeze 和 build、地形规划与分区快照。两院、星盘的 OBJ 和布局及植被布局与正常路径的对应文件逐字节一致。27 日候选在同样的受限 PATH 下复跑两种院宽。编译与依赖下载仍需正常 PATH。
+**隔离 Python**　12 月 25 日先确认 NumPy、Pillow、Trimesh 均不可导入。完成标准流程后，以绝对路径运行已编译的 forge，可执行文件搜索路径只设为不存在的目录。独立生成八个最小配方并 check，执行两版小院 build、外部植被 layout、星盘 freeze 和 build、地形规划与分区快照。两院、星盘的 OBJ 和布局及植被布局与正常路径的对应文件逐字节一致。27 日用新版在同样的受限 PATH 下复跑两种院宽。编译与依赖下载仍需正常 PATH。
 
 ```sh
 forge="$PWD/_build/native/debug/build/cmd/forge/forge.exe"
@@ -98,7 +98,7 @@ python3 scripts/compare_legacy.py --revision 41224bf
 python3 scripts/compare_legacy.py --revision 41224bf --release
 ```
 
-首条对照 e66ead0 的 11 份布局、9 份 OBJ。后两条分别以相同构建模式对照公开 41224bf 的 19 份布局和 17 份 OBJ。全部逐字节一致。两个外部资产示例只比布局。候选与 41224bf 的两版小院也逐一核对，debug 哈希见上表，release 的 OBJ 相同，布局哈希如下。
+首条对照 e66ead0 的 11 份布局、9 份 OBJ。后两条分别以相同构建模式对照公开 41224bf 的 19 份布局和 17 份 OBJ。全部逐字节一致。两个外部资产示例只比布局。新版与 41224bf 的两版小院也逐一核对，debug 哈希见上表，release 的 OBJ 相同，布局哈希如下。
 
 | native release | layout.json 的 SHA-256 |
 | --- | --- |
@@ -111,7 +111,7 @@ python3 scripts/compare_legacy.py --revision 41224bf --release
 
 [用法与字段范围](guide.md#用种子改变形状) · [实测脚本](../scripts/seed_test.py) · [四条规则的最小组合](../examples/versions/seeded.json)
 
-候选以 42、43、9999、20261227 四个种子分别生成单件。砖 1.2.0、瓦 1.1.0、草 1.0.0、树 1.1.0 各得到四组不同的局部顶点 XYZ，重复 42 得到相同布局和 OBJ。位置、旋转、缩放和参数均保持，计数不含颜色。少量样本不能保证任意两种种子都不同。单件变形可能增加实际包中的网格原型数。
+0.1.1 以 42、43、9999、20261227 四个种子分别生成单件。砖 1.2.0、瓦 1.1.0、草 1.0.0、树 1.1.0 各得到四组不同的局部顶点 XYZ，重复 42 得到相同布局和 OBJ。位置、旋转、缩放和参数均保持，计数不含颜色。少量样本不能保证任意两种种子都不同。单件变形可能增加实际包中的网格原型数。
 
 以下每一对均由真实 OBJ 用同一取景和光照重建。先在仓库根执行，使用上文预览环境，`out/seed` 取未使用的目录名。
 

@@ -6,7 +6,7 @@
 
 左图 **6.24 米**，右图 **7.20 米**。两张图均从下方命令导出的 OBJ 重建。北墙首排从 26 块变为 30 块，瓦棚仍是同一套部件。[重建对照图](docs/verification.md#重建首页图片) · [申报验收表](docs/release-plan.md) · [Agent 入口](SKILL.md)
 
-**版本选择**　[Mooncakes 0.1.0](https://mooncakes.io/docs/vivaciel/moon_asset_forge@0.1.0) 对应 [公开源码 41224bf](https://github.com/vivaciel/moon-asset-forge/tree/41224bfbf7a53066300429d89d9a1b013d520aa1)，[Ubuntu CI 已通过](https://github.com/vivaciel/moon-asset-forge/actions/runs/51808261946)。下面的小院两版均可生成。缺角砖、按种子变化的树冠和瓦肩需本地候选源码，尚未发布。查看[版本实测与边界](docs/verification.md)。
+**版本选择**　[Mooncakes 0.1.1](https://mooncakes.io/docs/vivaciel/moon_asset_forge@0.1.1) 新增缺角砖、按种子变化的树冠和瓦肩。旧配方保留原来的生成器版本。两种院宽也可用 [0.1.0](https://mooncakes.io/docs/vivaciel/moon_asset_forge@0.1.0) 重建。查看[版本实测与边界](docs/verification.md)和 [main 的 Ubuntu CI](https://github.com/vivaciel/moon-asset-forge/actions/workflows/ci.yml?query=branch%3Amain)。
 
 ## 第一次运行
 
@@ -43,17 +43,17 @@ moon run cmd/forge --target native -- build out/wider.json out/wide
 
 ### 只安装已发布的 CLI
 
-已装工具链并更新索引后，可在空目录匿名安装。用库的项目可在模块根目录执行 `moon add vivaciel/moon_asset_forge@0.1.0`，见 [SDK 入口](docs/guide.md#从-moonbit-调用)。
+已装工具链并更新索引后，可在空目录匿名安装。用库的项目可在模块根目录执行 `moon add vivaciel/moon_asset_forge@0.1.1`，见 [SDK 入口](docs/guide.md#从-moonbit-调用)。
 
 ```sh
-moon install vivaciel/moon_asset_forge/cmd/forge@0.1.0 --bin "$PWD/bin"
+moon install vivaciel/moon_asset_forge/cmd/forge@0.1.1 --bin "$PWD/bin"
 ./bin/forge yard 7.2 > wider.json
 ./bin/forge build wider.json wide
 ```
 
 空目录可使用内置生成器。查询项目里的 `list 双砖` 需切回带有 `project/`、`examples/` 和索引的仓库根目录。
 
-### 试用本地候选
+### 试用 0.1.1 的缺角和种子变化
 
 在含 [新配方](examples/versions/seeded.json) 的源码根目录运行 `moon run cmd/forge --target native -- build examples/versions/seeded.json out/seeded`，先确保 `out` 已存在。会生成 44 个实例，含 11 块墙砖，其中 7 块缺角。看[实物对照和树的主动升级](docs/guide.md#用种子改变形状)，原小院仍锁定旧生成器。
 
@@ -75,7 +75,7 @@ moon check --target native --deny-warn
 moon test --target native
 ```
 
-`sh scripts/verify.sh core` 还会执行默认后端测试、最小配方和树的两版重放，无需 Python。用 Python 3.9+ 标准库运行 `sh scripts/verify.sh` 可再独立读取 OBJ、检查实例和回放场景。后者会更新 `out/` 下的研究样例，建议在新克隆中执行。CLI 推荐 native。候选的 wasm-gc 仅支持库，原因及其他目标见[验证记录](docs/verification.md#后端与文件系统)。
+`sh scripts/verify.sh core` 还会执行默认后端测试、最小配方和树的两版重放，无需 Python。用 Python 3.9+ 标准库运行 `sh scripts/verify.sh` 可再独立读取 OBJ、检查实例和回放场景。后者会更新 `out/` 下的研究样例，建议在新克隆中执行。CLI 推荐 native。0.1.1 的 wasm-gc 仅支持库，原因及其他目标见[验证记录](docs/verification.md#后端与文件系统)。
 
 输出单位为米。布局可引用宿主已有模型，合并 OBJ 需要所有可见模型的网格。未承诺引擎插件、实时流送或跨平台文件逐字节相同。
 
