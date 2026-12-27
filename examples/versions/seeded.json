@@ -1,0 +1,18 @@
+{
+  "format": 1,
+  "seed": 42,
+  "assets": [
+    {"id": "old", "source": "forge/brick@1.2.0", "params": {"color": [161, 126, 96], "variation": 16, "chipProbability": 0.5}},
+    {"id": "blue", "source": "forge/brick@1.2.0", "params": {"color": [81, 109, 126], "chipProbability": 0}},
+    {"id": "clay", "source": "forge/tile@1.1.0", "params": {"archVariation": 0.8}},
+    {"id": "pine", "source": "forge/tree@1.1.0", "params": {"crownJitter": 0.08}},
+    {"id": "grass", "source": "forge/grass@1.0.0"}
+  ],
+  "scene": [
+    {"id": "wall", "asset": "old", "rule": "forge/wall@1.0.0", "width": 0.96, "depth": 0.18},
+    {"id": "path", "asset": "blue", "rule": "forge/pave@1.0.0", "width": 0.96, "depth": 0.36, "position": [0, 0, 0.15]},
+    {"id": "roof", "asset": "clay", "rule": "forge/roof@1.0.0", "width": 0.9, "depth": 0.58, "position": [1.2, 0.2, 0], "pitch": 12},
+    {"id": "trees", "asset": "pine", "rule": "forge/scatter@1.0.0", "width": 4, "depth": 3, "params": {"count": 3}, "position": [0, 0, 1]},
+    {"id": "lawn", "asset": "grass", "rule": "forge/scatter@1.0.0", "width": 1, "depth": 1, "params": {"count": 8}, "position": [2.4, 0, 0]}
+  ]
+}

@@ -29,6 +29,19 @@ for id in brick tile grass tree wall pave roof scatter; do
   "$forge" show "forge/$id@1.0.0" --example > "$scratch/$id.json"
   "$forge" check "$scratch/$id.json"
 done
+for id in brick@1.2.0 tile@1.1.0 tree@1.1.0; do
+  "$forge" show "forge/$id" --example > "$scratch/$id.json"
+  "$forge" check "$scratch/$id.json"
+done
+"$forge" check examples/versions/seeded.json
+for recipe in trees trees-upgraded; do
+  "$forge" build "examples/versions/$recipe.json" "$scratch/$recipe"
+  "$forge" freeze "examples/versions/$recipe.json" > "$scratch/$recipe.json"
+  "$forge" build "$scratch/$recipe.json" "$scratch/$recipe-replay"
+  for file in layout.json scene.obj; do
+    cmp "$scratch/$recipe/$file" "$scratch/$recipe-replay/$file"
+  done
+done
 "$forge" build examples/courtyard.json "$scratch/yard"
 "$forge" yard 7.2 > "$scratch/wide.json"
 "$forge" build "$scratch/wide.json" "$scratch/wide"
@@ -41,6 +54,7 @@ test -s "$scratch/wide/layout.json"
 if [ "${1:-standard}" = core ]; then exit 0; fi
 
 python3 scripts/acceptance.py
+python3 scripts/seed_test.py
 python3 scripts/discovery.py
 python3 scripts/search_test.py
 python3 scripts/locate_test.py

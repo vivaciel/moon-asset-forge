@@ -11,6 +11,7 @@ import {
 
 // moonbitlang/x 0.5.10 lacks file identity and exclusive creation on
 // wasm-gc. Keep the CLI's safeguards and leave all library targets enabled.
+
 supported_targets = "all-wasm-gc"
 
 pkgtype(kind: "executable")

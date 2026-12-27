@@ -1,0 +1,16 @@
+{
+  "format": 1,
+  "seed": 42,
+  "assets": [
+    {"id": "shared", "source": "forge/tree@1.0.0"},
+    {"id": "pinned", "source": "forge/tree@1.0.0"}
+  ],
+  "scene": [
+    {"id": "west", "asset": "shared", "position": [-1.2, 0, 0]},
+    {"id": "east", "asset": "shared"},
+    {"id": "control", "asset": "pinned", "position": [1.2, 0, 0]}
+  ],
+  "edits": [
+    {"id": "east", "asset": "shared", "params": {"crownColor": [202, 102, 38]}}
+  ]
+}
