@@ -39,6 +39,13 @@ python3 scripts/preview.py out/fine/scene.obj --art art/dusk@1.json --render ren
 
 给预览加 `--compare out/fine/scene.obj`，同一机位左侧原色，右侧应用选项。对照草稿和细稿时把第一个 OBJ 换成草稿。静帧工具按顶点 RGB 的色系分配有限颜色，保留相近明度差。不会自动执行文字里的构图和改形要求，也无法按 ID 锁某个显色。光照分档、轮廓和网点只写入新 PNG。需要转动镜头或按 ID 保色见[交互稿](look.md)。在其他项目目录工作时，脚本路径要指向工具仓库，画风和渲染定义从当前项目读取。
 
+**分开出图也要对齐**　相同的 `--eye` 只固定方向。若要在草稿、细稿间来回切换，可给两次命令传同一组 `--frame-with` 文件和方向。当前稿、对比稿和这些 OBJ 共同确定取景与阴影范围。作为取景参考的文件不会被画进去。三稿比较就把三份文件都列上。用新的 PNG 路径。
+
+```sh
+python3 scripts/preview.py out/rough/scene.obj --frame-with out/rough/scene.obj out/fine/scene.obj --eye 0.52 0.78 1 --output out/rough-fixed.png
+python3 scripts/preview.py out/fine/scene.obj --frame-with out/rough/scene.obj out/fine/scene.obj --eye 0.52 0.78 1 --output out/fine-fixed.png
+```
+
 ## 接手哪份稿
 
 - **从零开始**　在空项目可将 `forge mount --example` 或 `forge land --example` 的标准输出存为 JSON，交给短入口。配方先查三项，手工世界先查首区三项，全局计划推荐 `land PLAN --preflight`。预检在执行下一步时才发生。

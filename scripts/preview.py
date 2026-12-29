@@ -119,8 +119,10 @@ def render(obj, view, light_view, paint=None, options=None):
     return Image.fromarray(frame).resize((1200, 900), Image.Resampling.LANCZOS)
 
 
-def compare(objects, view, output, paint=None, options=None):
-    points = np.concatenate([obj.vertices for obj in objects])
+def compare(objects, view, output, paint=None, options=None, *, frame_with=()):
+    # Fit both the orthographic camera and the shadow map to the same set
+    # of vertices. Reference meshes never participate in drawing or shadows.
+    points = np.concatenate([obj.vertices for obj in (*objects, *frame_with)])
     camera = frame(points, view["eye"], 4/3)
     camera.update(view)
     light = frame(points, LIGHT, 1)
@@ -167,17 +169,25 @@ if __name__ == "__main__":
                         help="Direction from the model to the camera, +Y up. Only ratios matter. "
                              "For a front view from slightly above, try --eye 0.15 0.45 2.")
     parser.add_argument("--compare", type=Path)
+    parser.add_argument("--frame-with", type=Path, nargs="+", metavar="OBJ",
+                        help="Fit the camera and shadow map to all supplied models. "
+                             "Only the input and optional --compare are drawn.")
     parser.add_argument("--output", type=Path)
     parser.add_argument("--views", type=Path, help="reuse a previous review's views.json")
     parser.add_argument("--art", type=Path, help="art profile, e.g. art/apricot@1.json")
     parser.add_argument("--render", type=Path, help="lighting profile, e.g. render/ink@1.json")
     args = parser.parse_args()
     paint = options = None
-    if args.art or args.render:
+    if args.frame_with or args.art or args.render:
         if args.path.is_dir() or not args.output or args.output.suffix.lower() != ".png":
-            parser.error("profiles require a scene OBJ and --output NEW.png")
+            kind = "--frame-with needs" if args.frame_with else "profiles require"
+            parser.error(f"{kind} a scene OBJ and --output NEW.png")
         if args.output.exists() or args.output.is_symlink():
             parser.error("use a new output path")
+        for path in args.frame_with or []:
+            if path.suffix.lower() != ".obj" or not path.is_file():
+                parser.error(f"--frame-with needs existing OBJ files, got {path}")
+    if args.art or args.render:
         from print_shading import palette, settings
         try:
             paint = palette(args.art) if args.art else None
@@ -194,4 +204,16 @@ if __name__ == "__main__":
         objects = [load(args.path)]
         if args.compare:
             objects.append(load(args.compare))
-        compare(objects, {"eye": args.eye or [0.39, 0.88, 1]}, args.output or args.path.with_suffix(".png"), paint, options)
+        refs = []
+        if args.frame_with:
+            seen = {p.resolve() for p in (args.path, args.compare) if p}
+            for path in args.frame_with:
+                if path.resolve() not in seen:
+                    try:
+                        refs.append(load(path))
+                    except (AssertionError, OSError, ValueError, AttributeError) as exc:
+                        parser.error(f"--frame-with cannot load {path} as a Forge OBJ: {exc}")
+                    seen.add(path.resolve())
+        compare(objects, {"eye": args.eye or [0.39, 0.88, 1]},
+                args.output or args.path.with_suffix(".png"), paint, options,
+                frame_with=refs)

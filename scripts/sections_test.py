@@ -229,12 +229,23 @@ def images(d):
     assert ink == draw("again", both)
     assert len({ink, draw("palette", art[3:5]), draw("shading", render[3:5])}) == 3
     draw("ink", both, b"new output")
+    # Change only the fitting bounds. No reference geometry or shadows in the output.
+    save(d / "fir.json", call(*first("松树")))
+    call("build", d / "fir.json", d / "fir")
+    ref = d / "fir/scene.obj"
+    ref_before = ref.read_bytes()
+    framed = draw("view", [*both, "--frame-with", ref])
+    assert ink != framed == draw("repeat", ["--frame-with", source, ref, ref, *both])
+    assert ref.read_bytes() == ref_before
+    draw("view", ["--frame-with", ref], b"new output")
+    draw("missing", ["--frame-with", d / "absent.obj"], b"existing OBJ")
+    assert not (d / "missing.png").exists()
     bad = read(ROOT / render[4])
     bad["settings"]["bands"] = 0
     save(d / "bad.json", bad)
     draw("bad", ["--render", d / "bad.json"], b"bands")
     assert not (d / "bad.png").exists() and source.read_bytes() == base
-    print("OK  independent palette, shading, deterministic PNG, rejected corrupt settings and overwrite")
+    print("OK  independent palette, shading, deterministic PNG, shared framing, rejected corrupt settings and overwrite")
 
 
 if __name__ == "__main__":
