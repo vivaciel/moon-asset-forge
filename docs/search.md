@@ -31,6 +31,7 @@ forge build grove.json grove
 
 | 手里已有 | 试着搜 | 下一步 |
 | --- | --- | --- |
+| 先定构图 | `forge search --short 旅行箱 占位` | [同一份稿看白盒、换件和手改](quick.md#先占位再换成选好的物件) |
 | 物件名和做法 | `forge search --short 蓝砖 砌墙` | `forge show forge/wall@1.0.0 --example --with paving:blue@1 --size 2.4 1.2` |
 | 一盏灯的确定版本 | `forge search --short 沿路 --with harbor:boulevard@1` | 取示例后改 `spaces[].points` |
 | 只想找能变形的树 | `forge search --short 树 种子` | 查 `forge/tree@1.1.0`，这个版本改变树冠起伏 |

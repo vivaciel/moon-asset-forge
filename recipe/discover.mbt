@@ -277,9 +277,10 @@ fn Project::visit_catalog(
       {
         "id": "refine",
         "kind": "technique",
-        "purpose": "把 FILE 换成配方。先看占位，再按 refine 换件，保留单件手改。",
+        "purpose": "position 移动，yaw 旋转（度）。show ID --draft 自带换件表",
         "tags": [
-          "草稿", "细化", "精修", "白盒替换", "粗稿", "起稿",
+          "草稿", "细化", "精修", "白盒替换", "粗稿", "起稿", "换件",
+          "旋转", "角度", "摆位", "yaw",
         ],
       },
       "docs/quick.md",

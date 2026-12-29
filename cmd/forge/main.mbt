@@ -136,7 +136,7 @@ fn dispatch(args : Array[String], details : ReplyFile?) -> Unit raise {
       )
     [_, "show", "--help"] =>
       println(
-        "show ID --brief 查看说明。show ID --example 取配方。对排布规则追加 --with 资产ID|@单件定义.json，可选 --size 宽 深（砌墙用宽 高）。",
+        "show ID --brief 查看说明。show ID [ID ...] --draft 生成已有占位和换件表的配方。show ID --example 取配方。对排布规则追加 --with 资产ID|@单件定义.json，可选 --size 宽 深（砌墙用宽 高）。",
       )
     [_, "layout" | "build" as op, "--help"] => {
       let result = if op == "layout" {
@@ -198,6 +198,14 @@ fn dispatch(args : Array[String], details : ReplyFile?) -> Unit raise {
     [_, "check-edit", work, pack, style, "--copy", copy] =>
       check_edit(book, work, pack, Some(style), Some(copy), details?)
     [_, "locate", file, .. flags] => locate(book, file, flags, details?)
+    [_, "show", .. ids, "--draft"] => {
+      let doc = discover().draft_example(ids.to_owned(), book)
+      println(doc.stringify(escape_slash=false))
+    }
+    [_, "refine", "--help"] | [_, "refine", "--example"] =>
+      raise @core.Invalid(
+        "refine 是配方里的换件表。用 show ID [ID ...] --draft 生成配方，保存为 FILE 后看 guide --short FILE。",
+      )
     [_, "show", rule, "--example", "--with", key, .. flags] => {
       if key == "" || key == "@" || key.has_prefix("--") {
         raise @core.Invalid(

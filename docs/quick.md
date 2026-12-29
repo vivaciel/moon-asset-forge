@@ -4,6 +4,22 @@
 
 按 `provide` 替换作者需提供的值，再把 `next` 数组逐项传给 forge。搜索结果从 `hits` 选一条，再取它的 `next`。配方存为 FILE，`layout FILE DIR` 只出布局，`build FILE DIR` 同时出 OBJ，每稿用不同目录。以 `python3` 开头的数组直接运行。先看 `scope` 和 `unchecked`，按需读 `more`。路径含空格也保留为一个参数。
 
+## 先占位再换成选好的物件
+
+在项目根执行 `forge search --short 旅行箱 占位`。将首项的 `next` 输出保存到新文件。
+
+```sh
+forge show atelier:trunk@1 --draft > suitcase.json
+forge guide --short suitcase.json
+forge build suitcase.json rough --draft
+forge build suitcase.json fine
+forge locate suitcase.json 锁扣中心
+```
+
+改 `scene` 中的 `position`（米）和 `yaw`（绕 Y 轴的角度）。两稿同源，`refine` 是占位与实物的替换表。要做街角可用 `forge show cafe:table@1 cafe:table@1 harbor:boulevard@1 --draft`，两组桌椅共用一套定义。起始沿 X 轴依次放置，相邻留 0.25 米。改过摆位请自行检查物件间距。
+
+占位尺寸取生成配方当下的实物占地。之后若把实物调大，请同步调整预留，重跑会检查换件。底面中心锚点、具有尺寸的物件或有高度的圆形占地可尝试自动占位。若子件越界或信息不足，仍可用 `show ID --example` 直接摆实物。SDK 调用 `project.draft_example(ids, book)`。项目的 forge.labels.json 可用生成器 ID 为子件命名，具体引用和人工名称优先。
+
 ## 同一份稿的四个选择
 
 1. **起稿**　在仓库根运行 `forge search --in 资产 咖啡馆`，跟着首项的 `next` 运行 `forge guide --short scenes/cafe@1.json`。将提示中的 `currentInput` 复制为自己的配方。窗户和后墙已有细节，吧台、桌椅等先看占位。自己起形可搜 `forge search --short 起形`。

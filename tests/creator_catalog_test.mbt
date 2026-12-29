@@ -89,3 +89,56 @@ test "tools can use project nouns without displaying the project library" {
   }
   assert_eq(info["total"], 0)
 }
+
+///|
+test "draft follows resolved references, measured cylinders and real replacement guards" {
+  let book = @project.catalog()
+  let p = @recipe.Project::new()
+  p.add(
+    {
+      "assets": [
+        {
+          "id": "custom",
+          "source": "forge/block@1",
+          "params": { "size": [1.35, 2, 3] },
+        },
+        {
+          "id": "shift",
+          "external": "g",
+          "version": "1",
+          "size": [1, 1, 1],
+          "anchor": [1, 0, 0],
+        },
+        {
+          "id": "wrong",
+          "size": [1, 1, 1],
+          "children": [{ "id": "over", "asset": "custom" }],
+        },
+      ],
+    },
+    "demo",
+    "project",
+  )
+  let doc = p.draft_example(
+    ["demo:custom@1", "demo:custom@1", "forge/tree@1.1.0"],
+    book,
+  )
+  guard doc is Object(m) &&
+    m["assets"] is Array([Object(spec), _, Object(proxy), Object(tree)]) else {
+    fail("expected shared declarations")
+  }
+  assert_eq(spec["ref"], "demo:custom@1")
+  assert_eq(proxy["params"], { "size": [1.35, 2, 3] })
+  assert_eq(tree["params"], { "size": [1.04, 2.1, 1.04] })
+  assert_eq(@recipe.build(p.expand(doc), book, draft=true).count(), 3)
+  fails_with(() => ignore(p.draft_example([], book)), "精确")
+  fails_with(
+    () => ignore(p.draft_example(["demo:wrong@1"], book)),
+    "child exceeds",
+  )
+  fails_with(() => ignore(p.draft_example(["demo:shift@1"], book)), "锚点")
+  fails_with(
+    () => ignore(p.draft_example(["forge/grass@1.0.0"], book)),
+    "带高度",
+  )
+}

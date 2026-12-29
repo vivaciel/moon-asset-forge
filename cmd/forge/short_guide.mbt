@@ -146,7 +146,7 @@ fn guide_short(file : String?) -> Json raise {
     card["hint"] = "NEW 换成新目录。用 search --in 画风 选画法。"
     if m.get("refine") is Some(Array([_, ..])) {
       card["draft"] = ["build", path, "DRAFT", "--draft"]
-      card["hint"] = "先用 draft 看占位，build 按 refine 换件。DRAFT、NEW 各用新目录。用 search --in 画风 选画法。"
+      card["hint"] = "改 scene 的 position 和 yaw（度），draft 看占位，build 按 refine 换件。DRAFT、NEW 各用新目录。locate FILE 部位 查单件。search --in 画风 选画法。"
     }
   }
   Json::object(card)

@@ -93,6 +93,7 @@ pub fn Project::collect(Self, @json.Json, String, Array[String], Map[String, @mo
 pub fn Project::diff_plans(Self, @json.Json, @json.Json, Map[String, @moon_asset_forge.Entry]) -> @json.Json raise
 pub fn Project::discover(Self, String, Map[String, @moon_asset_forge.Entry], kept? : Array[Map[String, @json.Json]], methods? : Array[Map[String, @json.Json]], cards? : Array[Map[String, @json.Json]], offset? : Int32) -> @json.Json raise
 pub fn Project::discover_short(Self, String, Map[String, @moon_asset_forge.Entry], kept? : Array[Map[String, @json.Json]], methods? : Array[Map[String, @json.Json]], cards? : Array[Map[String, @json.Json]], terms? : SearchTerms, section? : String, tools? : Array[String], profiles? : Array[@json.Json], with_asset? : String, offset? : Int32) -> @json.Json raise
+pub fn Project::draft_example(Self, Array[String], Map[String, @moon_asset_forge.Entry]) -> @json.Json raise
 pub fn Project::example_with(Self, String, @json.Json, Map[String, @moon_asset_forge.Entry], size? : (Double, Double)) -> @json.Json raise
 pub fn Project::expand(Self, @json.Json) -> @json.Json raise
 pub fn Project::expand_land(Self, @json.Json, Map[String, @moon_asset_forge.Entry]) -> @json.Json raise

@@ -510,9 +510,13 @@ fn scoped_search(
   if section == "auto" {
     raise @core.Invalid("search --in 工具|资产|画风|渲染 [关键词]")
   }
-  match rest {
-    [text, .. flags] if !text.has_prefix("--") =>
-      short_search(book, text, flags, section~)
-    _ => short_search(book, "", rest, section~)
+  let flags = match rest {
+    [.. flags, "--short"] => flags
+    _ => rest
+  }
+  match flags {
+    [text, .. tail] if !text.has_prefix("--") =>
+      short_search(book, text, tail, section~)
+    _ => short_search(book, "", flags, section~)
   }
 }

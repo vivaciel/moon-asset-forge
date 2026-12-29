@@ -1,5 +1,6 @@
 {
   "roles": {
+    "studio/case@1": {"lock": "锁扣外框", "inset": "锁扣底板", "boss": "锁扣中心"},
     "cafe:table@1": {"left": "左椅", "right": "右椅"},
     "cafe:window@1": {"left": "左椅", "right": "右椅"}
   }

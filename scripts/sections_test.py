@@ -95,6 +95,60 @@ def stages(d):
     print("OK  cup and room discovered, draft to detail, all root transforms, seeds and gold seat")
 
 
+def blockouts(d):
+    d.mkdir()
+    assert first("占位块") == first("占位")
+    assert first("地砖") == first("路面")
+    assert "yaw" in str(search("旋转")["hits"])
+    assert scoped("画风", "--short") == scoped("画风")
+    assert first("旅行箱 占位") == first("旅行箱占位块") == ["show", "atelier:trunk@1", "--draft"]
+    run("show", "forge/tree@1", "--draft", error="missing exact version")
+    run("show", "forge/wall@1.0.0", "--draft", error="expected generator")
+    case = call(*first("旅行箱 占位"))
+    case["scene"][0].update(position=[0.25, 0, -0.15], yaw=-14)
+    scene = call("show", "cafe:table@1", "cafe:table@1", "harbor:boulevard@1", "--draft")
+    assert len(scene["scene"]) == 3 and len(scene["refine"]) == 2
+    assert scene["scene"][0]["asset"] == scene["scene"][1]["asset"]
+    for name, doc, part, item, expected in [
+        ("case", case, "锁扣中心", "p1/boss", 38),
+        ("street", scene, "坐垫", "p2/left/seat", 216)
+    ]:
+        folder = d / name
+        folder.mkdir()
+        path = folder / "editable.json"
+        save(path, doc)
+        guide = call("guide", "--short", path)
+        assert "yaw" in guide["hint"] and "draft" in guide
+        call("build", path, folder / "before")
+        located = call("locate", path, part)
+        if name == "case":
+            assert located["status"] == "unique" and call("locate", path, "锁扣")["total"] == 3
+        hit = next(h for h in located["hits"] if h["id"] == item)
+        doc["edits"] = [{"id": item, "asset": hit["asset"], "params": {"color": [5, 218, 226]}}]
+        save(path, doc)
+        call("build", path, folder / "draft", "--draft")
+        call("build", path, folder / "fine")
+        rough, old, new = (rows(read(folder / key / "layout.json")) for key in ("draft", "before", "fine"))
+        for k in rough:
+            for field in ("position", "rotation", "scale", "seed"):
+                assert rough[k][field] == new[k][field]
+        old[item]["params"]["color"] = [5, 218, 226]
+        assert old == new
+        (a, f), (b, g) = (obj(folder / key) for key in ("before", "fine"))
+        assert len(a) == len(b) and f == g and all(x[:3] == y[:3] for x, y in zip(a, b))
+        assert sum(x != y for x, y in zip(a, b)) == expected
+    # Explicit role labels on a preset keep priority over the source names.
+    proj = d / "project"
+    proj.mkdir()
+    save(proj / "craft.json", {"assets": [{"id": "box", "source": "studio/case@1"}]})
+    save(d / "forge.labels.json", {"roles": {"studio/case@1": {"boss": "源名", "lock": "外框"},
+                                            "craft:box@1": {"boss": "自定义"}}})
+    save(d / "probe.json", call("show", "craft:box@1", "--draft", cwd=d))
+    for label, expected in [("自定义", 1), ("外框", 1), ("源名", 0)]:
+        assert call("locate", "probe.json", label, cwd=d)["total"] == expected
+    print("OK  generated blockouts, exact roles and inherited names, just 38 / 216 vertices recolored")
+
+
 def images(d):
     def guide(section, query):
         return call(*scoped(section, query)["hits"][0]["next"])["next"]
@@ -138,3 +192,4 @@ if __name__ == "__main__":
         else:
             topics(folder)
             stages(folder)
+            blockouts(folder / "demos")

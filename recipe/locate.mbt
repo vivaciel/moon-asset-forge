@@ -224,13 +224,17 @@ pub fn Project::locate(
       } else {
         parent.source
       }
-      if role_table.get(owner) is Some(group) {
-        let map = obj(group, owner, "")
+      // A preset may rename a role. Otherwise inherit the registered
+      // component's name, even when the caller used an alias.
+      for key in [owner, parent.source] {
+        guard role_table.get(key) is Some(group) else { continue }
+        let map = obj(group, key, "")
         if map.get(relative_key(p, n.id)) is Some(v) {
           guard v is String(label) && label != "" else {
-            raise @forge.Invalid(owner + ": invalid role name")
+            raise @forge.Invalid(key + ": invalid role name")
           }
           name = label
+          break
         }
       }
     }

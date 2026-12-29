@@ -365,6 +365,28 @@ pub fn Project::discover_short(
       break
     }
   }
+  let mut draft = false
+  if with_asset is None &&
+    ["auto", "资产"].contains(requested) &&
+    parts.length() == 2 {
+    for i in [1, 0] {
+      if ["占位", "草稿", "白盒"].contains(
+          aliases.get(parts[i]).unwrap_or(parts[i]),
+        ) {
+        let matches = self
+          .short_groups(rows, [parts[1 - i]], Units, aliases)
+          .filter(g => {
+            g.first.section == "资产" &&
+            g.first.named_unit(parts[1 - i], terms)
+          })
+        if !matches.is_empty() {
+          groups = matches
+          draft = true
+          break
+        }
+      }
+    }
+  }
   let domain = if requested != "auto" {
     requested
   } else if selected is Some(_) {
@@ -397,6 +419,9 @@ pub fn Project::discover_short(
   let hits = []
   for group in groups[start:end] {
     let hit = group.first.action(selected)
+    if draft && hit is Object(m) {
+      m["next"] = ["show", group.first.id, "--draft"]
+    }
     if group.first.priority == 2 &&
       hit is Object(item) &&
       self.entries.get(group.first.id) is Some(entry) {
@@ -425,6 +450,9 @@ pub fn Project::discover_short(
     } else {
       Json::null()
     },
+  }
+  if domain == "资产" && total > 0 && groups[0].first.is_unit() {
+    result["hint"] = "要先占位，用 show ID [ID ...] --draft。存成 FILE，按 guide --short FILE 出两稿。"
   }
   if selected is Some(_) && total > 0 {
     result["hint"] = "用 next 校验所选资产并取配方。矩形可追加 --size 宽 深，墙用宽 高。路径改 spaces 里的 points。"
