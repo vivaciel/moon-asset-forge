@@ -60,6 +60,7 @@ fn style_save(
   guard output.report is Object(m) &&
     card is Object(s) &&
     m.get("changed") is Some(Array(changed)) &&
+    m.get("protectedEdits") is Some(Array(blocked)) &&
     m.get("moved") is Some(Array(moved)) else {
     raise @core.Invalid("invalid style report")
   }
@@ -78,6 +79,9 @@ fn style_save(
     "style": style,
     "report": path,
     "changed": changed.length(),
+    "sampleChanged": Json::array(changed[:changed.length().min(3)].to_owned()),
+    "protectedEdits": blocked.length(),
+    "sampleProtected": Json::array(blocked[:blocked.length().min(3)].to_owned()),
     "moved": moved.length(),
     "next": ["pack", result, "NEW", style],
   }

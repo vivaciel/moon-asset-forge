@@ -123,10 +123,36 @@ fn dispatch(args : Array[String], details : ReplyFile?) -> Unit raise {
     [_, "slots", ..] =>
       raise @core.Invalid("slots --example | slots FILE BATCH")
     [_, "help"] | [_, "--help"] | [_, "locate", "--help"] => locate_help()
+    [_, "search", "--short", text, .. flags] if !text.has_prefix("--") =>
+      short_search(book, text, flags)
+    [_, "search", "--help"] | [_, "search", "--short", "--help"] =>
+      println(
+        "search --short 物件 做法 | search --short 做法 --with ID|@FILE。按 hits 的 next 取示例。追加 --offset N 翻页。完整检索用 search 关键词。",
+      )
+    [_, "show", "--help"] =>
+      println(
+        "show ID --brief 查看说明。show ID --example 取配方。对排布规则追加 --with 资产ID|@单件定义.json，可选 --size 宽 深（砌墙用宽 高）。",
+      )
+    [_, "layout" | "build" as op, "--help"] => {
+      let result = if op == "layout" {
+        "layout.json（含位置、旋转、缩放、种子）"
+      } else {
+        "layout.json 和 scene.obj（需网格）"
+      }
+      println(
+        op +
+        " FILE DIR 写入 " +
+        result +
+        "。每稿用新目录，省略 DIR 时会覆盖 out/ 下同名输出。",
+      )
+    }
     [_, "search", text] if !text.has_prefix("--") => search(book, text, 0)
     [_, "search", text, "--offset", n] if !text.has_prefix("--") =>
       search(book, text, shelf_offset(n))
-    [_, "search", ..] => raise @core.Invalid("search TEXT [--offset N]")
+    [_, "search", ..] =>
+      raise @core.Invalid(
+        "search TEXT [--offset N] | search --short TEXT [--with ID|@FILE] [--offset N]",
+      )
     [_, "shelf"] => shelf(book, "", 0)
     [_, "shelf", query] => shelf(book, query, 0)
     [_, "shelf", "--offset", n] => shelf(book, "", shelf_offset(n))
@@ -167,6 +193,42 @@ fn dispatch(args : Array[String], details : ReplyFile?) -> Unit raise {
     [_, "check-edit", work, pack, style, "--copy", copy] =>
       check_edit(book, work, pack, Some(style), Some(copy), details?)
     [_, "locate", file, .. flags] => locate(book, file, flags, details?)
+    [_, "show", rule, "--example", "--with", key, .. flags] => {
+      if key == "" || key == "@" || key.has_prefix("--") {
+        raise @core.Invalid(
+          "--with 需要精确资产 ID 或 @单件定义.json",
+        )
+      }
+      let asset = if key.strip_prefix("@") is Some(file) {
+        let data = read(file.to_owned())
+        guard data is Object(_) else {
+          raise @core.Invalid("--with @FILE expects a single JSON asset object")
+        }
+        data
+      } else {
+        Json::string(key)
+      }
+      let size = match flags {
+        [] => None
+        ["--size", w, d] =>
+          Some(
+            (
+              @core.number(@json.parse(w), "width", 0, 10000),
+              @core.number(@json.parse(d), "depth", 0, 10000),
+            ),
+          )
+        _ =>
+          raise @core.Invalid(
+            "show RULE --example --with ID|@FILE [--size WIDTH DEPTH]",
+          )
+      }
+      let doc = discover().example_with(rule, asset, book, size?)
+      println(doc.stringify(escape_slash=false))
+    }
+    [_, "show", _, "--example", _, ..] =>
+      raise @core.Invalid(
+        "show RULE --example --with ID|@FILE [--size WIDTH DEPTH]",
+      )
     [_, "show", id, "--example"] => {
       let doc = if id.contains(":") {
         guard discover().show(id, book) is Object(m) &&

@@ -2,6 +2,50 @@
 
 在项目根运行 `moon build --target native --debug`。以下 `forge` 指 `_build/native/debug/build/cmd/forge/forge.exe`。
 
+## 先拿一份能改的草稿
+
+当前源码支持 `search --short`。从仓库根目录执行以下命令，输出路径选未使用的名字。第一条给候选，第二条是把首项的 `next` 逐个参数传回 CLI，第三条导出模型与布局。
+
+```sh
+forge search --short 松树 林地
+forge show forge/field@1 --example --with vegetation:pine@1 > grove.json
+forge build grove.json grove
+```
+
+在这个项目中会用同一份松树预设排出 41 棵，地块为 24 × 24 米。只要点位可改用 `forge layout grove.json grove-poses`。换工作目录后，项目预设、别名和风格卡也会跟着换。可以用 `guide` 核对当前库。
+
+| 手里已有 | 试着搜 | 下一步 |
+| --- | --- | --- |
+| 物件名和做法 | `forge search --short 蓝砖 砌墙` | `forge show forge/wall@1.0.0 --example --with paving:blue@1 --size 2.4 1.2` |
+| 一盏灯的确定版本 | `forge search --short 沿路 --with harbor:boulevard@1` | 取示例后改 `spaces[].points` |
+| 只想找能变形的树 | `forge search --short 树 种子` | 查 `forge/tree@1.1.0`，这个版本改变树冠起伏 |
+| 分区想法 | `forge search --short 大地图 分区` | 将 `land --example` 存为 PLAN，用 `land PLAN --preflight` 验证 |
+| 一片松林想换季 | `forge search --short 给树林换个颜色` | 按 `next` 查卡，确认适用的源版本，再从自己的原稿派生[新副本](style.md) |
+
+已有外部模型时，`--with @FILE` 读取一个 JSON 对象。比如从[外部植被](../examples/vegetation-external.json)的 `assets` 中取出松树那一项，保留 `id`。只交占地和锚点就能取布局。
+
+```json
+{"id":"unit","external":"game/pine","version":"1","radius":0.52,"anchor":[0,0,0]}
+```
+
+把对象保存到 `pine.json`，在同一目录执行。
+
+```sh
+forge search --short 森林 --with @pine.json
+forge show forge/field@1 --example --with @pine.json > external.json
+forge layout external.json positions
+```
+
+### 怎样读命中
+
+- 每页最多三组，按 `nextOffset` 追加 `--offset N`。同一个代码项的版本和同源的原样引用可折在 `also`，`otherCount` 若存在表示该组其他命中的总数。带参数的引用保留为单独的 `variantOf`。同名独立素材分开显示。明确指定的版本必须匹配。
+- 项目预设沿用自身与引用链上的名称、用途和标签。底层生成器的标签只进入完整检索。新素材把易用的短名写在 [about.tags](discovery.md)，即可参与组合和短语匹配。
+- 搜单词、带空格的两个词，或已知词能完整拆开的短句。可以试 `用蓝砖砌墙`。只有明确的排布动作和物件才会组合，存在多种物件时 `otherAssets` 给出复查命令。用 `--with` 指定确切资产。长句含未知词时，`trySeparately` 仅提供可单搜的线索。`full` 可回到原文字面检索。
+- 检索读目录元数据，`show RULE --example --with ...` 才校验资产、占地和实际布局。默认空间放不下时，矩形按单件占地与默认数量再估算一次。显式 `--size` 不会自动放大。墙用宽和高，其他矩形用宽和深，单位为米。路径改折线。与规则不兼容时会报错，例如松树缺少砌墙要求的堆叠尺寸。出稿后检查 `warnings`。外部网格留给宿主加载。
+- SDK 使用 `project.discover_short(query, book, terms=@project.creator_terms())` 和 `project.example_with(rule, asset, book, size=(2.4, 1.2))`。后者的 `asset` 为 JSON 字符串或单件对象，尺寸可省。项目可传自己的 `SearchTerms`，内含同义词、排布动作、代码物件名与连接词。示例见[检索测试](../tests/short_search_test.mbt)和[组合测试](../tests/example_with_test.mbt)。原检索与默认示例独立保留。
+
+## 查看完整目录
+
 ```sh
 forge search 草
 forge search 草 --offset 5
@@ -26,7 +70,7 @@ forge locate examples/vegetation.json 草 --limit 1
 
 ## 复跑
 
-运行 `python3 scripts/search_test.py`。以下为基线 e72cf8b 与本次检索在相同登记文件上的首包字节数，含行末换行。旧 list 无分页，列全量。规则和生成器的登记标签本轮增加了沿路、草地等别名。
+用 `python3 scripts/entry_test.py` 检查短检索、实际导出、外部点位和换色重放。用 `python3 scripts/search_test.py` 检查完整检索。以下为基线 e72cf8b 与本次检索在相同登记文件上的首包字节数，含行末换行。旧 list 无分页，列全量。规则和生成器的登记标签本轮增加了沿路、草地等别名。
 
 | 词 | 旧 list | 旧 shelf | search | 首屏 |
 | --- | ---: | ---: | ---: | --- |

@@ -18,6 +18,12 @@ mkdir -p out
 
 [圆角卡](../styles/soft-edge@1.json)用项目登记的 `studio/edge-scale@1` 缩放两只旅行箱的倒角。规则默认倍率为 0.5，卡内指定 0.35，实际从 45 毫米改到 15.75 毫米。右箱保留原精修的红漆，箱身采用 `enamel`，锁扣沿用[底表](../worlds/lacquer.json)的 `jade`。OBJ 反映几何和顶点色，粗糙度、金属度和材质底色保存在[实时包](pack.md)。只想换树冠颜色可用 `"$forge" style examples/vegetation.json autumn@1 out/leaves`。
 
+### 看哪些参数保住了
+
+单区输出摘要的 `changed` 和 `sampleChanged` 给出实际变化的实例数和前三个 ID。`protectedEdits` 和 `sampleProtected` 只数风格层尝试修改、被已有 `edits` 拦下的实例。多层碰到同一实例只计一次。另一字段仍可能变化，所以两份名单可以重叠。整支 `keep` 和底表材质另看 `report.json` 中的实例记录。报告的 `changed` 和 `protectedEdits` 保存完整 ID 列表。
+
+要另试一种风格，运行 `forge guide --short 风格输出目录`。按 `restyle` 把 CARD 和 NEW 换成新卡和新目录，从保存的 `input.json` 及 `base.json` 重放。这样上次的批量改色不会变成这次的手改锁定。单独区目录缺少底表时 `restyle` 为 null，可回到风格输出的世界根目录操作。
+
 ## 改一层或自己生成 JSON
 
 用 `"$forge" style --example > out/sample-card.json` 取最小卡，指定 `--example soft-edge@1` 可取项目版。改副本的 `layers`，把命令里的卡名换成文件路径。要被项目发现，把定义另存为 `styles/名称@版本.json`，文件名与 `id` 一致。升级另取版本。也可从外部程序生成同格式的 JSON 文件，直接用路径，不依赖索引。需要已有绑定时加 `--base` 指向原 pack 样式表。

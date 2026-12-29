@@ -16,6 +16,7 @@ pub struct StyledWorld {
 ///|
 priv struct StylePlan {
   changes : Array[Json]
+  protected_edits : Array[String]
   origins : Map[String, Obj]
   kept : Obj
   bindings : Obj
@@ -36,6 +37,7 @@ fn StyleCard::plan(
   let bindings = base.copy()
   let plan : StylePlan = {
     changes: [],
+    protected_edits: [],
     origins: Map([]),
     kept: Map([]),
     bindings,
@@ -76,6 +78,7 @@ fn StyleCard::plan(
       continue
     }
     let patch : Obj = Map([])
+    let mut blocked = false
     let binding = params(paths, n.id, "base.paths").copy()
     let locked = binding.contains("material")
     for layer in matched {
@@ -85,6 +88,8 @@ fn StyleCard::plan(
           patch[key] = v
           target.params[key] = v
           origin[key] = Json::string(layer.path)
+        } else {
+          blocked = true
         }
       }
       if material is Some(name) && !locked {
@@ -103,6 +108,10 @@ fn StyleCard::plan(
         binding["material"] = Json::string(name)
         plan.material_from[n.id] = Json::string(layer.path)
       }
+    }
+    // Count the instance once even when multiple layers target its edited field.
+    if blocked {
+      plan.protected_edits.push(n.id)
     }
     if !patch.is_empty() {
       plan.changes.push({
@@ -317,6 +326,7 @@ fn StylePlan::check(
     "instances": Json::object(records),
     "sources": Json::object(sources),
     "changed": changed,
+    "protectedEdits": self.protected_edits,
     "moved": moved,
     "warnings": after.warnings,
     "allowOverlap": allow_overlap,

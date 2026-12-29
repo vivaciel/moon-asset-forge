@@ -386,20 +386,35 @@ fn shelf_index() -> Array[@core.Params] raise {
 }
 
 ///|
-fn search(book : @core.Catalog, text : String, offset : Int32) -> Unit raise {
+fn search(
+  book : @core.Catalog,
+  text : String,
+  offset : Int32,
+  short~ : Bool = false,
+  with_asset? : String,
+) -> Unit raise {
   let missing = []
   let issues = []
   let invalid_cards = []
   let cards = style_index(invalid_cards)
   cards.append(detail_index(invalid_cards))
-  let result = discover(missing~).discover(
-    text,
-    book,
-    kept=shelf_index(),
-    methods=method_index(issues),
-    cards~,
-    offset~,
-  )
+  let project = discover(missing~)
+  let kept = shelf_index()
+  let methods = method_index(issues)
+  let result = if short {
+    project.discover_short(
+      text,
+      book,
+      kept~,
+      methods~,
+      cards~,
+      terms=@project.creator_terms(),
+      with_asset?,
+      offset~,
+    )
+  } else {
+    project.discover(text, book, kept~, methods~, cards~, offset~)
+  }
   if result is Object(data) {
     method_warnings(data, issues)
     if !invalid_cards.is_empty() {
@@ -408,7 +423,9 @@ fn search(book : @core.Catalog, text : String, offset : Int32) -> Unit raise {
         "files": invalid_cards[:invalid_cards.length().min(3)].to_owned(),
       }
     }
-    data["locate"] = ["locate", "FILE", text]
+    if !short {
+      data["locate"] = ["locate", "FILE", text]
+    }
     if !missing.is_empty() {
       data["missing"] = Json::array(
         missing[:missing.length().min(3)].map(s => Json::string(s)),
@@ -417,4 +434,31 @@ fn search(book : @core.Catalog, text : String, offset : Int32) -> Unit raise {
     }
   }
   println(result.stringify(escape_slash=false))
+}
+
+///|
+/// The shell can pass a phrase in one argument or as two words. Interpret
+/// options only after the query and keep asset names and paths unchanged.
+fn short_search(
+  book : @core.Catalog,
+  text : String,
+  flags : ArrayView[String],
+) -> Unit raise {
+  let (query, rest) = match flags {
+    [second, .. rest] if !second.has_prefix("--") => (text + " " + second, rest)
+    _ => (text, flags)
+  }
+  let (with_asset, tail) : (String?, ArrayView[String]) = match rest {
+    ["--with", key, .. tail] => (Some(key), tail)
+    _ => (None, rest)
+  }
+  let offset = match tail {
+    [] => 0
+    ["--offset", n] => shelf_offset(n)
+    _ =>
+      raise @core.Invalid(
+        "search --short TEXT [ACTION] [--with ID|@FILE] [--offset N]",
+      )
+  }
+  search(book, query, offset, short=true, with_asset?)
 }

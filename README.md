@@ -57,6 +57,18 @@ moon install vivaciel/moon_asset_forge/cmd/forge@0.1.1 --bin "$PWD/bin"
 
 在含 [新配方](examples/versions/seeded.json) 的源码根目录运行 `moon run cmd/forge --target native -- build examples/versions/seeded.json out/seeded`，先确保 `out` 已存在。会生成 44 个实例，含 11 块墙砖，其中 7 块缺角。看[实物对照和树的主动升级](docs/guide.md#用种子改变形状)，原小院仍锁定旧生成器。
 
+### 用手里的物件起稿
+
+本工作树的[短检索](docs/search.md)可以把物件和排布方法一起找。请用这份源码编译 CLI。仓库中的松树、蓝砖和路灯随项目文件提供。
+
+```sh
+moon build --target native --debug
+forge=_build/native/debug/build/cmd/forge/forge.exe
+"$forge" search --short 松树 林地
+```
+
+第一条的 `next` 会带上松树的项目引用。把示例存为 JSON，再用 `layout` 只取位置，或用 `build` 同时出 OBJ。已有文件时从 `"$forge" guide --short 文件路径` 接手。
+
 ## 接着做什么
 
 | 目标 | 入口 |

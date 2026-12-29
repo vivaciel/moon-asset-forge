@@ -92,19 +92,7 @@ pub fn Project::discover(
       } else {
         label + "…"
       },
-      "next": if row.get("kind") == Some("technique") {
-        [id, "--example"]
-      } else if row.get("kind") == Some("style") {
-        ["style", id]
-      } else if row.get("kind") == Some("detail") {
-        ["detail", id]
-      } else if row.get("kind") == Some("method") {
-        ["method", id]
-      } else if priority == 0 {
-        ["shelf", id]
-      } else {
-        ["show", id, "--example"]
-      },
+      "next": search_next(row, id, priority),
     }
     if item is Object(m) {
       if row.get("kind") == Some("technique") {
@@ -116,85 +104,7 @@ pub fn Project::discover(
     }
     hits.push((cost, priority, id, source, item))
   }
-  consider(
-    {
-      "id": "mount",
-      "kind": "technique",
-      "purpose": "沿实际扫掠路径按比例装配命名部件。frames 取姿态，路径只写一次",
-      "tags": [
-        "装配", "挂接", "挂件", "悬挂", "附着", "连接", "挂饰", "支撑",
-        "枝条", "弯管", "导轨", "沿程", "沿曲线", "frames",
-      ],
-    },
-    "docs/mount.md",
-    1,
-  )
-  consider(
-    {
-      "id": "surface",
-      "kind": "technique",
-      "purpose": "写一次曲面，复用主体、封边、贴面阵列和竖直挂件的取样位置",
-      "tags": [
-        "曲面", "曲面建模", "参数曲面", "贴面", "曲面排列", "法向",
-        "切向", "面上挂点", "飞檐", "屋檐", "屋面", "船壳", "双向采样",
-      ],
-    },
-    "docs/surface.md",
-    0,
-  )
-  consider(
-    {
-      "id": "style",
-      "kind": "technique",
-      "purpose": "用同一份风格定义调整造型和材质，保留单件例外并核对字段来源",
-      "tags": [
-        "风格", "换风格", "画风", "美术风格", "换装", "区域风格",
-        "换季", "季节", "风格卡", "换材质",
-      ],
-    },
-    "docs/style.md",
-    1,
-  )
-  consider(
-    {
-      "id": "detail",
-      "kind": "technique",
-      "purpose": "同一份配方按远近两档出包，限制细分、装饰和网格成本",
-      "tags": [
-        "精度", "细节", "远景", "近景", "细节层级", "简化", "预算",
-        "面数", "细分", "LOD",
-      ],
-    },
-    "docs/detail-level.md",
-    1,
-  )
-  for card in cards {
-    let folder = match card.get("kind") {
-      Some("style") => "styles/"
-      Some("detail") => "policies/"
-      _ => raise @forge.Invalid("expected style or detail card")
-    }
-    consider(card, folder + str(card, "id", "search") + ".json", 0)
-  }
-  for row in methods {
-    consider(row, "methods/" + str(row, "id", "search") + ".json", 0)
-  }
-  for row in kept {
-    guard row.get("kind") == Some("kept") else {
-      raise @forge.Invalid("invalid shelf info")
-    }
-    consider(row, "shelf/" + str(row, "id", "search") + ".json", 0)
-  }
-  for _, e in book {
-    let source = match e.algorithm {
-      Component(path, _) | Spatial(path, _, _) => path
-      _ => "catalog"
-    }
-    consider(obj(e.describe(), "entry", ""), source, 1)
-  }
-  for id, d in self.entries {
-    consider(self.summary(id, d, book), d.origin, 2)
-  }
+  self.visit_catalog(book, kept, methods, cards, short=false, consider)
   hits.sort_by_key(r => (r.0, r.1, r.2, r.3))
   let total = hits.length()
   let start = offset.min(total)
@@ -264,4 +174,129 @@ pub fn code_example(id : String, book : @forge.Catalog) -> Json raise {
 /// Number of project definitions available for discovery, including aliases.
 pub fn Project::asset_count(self : Project) -> Int32 {
   self.entries.length()
+}
+
+///|
+fn search_next(row : Obj, id : String, priority : Int32) -> Json {
+  if row.get("kind") == Some("technique") {
+    [id, "--example"]
+  } else if row.get("kind") == Some("style") {
+    ["style", id]
+  } else if row.get("kind") == Some("detail") {
+    ["detail", id]
+  } else if row.get("kind") == Some("method") {
+    ["method", id]
+  } else if priority == 0 {
+    ["shelf", id]
+  } else {
+    ["show", id, "--example"]
+  }
+}
+
+///|
+/// Collect metadata once through the same sources in both views. Neither
+/// variant builds meshes or opens a user's --with file during discovery.
+fn Project::visit_catalog(
+  self : Project,
+  book : @forge.Catalog,
+  kept : Array[Obj],
+  methods : Array[Obj],
+  cards : Array[Obj],
+  short~ : Bool,
+  consider : (Obj, String, Int32) -> Unit raise,
+) -> Unit raise {
+  consider(
+    {
+      "id": "mount",
+      "kind": "technique",
+      "purpose": "沿实际扫掠路径按比例装配命名部件。frames 取姿态，路径只写一次",
+      "tags": [
+        "装配", "挂接", "挂件", "悬挂", "附着", "连接", "挂饰", "支撑",
+        "枝条", "弯管", "导轨", "沿程", "沿曲线", "frames",
+      ],
+    },
+    "docs/mount.md",
+    1,
+  )
+  consider(
+    {
+      "id": "surface",
+      "kind": "technique",
+      "purpose": "写一次曲面，复用主体、封边、贴面阵列和竖直挂件的取样位置",
+      "tags": [
+        "曲面", "曲面建模", "参数曲面", "贴面", "曲面排列", "法向",
+        "切向", "面上挂点", "飞檐", "屋檐", "屋面", "船壳", "双向采样",
+      ],
+    },
+    "docs/surface.md",
+    0,
+  )
+  consider(
+    {
+      "id": "style",
+      "kind": "technique",
+      "purpose": "用同一份风格定义调整造型和材质，保留单件例外并核对字段来源",
+      "tags": [
+        "风格", "换风格", "画风", "美术风格", "换装", "区域风格",
+        "换季", "季节", "风格卡", "换材质",
+      ],
+    },
+    "docs/style.md",
+    1,
+  )
+  consider(
+    {
+      "id": "detail",
+      "kind": "technique",
+      "purpose": "同一份配方按远近两档出包，限制细分、装饰和网格成本",
+      "tags": [
+        "精度", "细节", "远景", "近景", "细节层级", "简化", "预算",
+        "面数", "细分", "LOD",
+      ],
+    },
+    "docs/detail-level.md",
+    1,
+  )
+  if short {
+    consider(
+      {
+        "id": "land",
+        "kind": "technique",
+        "purpose": "从全局计划起稿，分区设置地形、道路、植被与避让范围",
+        "tags": [
+          "大地图", "地图", "分区", "地块", "地形", "道路", "全局计划",
+          "区块",
+        ],
+      },
+      "docs/land.md",
+      1,
+    )
+  }
+  for card in cards {
+    let folder = match card.get("kind") {
+      Some("style") => "styles/"
+      Some("detail") => "policies/"
+      _ => raise @forge.Invalid("expected style or detail card")
+    }
+    consider(card, folder + str(card, "id", "search") + ".json", 0)
+  }
+  for row in methods {
+    consider(row, "methods/" + str(row, "id", "search") + ".json", 0)
+  }
+  for row in kept {
+    guard row.get("kind") == Some("kept") else {
+      raise @forge.Invalid("invalid shelf info")
+    }
+    consider(row, "shelf/" + str(row, "id", "search") + ".json", 0)
+  }
+  for _, e in book {
+    let source = match e.algorithm {
+      Component(path, _) | Spatial(path, _, _) => path
+      _ => "catalog"
+    }
+    consider(obj(e.describe(), "entry", ""), source, 1)
+  }
+  for id, d in self.entries {
+    consider(self.summary(id, d, book, inherit_code=!short), d.origin, 2)
+  }
 }

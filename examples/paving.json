@@ -1,6 +1,7 @@
 {
   "format": 1,
   "seed": 42,
+  "about": {"blue": {"purpose": "蓝灰色铺路砖，可用于铺地和砌墙", "tags": ["蓝砖", "蓝色砖"]}},
   "assets": [
     {"id": "blue", "source": "forge/brick@1.0.0", "params": {"color": [83, 108, 125], "variation": 12}}
   ],

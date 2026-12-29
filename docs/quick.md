@@ -1,14 +1,14 @@
 # 接手速查
 
-首次安装见[首页](../README.md#第一次运行)。按 [SKILL](../SKILL.md#先拿下一步) 设置可执行文件路径，以下 `forge` 代指 `"$forge"`。在目标项目目录运行 `forge guide --short`。找能力用 `forge search 挂接`。手头有文件或目录就用 `forge guide --short PATH`，例如 `forge guide --short examples/weave.json`。
+首次安装见[首页](../README.md#第一次运行)。按 [SKILL](../SKILL.md#先拿下一步) 设置可执行文件路径，以下 `forge` 代指 `"$forge"`。在目标项目目录运行 `forge guide --short`。找物件或做法用[短检索](search.md)，例如 `forge search --short 松树 林地`。已选物件可用 `forge search --short 砌墙 --with paving:blue@1`。手头有文件或目录就用 `forge guide --short PATH`，例如 `forge guide --short examples/weave.json`。
 
-按 `provide` 替换作者需提供的值，再把 `next` 数组逐项传给 forge。以 `python3` 开头的数组直接运行。先看 `scope` 和 `unchecked`，按需读 `more`。路径含空格也保留为一个参数。
+按 `provide` 替换作者需提供的值，再把 `next` 数组逐项传给 forge。搜索结果从 `hits` 选一条，再取它的 `next`。配方存为 FILE，`layout FILE DIR` 只出布局，`build FILE DIR` 同时出 OBJ，每稿用不同目录。以 `python3` 开头的数组直接运行。先看 `scope` 和 `unchecked`，按需读 `more`。路径含空格也保留为一个参数。
 
 ## 接手哪份稿
 
 - **从零开始**　在空项目可将 `forge mount --example` 或 `forge land --example` 的标准输出存为 JSON，交给短入口。配方先查三项，手工世界先查首区三项，全局计划推荐 `land PLAN --preflight`。预检在执行下一步时才发生。
 - **试改目录**　先改 edit.json 和复看预览。带预览的参数试稿按提示给原包并采用。手工世界或换件走副本与核包。
-- **风格和精度**　带 `format` 的[风格卡和精度策略](creator-upgrades.md)可直接交给短入口。换风格后的目录会同时指向原稿副本与当前结果，出包时自动带上邻近的材质表。世界目录先选区，区内单独出包使用局部坐标。保留世界变换用 `world-pack`。
+- **风格和精度**　带 `format` 的[风格卡和精度策略](creator-upgrades.md)可直接交给短入口。换风格后的目录会同时指向原稿副本与当前结果，`restyle` 用原稿另试一张卡，出包时自动带上邻近的材质表。世界目录先选区，区内单独出包使用局部坐标。保留世界变换用 `world-pack`。
 - **采用目录或记录**　`currentInput` 指记录中仍能打开的当前路径。普通配方用 result.json，计划用 plan.json。仅有记录、输入路径已失效时返回 null，可给 `rebuild` 新输入。路径相同不保证内容相同。只在 `ok`、`complete` 同为 true 且有 `record` 时续接。
 - **Atlas 目录**　索引走 overview，草稿走 verify。目录里的 world.json 和 plan.json 沿用同一提示。当前计划是快照，草稿还需全量复核。找不到工具脚本时将 ATLAS_PY 换成工具仓库内 scripts/atlas.py 的路径。
 

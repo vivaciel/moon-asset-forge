@@ -57,6 +57,7 @@ python3 scripts/acceptance.py
 python3 scripts/seed_test.py
 python3 scripts/discovery.py
 python3 scripts/search_test.py
+python3 scripts/entry_test.py
 python3 scripts/locate_test.py
 python3 scripts/guide_test.py
 python3 scripts/edit_test.py

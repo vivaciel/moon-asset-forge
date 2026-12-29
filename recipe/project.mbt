@@ -358,6 +358,7 @@ fn Project::summary(
   id : String,
   d : Definition,
   book : @forge.Catalog,
+  inherit_code~ : Bool = true,
 ) -> Obj {
   // Follow aliases for classification only. Expansion performs strict
   // cycle and version checks when the definition is requested.
@@ -382,7 +383,10 @@ fn Project::summary(
       }
     }
   }
-  if target.raw.get("source") is Some(String(source)) &&
+  // A reusable chair is not a brick just because its construction uses
+  // rounded boxes. Keep generator metadata for the full discovery view.
+  if inherit_code &&
+    target.raw.get("source") is Some(String(source)) &&
     book.get(source) is Some(entry) {
     if purpose == "预设" {
       purpose = entry.purpose

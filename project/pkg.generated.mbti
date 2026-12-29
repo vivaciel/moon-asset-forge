@@ -10,6 +10,8 @@ import {
 // Values
 pub fn catalog() -> Map[String, @moon_asset_forge.Entry] raise
 
+pub fn creator_terms() -> @recipe.SearchTerms
+
 pub fn style_rules() -> @recipe.StyleRules raise
 
 pub fn yard_recipe(Map[String, @moon_asset_forge.Entry], Double) -> @json.Json raise

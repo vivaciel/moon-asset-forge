@@ -86,6 +86,8 @@ pub fn Project::capture_world(Self, @json.Json, World, World, (String) -> @json.
 pub fn Project::collect(Self, @json.Json, String, Array[String], Map[String, @moon_asset_forge.Entry]) -> @json.Json raise
 pub fn Project::diff_plans(Self, @json.Json, @json.Json, Map[String, @moon_asset_forge.Entry]) -> @json.Json raise
 pub fn Project::discover(Self, String, Map[String, @moon_asset_forge.Entry], kept? : Array[Map[String, @json.Json]], methods? : Array[Map[String, @json.Json]], cards? : Array[Map[String, @json.Json]], offset? : Int32) -> @json.Json raise
+pub fn Project::discover_short(Self, String, Map[String, @moon_asset_forge.Entry], kept? : Array[Map[String, @json.Json]], methods? : Array[Map[String, @json.Json]], cards? : Array[Map[String, @json.Json]], terms? : SearchTerms, with_asset? : String, offset? : Int32) -> @json.Json raise
+pub fn Project::example_with(Self, String, @json.Json, Map[String, @moon_asset_forge.Entry], size? : (Double, Double)) -> @json.Json raise
 pub fn Project::expand(Self, @json.Json) -> @json.Json raise
 pub fn Project::expand_land(Self, @json.Json, Map[String, @moon_asset_forge.Entry]) -> @json.Json raise
 pub fn Project::ground_facts(Self, Array[@json.Json], @json.Json, Map[String, @moon_asset_forge.Entry]) -> @json.Json raise
@@ -151,6 +153,13 @@ pub fn Scene::reuse(Self, @json.Json, @json.Json, Map[String, @moon_asset_forge.
 pub fn Scene::surface_frames(Self, String, Array[(Double, Double)]) -> @json.Json raise
 pub fn Scene::swap(Self, @json.Json, String, @json.Json, zone? : @json.Json) -> (@json.Json, @json.Json?) raise
 pub fn Scene::take(Self, String, writes? : Array[@json.Json]) -> @json.Json raise
+
+pub(all) struct SearchTerms {
+  aliases : Map[String, String]
+  placements : Array[String]
+  units : Array[String]
+  fillers : Array[String]
+}
 
 pub struct StyleResult {
   input : @json.Json

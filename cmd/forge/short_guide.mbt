@@ -9,11 +9,13 @@ fn guide_short(file : String?) -> Json raise {
       "currentInput": null,
       "scope": "entry only",
       "unchecked": ["project files", "dependencies"],
-      "next": ["search", "关键词"],
-      "provide": { "关键词": "作者的用途或名称" },
+      "next": ["search", "--short", "关键词"],
+      "provide": {
+        "关键词": "名称或做法。也可组合搜索，如 search --short 树 林地",
+      },
       "model": ["mount", "--example"],
       "plan": ["land", "--example"],
-      "hint": "示例另存为 JSON，传给 guide --short 查看下一步",
+      "hint": "已有资产用 search --short 做法 --with ID 或 @文件。按 hits 的 next 取示例，另存为 FILE。layout FILE DIR 取点位，build FILE DIR 出模型。每稿用新目录。",
       "more": "docs/quick.md",
     }
   }
@@ -214,6 +216,11 @@ fn short_styled(base : String, report : @core.Params) -> Json? raise {
     "status": "copy",
     "currentInput": result,
     "original": input,
+    "restyle": if @fs.path_exists(base + "base.json") {
+      ["style", input, "CARD", "NEW", "--base", base + "base.json"]
+    } else {
+      Json::null()
+    },
     "scope": "style output files only",
     "unchecked": ["dependencies", "layout", "material bindings"],
     "next": if world {

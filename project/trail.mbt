@@ -84,7 +84,7 @@ fn guide(c : @f.Call, p : @f.Params) -> @f.Part raise {
 fn register_trail(book : @f.Catalog) -> Unit raise {
   @f.register(book, {
     id: "studio/marker@1",
-    purpose: "带色环的车削航标柱，也可做棋子",
+    purpose: "航标柱，带车削色环，也可做棋子",
     tags: ["航标", "棋子"],
     contract: "圆形占地，连接点 tip。使用 library.revolve",
     fields: {
