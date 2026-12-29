@@ -35,6 +35,7 @@ forge build grove.json grove
 | 物件名和做法 | `forge search --short 蓝砖 砌墙` | `forge show forge/wall@1.0.0 --example --with paving:blue@1 --size 2.4 1.2` |
 | 一盏灯的确定版本 | `forge search --short 沿路 --with harbor:boulevard@1` | 取示例后改 `spaces[].points` |
 | 只想找能变形的树 | `forge search --short 树 种子` | 查 `forge/tree@1.1.0`，这个版本改变树冠起伏 |
+| 同一排布逐株长不同的枝条 | `forge search --short 树枝规则` | [用一份规则生成分枝近景](branches.md)，原包保留 |
 | 分区想法 | `forge search --short 大地图 分区` | 将 `land --example` 存为 PLAN，用 `land PLAN --preflight` 验证 |
 | 一片松林想换季 | `forge search --short 给树林换个颜色` | 按 `next` 查卡，确认适用的源版本，再从自己的原稿派生[新副本](style.md) |
 

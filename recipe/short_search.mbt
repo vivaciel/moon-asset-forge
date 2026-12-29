@@ -45,7 +45,7 @@ fn SearchChoice::action(self : SearchChoice, asset : String?) -> Json {
     "purpose": title,
     "next": search_next(self.row, self.id, self.priority),
   }
-  if self.kind == "art" || self.kind == "render" || self.kind == "scene" {
+  if ["art", "render", "scene", "tool"].contains(self.kind) {
     result["next"] = ["guide", "--short", self.source]
   }
   if self.internal {
@@ -192,7 +192,9 @@ fn Project::short_groups(
     let placement = words.length() == 1 &&
       aliases.get(words[0]).unwrap_or(words[0]) != "" &&
       item.kind == "rule"
-    let bonus = if item.kind == "scene" && cost <= 1 {
+    let bonus = if browsing && item.kind == "tool" {
+      -10
+    } else if item.kind == "scene" && cost <= 1 {
       4
     } else if item.kind == "style" && wants_look {
       3
@@ -303,7 +305,11 @@ pub fn Project::discover_short(
       raise @forge.Invalid("duplicate " + kind + " " + id)
     }
     seen[key] = true
-    let source = (if kind == "scene" { "scenes" } else { kind }) +
+    let source = (if kind == "scene" || kind == "tool" {
+        kind + "s"
+      } else {
+        kind
+      }) +
       "/" +
       id +
       ".json"

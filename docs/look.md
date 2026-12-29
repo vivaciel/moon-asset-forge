@@ -22,6 +22,8 @@ python3 scripts/inspector/preview_pack.py out/cafe-pack/pack.json \
 
 **保护的是固有色。** `--keep ID` 跳过所选实例及其子树的色板映射。受光、阴影色、材质纹理与边线仍起作用。跨区重名请写 `区名/实例路径`。找不到或重名会停止生成。保护同一批里的部分实例，可能使该批拆为两次绘制。使用独立的 pack 作输入，不会反写实例、材质或网格。
 
+在种好树的区包上还可以[逐株生成分枝近景](branches.md)。
+
 ## 借给自己的 Three.js 项目
 
 [print_look.mjs](../scripts/inspector/print_look.mjs) 无需 Forge 运行时。已有不透明 MeshStandardMaterial 时，导入该文件并把自己的网格交给它。先按原项目方式准备 art 与 render JSON。单个材质传 true 可保护固有色，多材质网格按槽位给布尔数组。相同源材质且保护选项相同会共用派生材质。

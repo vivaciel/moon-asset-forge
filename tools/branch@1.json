@@ -1,0 +1,7 @@
+{
+  "format": "forge-branches@1",
+  "id": "branch@1",
+  "purpose": "按树的种子长出分枝和叶簇，复用同一份规则。可选 Three.js 转换",
+  "tags": ["分枝", "分叉", "分支", "树枝", "树枝规则", "分枝规则", "随机树", "随机分枝", "树形", "长树枝"],
+  "settings": {"levels": 3, "children": [6,4], "branchAngle": [70,56]}
+}

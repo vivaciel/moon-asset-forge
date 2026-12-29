@@ -6,7 +6,13 @@ fn creator_profiles(
   issues : Array[String],
 ) -> Array[Json] raise {
   let docs = []
-  for pair in [("资产", "scenes"), ("画风", "art"), ("渲染", "render")] {
+  for
+    pair in [
+      ("工具", "tools"),
+      ("资产", "scenes"),
+      ("画风", "art"),
+      ("渲染", "render"),
+    ] {
     let (scope, dir) = pair
     if (section != "auto" && scope != section) || !@fs.path_exists(dir) {
       continue
@@ -24,7 +30,11 @@ fn creator_profiles(
         guard indexed_file(path, "creator") else { continue }
         let doc = read(path)
         let row = @recipe.creator_info(doc)
-        let kind = if dir == "scenes" { "scene" } else { dir }
+        let kind = match dir {
+          "scenes" => "scene"
+          "tools" => "tool"
+          _ => dir
+        }
         guard row["kind"] == Json::string(kind) &&
           row["id"] is String(id) &&
           id + ".json" == file else {
@@ -47,6 +57,27 @@ fn creator_profiles(
 fn guide_creator(path : String, doc : Json) -> Json raise {
   let info = @recipe.creator_info(doc)
   guard doc is Object(m) else { raise @core.Invalid("expected profile") }
+  if info["kind"] == "tool" {
+    return {
+      "kind": "tool",
+      "currentInput": path,
+      "scope": "branch profile only",
+      "unchecked": ["source version", "Node", "Three.js", "budget"],
+      "next": ["pack", "FILE", "NEW"],
+      "viewer": [
+        "python3", "scripts/inspector/preview_pack.py", "NEW/pack.json", "--three",
+        "THREE", "--branches", path, "-o", "NEW.html",
+      ],
+      "provide": {
+        "FILE": "含 forge/tree@1.0.0 的配方，如 examples/vegetation.json",
+        "NEW": "新目录",
+        "THREE": "three-0.174.0.tgz",
+        "NEW.html": "新网页",
+      },
+      "hint": "可选近景分枝。生成时需 Node 与 three@0.188.0。只替换预览网格，保留原包。",
+      "more": "docs/branches.md",
+    }
+  }
   if info.get("recipe") is Some(String(file)) {
     guard indexed_file(file, "scene") else {
       raise @core.Invalid(file + ": missing recipe")

@@ -55,7 +55,9 @@ fn guide_short(file : String?) -> Json raise {
     raise @core.Invalid(path + ": expected JSON object")
   }
   if m.get("format") is Some(String(fmt)) &&
-    ["forge-art@1", "forge-render@1", "forge-scene@1"].contains(fmt) {
+    ["forge-art@1", "forge-render@1", "forge-scene@1", "forge-branches@1"].contains(
+      fmt,
+    ) {
     return guide_creator(path, doc)
   }
   if m.get("format") == Some("forge-record@1") {

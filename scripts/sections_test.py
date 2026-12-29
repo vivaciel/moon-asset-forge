@@ -22,6 +22,10 @@ def topics(d):
     assert first("杯把")[1] == "cafe:handle@1"
     assert all(row["kind"] == "preset" for row in search("松树")["hits"])
     assert first("松树 换色") == ["style", "autumn@1"]
+    rule = scoped("工具", "树枝规则")["hits"][0]
+    assert rule["kind"] == "tool" and rule["next"] == first("树枝规则")
+    assert "--branches" in call(*rule["next"])["viewer"]
+    assert not scoped("资产", "树枝规则")["hits"]
     assert first("细化") == ["guide", "--short", "FILE"]
     assert scoped("工具", "用蓝砖砌墙")["hits"][0]["next"] == first("用蓝砖砌墙")
     assert search("风格") == scoped("art")

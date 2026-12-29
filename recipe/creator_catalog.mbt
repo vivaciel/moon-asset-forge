@@ -48,6 +48,7 @@ pub fn creator_info(doc : Json) -> @forge.Params raise {
   let format = str(row, "format", "creator")
   let kind = match format {
     "forge-scene@1" => "scene"
+    "forge-branches@1" => "tool"
     "forge-art@1" => "art"
     "forge-render@1" => "render"
     _ => raise @forge.Invalid("unknown creator format " + format)
@@ -86,9 +87,11 @@ pub fn creator_info(doc : Json) -> @forge.Params raise {
       raise @forge.Invalid(id + ": missing palette")
     }
   } else {
-    ignore(str(row, "effect", id))
+    if kind == "render" {
+      ignore(str(row, "effect", id))
+    }
     guard row.get("settings") is Some(Object(_)) else {
-      raise @forge.Invalid(id + ": missing render settings")
+      raise @forge.Invalid(id + ": missing settings")
     }
   }
   info
@@ -99,7 +102,7 @@ fn creator_section(kind : String, id : String, tools : Array[String]) -> String 
   match kind {
     "art" => "画风"
     "render" => "渲染"
-    "rule" | "technique" | "detail" => "工具"
+    "rule" | "technique" | "detail" | "tool" => "工具"
     _ => if tools.contains(id) { "工具" } else { "资产" }
   }
 }

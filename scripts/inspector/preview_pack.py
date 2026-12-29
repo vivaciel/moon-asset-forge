@@ -20,7 +20,13 @@ def program(path):
             'build/three.core.min.js', 'build/three.module.min.js',
             'examples/jsm/controls/OrbitControls.js', 'LICENSE')]
 
-def bundle(inputs, options, engine):
+def bundle(inputs, options, engine, *, branches=None):
+    if branches is not None:
+        if __package__:
+            from .branches import apply_branches, branch_rows
+        else:
+            from branches import apply_branches, branch_rows
+        targets = []
     meshes, packs, ids = {}, [], set()
     for file in inputs:
         data = read(file)
@@ -41,7 +47,13 @@ def bundle(inputs, options, engine):
         for row in data['instances']:
             if row.get('mesh') and row['mesh'] not in data['meshes']:
                 raise ValueError(f"{row['id']}: missing mesh")
+        if branches is not None:
+            targets.extend(branch_rows(data))
         packs.append(dict(zone=data.get('zone'), nodes=data['instances'], materials=data['materials']))
+    if branches is not None:
+        apply_branches(targets, meshes, branches)
+        used = {row.get("mesh") for pack in packs for row in pack["nodes"]}
+        meshes = {name: value for name, value in meshes.items() if name in used}
     if options.get("prints"):
         # Resolve by exact ID once. Never select an ambiguous name across zones.
         rows = [(pack, row) for pack in packs for row in pack["nodes"]]
@@ -81,6 +93,7 @@ def main():
     cameras.add_argument('--model',action='store_true',help='frame one isolated pack from four angles without fog')
     p.add_argument('--art', action='append', type=Path, default=[], help='repeat for palette choices')
     p.add_argument('--render', action='append', type=Path, default=[], help='repeat for lighting choices')
+    p.add_argument('--branches', type=Path, help='optional branch rule for forge/tree@1.0.0')
     p.add_argument('--keep', action='append', default=[], help='keep original colors of an exact instance or group')
     p.add_argument('-o','--output',type=Path,required=True)
     a = p.parse_args()
@@ -95,9 +108,10 @@ def main():
         p.error('use --art or --render rather than prints in a view file')
     if a.keep and not a.art:
         p.error('--keep requires --art')
+    extended = a.art or a.render or a.branches
+    if extended and (a.output.exists() or a.output.is_symlink()):
+        p.error('choose a new HTML output')
     if a.art or a.render:
-        if a.output.exists() or a.output.is_symlink():
-            p.error('choose a new HTML output')
         sys.path.insert(0, str(HERE.parent))
         from print_profiles import palette, settings
         def option(f, load):
@@ -114,11 +128,14 @@ def main():
         except (ValueError, OSError) as exc:
             p.error(str(exc))
     try:
-        page=bundle(a.packs,options,program(a.three))
+        rule = read(a.branches) if a.branches else None
+        if a.branches and rule is None:
+            raise ValueError("expected a branch rule")
+        page=bundle(a.packs,options,program(a.three),branches=rule)
     except (ValueError, OSError) as exc:
         p.error(str(exc))
     a.output.parent.mkdir(parents=True,exist_ok=True)
-    with a.output.open('x' if a.art or a.render else 'w', encoding='utf-8') as out:
+    with a.output.open('x' if extended else 'w', encoding='utf-8') as out:
         out.write(page)
     print(a.output,len(page.encode('utf-8')),'bytes')
 
