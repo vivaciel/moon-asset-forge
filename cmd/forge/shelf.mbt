@@ -492,9 +492,7 @@ fn short_search(
     [] => 0
     ["--offset", n] => shelf_offset(n)
     _ =>
-      raise @core.Invalid(
-        "search --short TEXT [ACTION] [--with ID|@FILE] [--offset N]",
-      )
+      raise @core.Invalid("search TEXT [ACTION] [--with ID|@FILE] [--offset N]")
   }
   let (domain, needle) = @recipe.creator_query(section, query)
   search(book, needle, offset, short=true, section=domain, with_asset?)

@@ -17,6 +17,11 @@ def scoped(kind, *args, **kw):
 
 def topics(d):
     assert call() == call("guide", "--short") == call("search", "--short")
+    assert "search --in" in run("--help") and "search --full" in run("search", "--help")
+    for words in (["画风"], ["渲染"], ["松树"], ["松树", "林地"], ["砖", "--offset", "3"]):
+        assert call("search", *words) == search(*words)
+    assert call("search", "画风") == scoped("画风")
+    assert call("search", "渲染") == scoped("渲染")
     assert first("咖啡杯")[1] == "cafe:latte@1"
     assert first("店招", "咖啡杯")[1] == "cafe:insignia@1"
     assert first("杯把")[1] == "cafe:handle@1"

@@ -16,7 +16,7 @@ forge="$PWD/_build/native/debug/build/cmd/forge/forge.exe"
 "$forge" show paths:panel@1 --brief
 ```
 
-下文 `forge` 表示 `"$forge"`。项目根由当前工作目录决定。用 `search --short 关键词` 拿最多三组选项，限定范围用 `search --in 工具|资产|画风|渲染 [关键词]`，用 `guide --short PATH` 接手文件，先读 next 和 provide。只跑 CLI 不需要 Python。需要真实分区边界、邻区、道路接触和批次依赖时用 `world-plan PLAN NEW --snapshot` 读 NEW/topology.json。带分片缓存的 [Atlas](docs/atlas.md) 和观察器另用 Python。
+下文 `forge` 表示 `"$forge"`。项目根由当前工作目录决定。用 `search 关键词` 拿最多三组选项，保留旧脚本格式用 [search --full](docs/search.md)，限定范围用 `search --in 工具|资产|画风|渲染 [关键词]`，用 `guide --short PATH` 接手文件，先读 next 和 provide。只跑 CLI 不需要 Python。需要真实分区边界、邻区、道路接触和批次依赖时用 `world-plan PLAN NEW --snapshot` 读 NEW/topology.json。带分片缓存的 [Atlas](docs/atlas.md) 和观察器另用 Python。
 
 [最小配方](#从白盒到精修) · [已有场景](#接手已有场景) · [单件精修](#单件精修) · [跨配方](#在另一份配方引用已有路段) · [按任务查案例](docs/guide.md)
 

@@ -26,7 +26,7 @@ d=$(mktemp -d out/creator.XXXXXX)
 | 需要 | 先找现成的 | 自己改、留下来 |
 | --- | --- | --- |
 | [共用一张曲面](surface.md) | `search 贴面`，`show forge/surface@1` 查默认值、范围。用 `surface FILE roof 0.875 1` 查看坐标与方向 | 命名单点可替换偏移和朝向。自写 `Surface::new`，在组件里提供取样和延迟网格。[收录方法](methods.md)保存挂接、参数和所需算法版本 |
-| [同一布局换造型、材质](style.md) | `search 画风`，`style curved-glaze@1`。查单件用 `style --explain DIR/report.json ID` | 改 `layers` 或[登记计算规则](../project/style.mbt)。把卡放在 `styles/名称@版本.json`。试第二种风格从原稿或 input.json 开始，沿用底表时加 `--base DIR/base.json` |
+| [同一布局换造型、材质](style.md) | `search --in 资产 曲面釉`，`style curved-glaze@1`。查单件用 `style --explain DIR/report.json ID` | 改 `layers` 或[登记计算规则](../project/style.mbt)。把卡放在 `styles/名称@版本.json`。试第二种风格从原稿或 input.json 开始，沿用底表时加 `--base DIR/base.json` |
 | [给两档设置成本](detail-level.md) | `search 远景`，`detail --help`。默认只限制已支持的细分字段 | 设 `budget`，按生成器、资产或路径保留与隐藏，或给 `detail_pack` 传 `choose`。策略放在 `policies/名称@版本.json`。超限默认拒绝，显式 `onExceed: "far"` 才会重试远档 |
 
 换项目时复制需要的 methods、styles、policies 文件。若有自写算法，带上相应 MoonBit 包并登记、重新编译。外部脚本可以直接写配方、卡片和策略，仍走同一套校验。接到带格式标记的卡片、风格目录或其中一个分区，用 `guide --short PATH` 取下一步。风格输出的 result.json 会把已经应用的造型作为精修字段保留，叠用另一张卡前要选对输入。

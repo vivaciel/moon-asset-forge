@@ -8,7 +8,7 @@ from focus import ROOT, read, run, save
 
 
 def query(text, offset=0, cwd=ROOT):
-    page = json.loads(run("search", text, "--offset", str(offset), cwd=cwd))
+    page = json.loads(run("search", "--full", text, "--offset", str(offset), cwd=cwd))
     assert page["offset"] == offset and len(page["hits"]) <= 5
     assert page["locate"] == ["locate", "FILE", text]
     return page
@@ -48,15 +48,15 @@ def catalog(folder):
             else:
                 save(folder / "sample.json", sample)
                 assert json.loads(run("check", folder / "sample.json"))["triangles"] > 0
-        print(word, len(run("search", word).encode()), "bytes")
+        print(word, len(run("search", "--full", word).encode()), "bytes")
     assert query("SEA-seat@1")["hits"][0]["match"] == "id"
     assert query("海蓝坐垫 餐椅")["hits"][0]["id"] == "sea-seat@1"
     assert query("无此标签XYZ")["hint"]
-    run("search", "草", "--offset", "-1", error="offset")
-    run("search", "草", "--offset", "0.2", error="integer")
-    run("search", " ", error="search text")
+    run("search", "--full", "草", "--offset", "-1", error="offset")
+    run("search", "--full", "草", "--offset", "0.2", error="integer")
+    run("search", "--full", " ", error="search text")
     run("show", "studio/along@0", "--example", error="missing exact version")
-    print("OK  grass page", len(run("search", "草").encode()), "bytes,", len(hits), "total")
+    print("OK  grass page", len(run("search", "--full", "草").encode()), "bytes,", len(hits), "total")
 
 
 def registrations(folder):
@@ -74,7 +74,7 @@ def registrations(folder):
     save(folder / "forge.index.json", {"recipes": ["absent.json"]})
     assert query("冷光", cwd=folder)["missing"] == ["absent.json"]
     save(project / "duplicate.json", dict(read(project / "ash.json"), namespace="ash"))
-    run("search", "冷光", cwd=folder, error="duplicate")
+    run("search", "--full", "冷光", cwd=folder, error="duplicate")
     print("OK  new same-name registrations, exact vs partial, missing source, duplicate")
 
 

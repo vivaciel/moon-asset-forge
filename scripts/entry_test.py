@@ -44,7 +44,8 @@ def discovery(d):
     pairs = {h["id"]: h for h in search("双砖")["hits"]}
     assert "paths:pair@1" in pairs["weave:pair@1"]["also"]
     assert pairs["promenade:slab@1"]["variantOf"] == "paths:panel@1"
-    assert {"weave:pair@1", "paths:pair@1"} <= {h["id"] for h in call("search", "双砖")["hits"]}
+    assert call("search", "双砖") == search("双砖")
+    assert {"weave:pair@1", "paths:pair@1"} <= {h["id"] for h in call(*search("双砖")["full"])["hits"]}
     ids = []
     while True:
         page = search("砖", "--offset", str(len(ids)))

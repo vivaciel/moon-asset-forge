@@ -77,8 +77,10 @@ def exercise(d, repeat, observe):
         assert guide["unchecked"] and guide["provide"].keys() == values.keys()
         return call(*(values.get(arg, arg) for arg in guide["next"]))
 
-    for word, feature in [("曲面", "surface"), ("画风", "style"), ("远景", "detail")]:
+    for word, feature in [("曲面", "surface"), ("外观调整", "style"), ("远景", "detail")]:
         assert discover(word, "technique") == [feature, "--example"]
+    assert ["style", "--example"] in [h["next"] for h in call("search", "--full", "画风")["hits"]]
+    assert not call("search", "画风")["hits"]  # No art directory in this fresh project.
     src = call(*discover("贴面", "technique"))
     src["scene"][0]["position"] = [4, 1, 3]
     save(d / "start.json", src)

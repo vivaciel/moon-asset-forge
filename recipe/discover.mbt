@@ -96,7 +96,7 @@ pub fn Project::discover(
     }
     if item is Object(m) {
       if row.get("kind") == Some("technique") {
-        m["help"] = if id == "mount" { ["mount"] } else { [id, "--help"] }
+        m["help"] = search_help(id)
       }
       if row.get("mode") is Some(mode) {
         m["mode"] = mode
@@ -174,6 +174,15 @@ pub fn code_example(id : String, book : @forge.Catalog) -> Json raise {
 /// Number of project definitions available for discovery, including aliases.
 pub fn Project::asset_count(self : Project) -> Int32 {
   self.entries.length()
+}
+
+///|
+fn search_help(id : String) -> Json {
+  if id == "mount" {
+    ["mount"]
+  } else {
+    [id, "--help"]
+  }
 }
 
 ///|

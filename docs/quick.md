@@ -1,12 +1,12 @@
 # 接手速查
 
-首次安装见[首页](../README.md#第一次运行)。按 [SKILL](../SKILL.md#先拿下一步) 设置可执行文件路径，以下 `forge` 代指 `"$forge"`。在目标项目目录运行 `forge guide --short`。找物件或做法用[短检索](search.md)，例如 `forge search --short 松树 林地`。已选物件可用 `forge search --short 砌墙 --with paving:blue@1`。手头有文件或目录就用 `forge guide --short PATH`，例如 `forge guide --short examples/weave.json`。
+首次安装见[首页](../README.md#第一次运行)。按 [SKILL](../SKILL.md#先拿下一步) 设置可执行文件路径，以下 `forge` 代指 `"$forge"`。在目标项目目录运行 `forge guide --short`。找物件或做法用[短检索](search.md)，例如 `forge search 松树 林地`。已选物件可用 `forge search 砌墙 --with paving:blue@1`。手头有文件或目录就用 `forge guide --short PATH`，例如 `forge guide --short examples/weave.json`。
 
 按 `provide` 替换作者需提供的值，再把 `next` 数组逐项传给 forge。搜索结果从 `hits` 选一条，再取它的 `next`。配方存为 FILE，`layout FILE DIR` 只出布局，`build FILE DIR` 同时出 OBJ，每稿用不同目录。以 `python3` 开头的数组直接运行。先看 `scope` 和 `unchecked`，按需读 `more`。路径含空格也保留为一个参数。
 
 ## 先占位再换成选好的物件
 
-在项目根执行 `forge search --short 旅行箱 占位`。将首项的 `next` 输出保存到新文件。
+在项目根执行 `forge search 旅行箱 占位`。将首项的 `next` 输出保存到新文件。
 
 ```sh
 forge show atelier:trunk@1 --draft > suitcase.json
@@ -24,7 +24,7 @@ forge locate suitcase.json 锁扣中心
 
 ## 同一份稿的四个选择
 
-1. **起稿**　在仓库根运行 `forge search --in 资产 咖啡馆`，跟着首项的 `next` 运行 `forge guide --short scenes/cafe@1.json`。将提示中的 `currentInput` 复制为自己的配方。窗户和后墙已有细节，吧台、桌椅等先看占位。自己起形可搜 `forge search --short 起形`。
+1. **起稿**　在仓库根运行 `forge search --in 资产 咖啡馆`，跟着首项的 `next` 运行 `forge guide --short scenes/cafe@1.json`。将提示中的 `currentInput` 复制为自己的配方。窗户和后墙已有细节，吧台、桌椅等先看占位。自己起形可搜 `forge search 起形`。
 2. **细化**　`forge guide --short examples/cafe.json` 给出 `draft` 与 `build`。在副本改摆位，按需写 [refine](refinement.md) 把占位换成已选实物，单个例外写入 edits。没有替换关系的配方不会自动长出细节。
 3. **定画风**　`forge search --in 画风` 只看项目的视觉方向。可以在起稿前就用 `forge guide --short art/dusk@1.json` 看形状取舍和重点。原有 `style` 调整材质和外观，用 `forge search --in 资产 外观` 查。
 4. **选渲染**　`forge search --in 渲染 描边`，用首项的 `next` 取预览命令。配色和画法可任选其一。预览用原 OBJ，所有源文件、摆位和实际颜色参数都保留。

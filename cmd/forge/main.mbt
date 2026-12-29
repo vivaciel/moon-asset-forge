@@ -124,15 +124,27 @@ fn dispatch(args : Array[String], details : ReplyFile?) -> Unit raise {
     }
     [_, "slots", ..] =>
       raise @core.Invalid("slots --example | slots FILE BATCH")
-    [_, "help"] | [_, "--help"] | [_, "locate", "--help"] => locate_help()
+    [_, "--help"] => {
+      println(
+        "forge search 关键词 [做法]　如 search 松树 林地。跟随 next 取配方。",
+      )
+      println(
+        "forge search --in 工具|资产|画风|渲染 [关键词]　只查一类。",
+      )
+      println(
+        "forge guide --short FILE　从已有稿继续。forge help 查看完整用法。",
+      )
+    }
+    [_, "help"] | [_, "locate", "--help"] => locate_help()
     [_, "search", "--in", name, .. rest]
     | [_, "search", "--short", "--in", name, .. rest] =>
       scoped_search(book, name, rest)
-    [_, "search", "--short", text, .. flags] if !text.has_prefix("--") =>
-      short_search(book, text, flags)
+    [_, "search", "--short", text, .. flags] | [_, "search", text, .. flags] if !text.has_prefix(
+        "--",
+      ) => short_search(book, text, flags)
     [_, "search", "--help"] | [_, "search", "--short", "--help"] =>
       println(
-        "search --short 关键词 [做法]。限定一类用 search --in 工具|资产|画风|渲染 [关键词]。用 --with ID|@FILE 指定排布对象。--offset N 翻页。原始目录用 search 关键词。",
+        "search 关键词 [做法]。限定一类用 search --in 工具|资产|画风|渲染 [关键词]。用 --with ID|@FILE 指定排布对象。--offset N 翻页。旧版完整目录用 search --full 关键词。",
       )
     [_, "show", "--help"] =>
       println(
@@ -151,12 +163,13 @@ fn dispatch(args : Array[String], details : ReplyFile?) -> Unit raise {
         "。每稿用新目录，省略 DIR 时会覆盖 out/ 下同名输出。",
       )
     }
-    [_, "search", text] if !text.has_prefix("--") => search(book, text, 0)
-    [_, "search", text, "--offset", n] if !text.has_prefix("--") =>
+    [_, "search", "--full", text] if !text.has_prefix("--") =>
+      search(book, text, 0)
+    [_, "search", "--full", text, "--offset", n] if !text.has_prefix("--") =>
       search(book, text, shelf_offset(n))
     [_, "search", ..] =>
       raise @core.Invalid(
-        "search TEXT [--offset N] | search --short TEXT [--with ID|@FILE] [--offset N]",
+        "search [--in 工具|资产|画风|渲染] TEXT [ACTION] [--with ID|@FILE] [--offset N] | search --full TEXT [--offset N]",
       )
     [_, "shelf"] => shelf(book, "", 0)
     [_, "shelf", query] => shelf(book, query, 0)

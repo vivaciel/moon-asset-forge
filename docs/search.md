@@ -4,7 +4,9 @@
 
 ## 只看需要的一类
 
-直接运行 `forge` 获得短提示。传 `search --short 关键词` 自动选一类，或显式指定 `search --in 类名 [关键词]`。不填关键词时浏览该类。手头有稿用 `guide --short 路径`。旧版的 `search 关键词` 仍查原来的完整目录，保留旧脚本的结果格式。
+直接运行 `forge` 获得短提示。传 `search 关键词` 自动选一类，或显式指定 `search --in 类名 [关键词]`。不填关键词时浏览该类。手头有稿用 `guide --short 路径`。
+
+**旧脚本迁移**　当前源码的默认结果改为每页最多三组，`search --short` 与默认相同。要保持旧的五条分页、来源、命中依据与字段顺序，把 `search 关键词` 换为 `search --full 关键词`，后续的 `--offset N` 不变。SDK 的 `Project::discover` 保持旧行为。已发布的 0.1.1 不受本地修改影响。
 
 | 想做什么 | 查询 | 会拿到什么 |
 | --- | --- | --- |
@@ -19,10 +21,10 @@
 
 ## 先拿一份能改的草稿
 
-当前源码支持 `search --short`。从仓库根目录执行以下命令，输出路径选未使用的名字。第一条给候选，第二条是把首项的 `next` 逐个参数传回 CLI，第三条导出模型与布局。
+从仓库根目录执行以下命令，输出路径选未使用的名字。第一条给候选，第二条是把首项的 `next` 逐个参数传回 CLI，第三条导出模型与布局。
 
 ```sh
-forge search --short 松树 林地
+forge search 松树 林地
 forge show forge/field@1 --example --with vegetation:pine@1 > grove.json
 forge build grove.json grove
 ```
@@ -31,13 +33,13 @@ forge build grove.json grove
 
 | 手里已有 | 试着搜 | 下一步 |
 | --- | --- | --- |
-| 先定构图 | `forge search --short 旅行箱 占位` | [同一份稿看白盒、换件和手改](quick.md#先占位再换成选好的物件) |
-| 物件名和做法 | `forge search --short 蓝砖 砌墙` | `forge show forge/wall@1.0.0 --example --with paving:blue@1 --size 2.4 1.2` |
-| 一盏灯的确定版本 | `forge search --short 沿路 --with harbor:boulevard@1` | 取示例后改 `spaces[].points` |
-| 只想找能变形的树 | `forge search --short 树 种子` | 查 `forge/tree@1.1.0`，这个版本改变树冠起伏 |
-| 同一排布逐株长不同的枝条 | `forge search --short 树枝规则` | [用一份规则生成分枝近景](branches.md)，原包保留 |
-| 分区想法 | `forge search --short 大地图 分区` | 将 `land --example` 存为 PLAN，用 `land PLAN --preflight` 验证 |
-| 一片松林想换季 | `forge search --short 给树林换个颜色` | 按 `next` 查卡，确认适用的源版本，再从自己的原稿派生[新副本](style.md) |
+| 先定构图 | `forge search 旅行箱 占位` | [同一份稿看白盒、换件和手改](quick.md#先占位再换成选好的物件) |
+| 物件名和做法 | `forge search 蓝砖 砌墙` | `forge show forge/wall@1.0.0 --example --with paving:blue@1 --size 2.4 1.2` |
+| 一盏灯的确定版本 | `forge search 沿路 --with harbor:boulevard@1` | 取示例后改 `spaces[].points` |
+| 只想找能变形的树 | `forge search 树 种子` | 查 `forge/tree@1.1.0`，这个版本改变树冠起伏 |
+| 同一排布逐株长不同的枝条 | `forge search 树枝规则` | [用一份规则生成分枝近景](branches.md)，原包保留 |
+| 分区想法 | `forge search 大地图 分区` | 将 `land --example` 存为 PLAN，用 `land PLAN --preflight` 验证 |
+| 一片松林想换季 | `forge search 给树林换个颜色` | 按 `next` 查卡，确认适用的源版本，再从自己的原稿派生[新副本](style.md) |
 
 已有外部模型时，`--with @FILE` 读取一个 JSON 对象。比如从[外部植被](../examples/vegetation-external.json)的 `assets` 中取出松树那一项，保留 `id`。只交占地和锚点就能取布局。
 
@@ -48,7 +50,7 @@ forge build grove.json grove
 把对象保存到 `pine.json`，在同一目录执行。
 
 ```sh
-forge search --short 森林 --with @pine.json
+forge search 森林 --with @pine.json
 forge show forge/field@1 --example --with @pine.json > external.json
 forge layout external.json positions
 ```
@@ -61,14 +63,14 @@ forge layout external.json positions
 - 检索读目录元数据，`show RULE --example --with ...` 才校验资产、占地和实际布局。默认空间放不下时，矩形按单件占地与默认数量再估算一次。显式 `--size` 不会自动放大。墙用宽和高，其他矩形用宽和深，单位为米。路径改折线。与规则不兼容时会报错，例如松树缺少砌墙要求的堆叠尺寸。出稿后检查 `warnings`。外部网格留给宿主加载。
 - SDK 使用 `project.discover_short(query, book, terms=@project.creator_terms(), tools=@project.creator_tools(), section="工具")` 和 `project.example_with(rule, asset, book, size=(2.4, 1.2))`。后者的 `asset` 为 JSON 字符串或单件对象，尺寸可省。SDK 由调用方显式传入场景、画风和渲染的 JSON 数组 `profiles`。省略 section 则自动判断。项目可传自己的 `SearchTerms`，内含同义词、排布动作、代码物件名与连接词。示例见[检索测试](../tests/short_search_test.mbt)和[组合测试](../tests/example_with_test.mbt)。原检索与默认示例独立保留。
 
-## 查看完整目录
+## 查看旧版完整目录
 
 ```sh
-forge search 草
-forge search 草 --offset 5
-forge search 海蓝坐垫
+forge search --full 草
+forge search --full 草 --offset 5
+forge search --full 海蓝坐垫
 forge shelf sea-seat@1
-forge search 沿路
+forge search --full 沿路
 forge show studio/along@1 --example > out/along.json
 forge check out/along.json
 forge locate examples/vegetation.json 草 --limit 1
@@ -83,13 +85,13 @@ forge locate examples/vegetation.json 草 --limit 1
 
 搜“挂件”或“悬挂”得到 technique 时，help 给 [mount 短卡](mount.md)，next 取机器可读配方。method 的 construction 是作者可重算的构造做法，live 和 slots 是区域方法，见[交接方法](methods.md)。零命中表示当前目录未找到，不能据此判断自写算法能否实现。
 
-搜“曲面”“画风”“远景”能找到[三项组合用法](creator-upgrades.md)。technique 的 next 分别取配方、风格卡或精度策略。遇到 style 和 detail 条目先按 next 检查定义、所需版本和下一步，用法与生成器的 `show` 有别。检索同时扫描当前项目的 `styles/` 和 `policies/`，文件名使用 `名称@版本.json`，可单独带走。无效卡片见 `invalidCards` 的总数和前 3 个路径。SDK 可通过 `discover(cards~)` 传入这些元数据。
+旧版完整目录搜“曲面”“画风”“远景”能找到[三项组合用法](creator-upgrades.md)。technique 的 next 分别取配方、风格卡或精度策略。遇到 style 和 detail 条目先按 next 检查定义、所需版本和下一步，用法与生成器的 `show` 有别。检索同时扫描当前项目的 `styles/` 和 `policies/`，文件名使用 `名称@版本.json`，可单独带走。无效卡片见 `invalidCards` 的总数和前 3 个路径。SDK 可通过 `discover(cards~)` 传入这些元数据。
 
 ## 复跑
 
-用 `python3 scripts/entry_test.py` 检查短检索、实际导出、外部点位和换色重放。用 `python3 scripts/search_test.py` 检查完整检索。以下为基线 e72cf8b 与本次检索在相同登记文件上的首包字节数，含行末换行。旧 list 无分页，列全量。规则和生成器的登记标签本轮增加了沿路、草地等别名。
+用 `python3 scripts/entry_test.py` 检查短检索、实际导出、外部点位和换色重放。用 `python3 scripts/search_test.py` 检查完整检索。以下为基线 e72cf8b 与完整检索在相同登记文件上的首包字节数，含行末换行。旧 list 无分页，列全量。规则和生成器的登记标签本轮增加了沿路、草地等别名。
 
-| 词 | 旧 list | 旧 shelf | search | 首屏 |
+| 词 | 旧 list | 旧 shelf | search --full | 首屏 |
 | --- | ---: | ---: | ---: | --- |
 | 草 | 5783 | 1184 | 940 | 生成器、散布规则及三个预设 |
 | 海蓝坐垫 | 0 | 425 | 257 | sea-seat@1 |

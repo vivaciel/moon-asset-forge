@@ -48,6 +48,10 @@ fn SearchChoice::action(self : SearchChoice, asset : String?) -> Json {
   if ["art", "render", "scene", "tool"].contains(self.kind) {
     result["next"] = ["guide", "--short", self.source]
   }
+  if self.kind == "technique" &&
+    ["mount", "surface", "style", "detail"].contains(self.id) {
+    result["help"] = search_help(self.id)
+  }
   if self.internal {
     result["part"] = true
   }
@@ -327,7 +331,7 @@ pub fn Project::discover_short(
       "nextOffset": null,
       "section": "工具",
       "hint": "未登记该资产 ID，请核对名称、大小写与版本。外部单件使用 @文件。",
-      "full": ["search", key],
+      "full": ["search", "--full", key],
     }
   }
   let mut selected = with_asset
@@ -497,11 +501,11 @@ pub fn Project::discover_short(
     } else if with_asset is Some(_) {
       "请给出摆放方式，例如 砌墙、林地、沿路。--with 指定已有资产。"
     } else {
-      "试单独搜物件或做法。查场景里的实物用 locate FILE 关键词。"
+      "用 guide 核对当前项目，试单独搜物件或做法。查实物用 locate FILE 关键词。"
     }
   }
   if requested == "auto" && domain != "画风" && domain != "渲染" {
-    result["full"] = ["search", query]
+    result["full"] = ["search", "--full", query]
   }
   if total == 0 &&
     requested != "auto" &&

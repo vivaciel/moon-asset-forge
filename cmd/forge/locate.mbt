@@ -1,7 +1,7 @@
 ///|
 fn locate_help() -> Unit {
   println(
-    "从物件到做法用 search --short \"松树 林地\"。已有资产用 search --short 做法 --with ID|@FILE，跟随 next 取配方。",
+    "从物件到做法用 search \"松树 林地\"。已有资产用 search 做法 --with ID|@FILE，跟随 next 取配方。",
   )
   println(
     "曲面装配 surface，造型和材质 style，远近细节 detail。各命令用 --help 查参数、--example 取示例。",
@@ -13,7 +13,7 @@ fn locate_help() -> Unit {
     "locate WORLD [TEXT | --id ID] 默认跨区分页。按 --zone KEY 限域、查子件、材质或存整批。",
   )
   println(
-    "接手先用 forge search 关键词 [--offset N] 查资产、规则、构造和区域方法与精修成果。method-save FILE 名称@版本 收录，method-use 名称@版本 NEW [@PATCH] 重算",
+    "限定一类用 search --in 工具|资产|画风|渲染 [关键词]。旧版完整检索用 search --full 关键词 [--offset N]。method-save FILE 名称@版本 收录，method-use 名称@版本 NEW [@PATCH] 重算",
   )
   println(
     "adopt 名称@版本 FILE NEW --rule 摆位ID [--style FILE] 让新增位置沿用这一版",
