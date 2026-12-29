@@ -92,6 +92,7 @@ fn SearchChoice::named_unit(
 priv enum Selection {
   All
   Units
+  Scenes
   Rules
 }
 
@@ -143,6 +144,7 @@ fn Project::short_groups(
     match selection {
       Rules => if item.kind != "rule" { continue }
       Units => if !item.is_unit() { continue }
+      Scenes => if item.kind != "scene" { continue }
       All => ()
     }
     if words.any(w => w.contains("@") && w != item.id.to_lower()) {
@@ -158,7 +160,7 @@ fn Project::short_groups(
       ) {
       continue
     }
-    let strict = selection is Units || selection is Rules
+    let strict = !(selection is All)
     let quality = if browsing {
       Some(1)
     } else {
@@ -383,6 +385,12 @@ pub fn Project::discover_short(
       if ["占位", "草稿", "白盒"].contains(
           aliases.get(parts[i]).unwrap_or(parts[i]),
         ) {
+        // Prefer a named scene's own draft over a box for one of its parts.
+        let scenes = self.short_groups(rows, [parts[1 - i]], Scenes, aliases)
+        if !scenes.is_empty() {
+          groups = scenes
+          break
+        }
         let matches = self
           .short_groups(rows, [parts[1 - i]], Units, aliases)
           .filter(g => {

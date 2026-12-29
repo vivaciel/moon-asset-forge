@@ -188,7 +188,9 @@ fn search_help(id : String) -> Json {
 ///|
 fn search_next(row : Obj, id : String, priority : Int32) -> Json {
   if row.get("kind") == Some("technique") {
-    if id == "refine" {
+    if id == "locate" {
+      ["locate", "FILE", "部位"]
+    } else if id == "refine" {
       ["guide", "--short", "FILE"]
     } else {
       [id, "--example"]
@@ -255,8 +257,8 @@ fn Project::visit_catalog(
       },
       "tags": if short {
         [
-          "批量换色", "换材质", "换装", "区域风格", "风格卡", "季节",
-          "外观调整",
+          "批量换色", "批量改色", "换材质", "换装", "区域风格",
+          "风格卡", "季节", "外观调整",
         ]
       } else {
         [
@@ -282,6 +284,19 @@ fn Project::visit_catalog(
     1,
   )
   if short {
+    consider(
+      {
+        "id": "locate",
+        "kind": "technique",
+        "purpose": "用实物名查部位，唯一命中后在配方副本按 edits 单独改色",
+        "tags": [
+          "改色", "换色", "改颜色", "换颜色", "单件改色", "局部改色",
+          "局部换色", "改一件", "改部位",
+        ],
+      },
+      "docs/quick.md",
+      1,
+    )
     consider(
       {
         "id": "refine",

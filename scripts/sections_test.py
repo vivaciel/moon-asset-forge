@@ -22,6 +22,11 @@ def topics(d):
         assert call("search", *words) == search(*words)
     assert call("search", "画风") == scoped("画风")
     assert call("search", "渲染") == scoped("渲染")
+    assert first("咖啡馆", "草稿") == first("占位", "咖啡馆") == first("咖啡馆")
+    assert first("咖啡馆 起形") == first("咖啡馆")
+    assert call("search", "配色") == call("search", "调色") == scoped("画风")
+    assert first("改色") == first("换色") == ["locate", "FILE", "部位"]
+    assert first("批量改色") == ["style", "--example"]
     assert first("咖啡杯")[1] == "cafe:latte@1"
     assert first("店招", "咖啡杯")[1] == "cafe:insignia@1"
     assert first("杯把")[1] == "cafe:handle@1"
