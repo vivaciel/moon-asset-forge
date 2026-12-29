@@ -149,6 +149,37 @@ def blockouts(d):
     print("OK  generated blockouts, exact roles and inherited names, just 38 / 216 vertices recolored")
 
 
+def viewer(d):
+    # The viewer's bundler requires only the standard library. The optional
+    # browser probe separately checks the real Three.js archive and shaders.
+    from inspector.preview_pack import bundle
+    from print_profiles import palette, settings
+    art = call(*first("暮蓝"))
+    assert "viewer" in art and art["viewer"][5:7] == ["--art", "art/dusk@1.json"]
+    opts = {"prints": {"art": [{"name": "蓝", "value": palette(ROOT / art["viewer"][6])}],
+                       "render": [{"name": "线", "value": settings(ROOT / "render/ink@1.json")}],
+                       "keep": ["p1/boss"]}}
+    path = d / "view.json"
+    save(path, call("show", "atelier:trunk@1", "atelier:trunk@1", "--draft"))
+    call("pack", path, d / "pack")
+    pack = d / "pack/pack.json"
+    original = pack.read_bytes()
+    page = bundle([pack], opts, [])
+    assert 'export function createPrintLook' in page and page.count('"protectInk":true') == 1
+    opts["prints"]["keep"] = ["p2"]
+    assert bundle([pack], opts, []).count('"protectInk":true') == 33
+    for key in ("p3", "p1/bos"):
+        opts["prints"]["keep"] = [key]
+        try:
+            bundle([pack], opts, [])
+            raise AssertionError(key)
+        except ValueError as exc:
+            assert "--keep" in str(exc)
+    assert 'export function createPrintLook' not in bundle([pack], {}, [])
+    assert pack.read_bytes() == original
+    print("OK  interactive look optional, single ID or whole group kept, missing IDs rejected")
+
+
 def images(d):
     def guide(section, query):
         return call(*scoped(section, query)["hits"][0]["next"])["next"]
@@ -192,4 +223,5 @@ if __name__ == "__main__":
         else:
             topics(folder)
             stages(folder)
+            viewer(folder)
             blockouts(folder / "demos")

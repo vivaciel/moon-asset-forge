@@ -4,6 +4,7 @@ addEventListener('unhandledrejection',e=>{
   id('missing').textContent=e.reason?.message||String(e.reason);
 });
 const [packs, sources, options, [core, rendererModule, orbitModule]] = JSON.parse(id('data').textContent);
+/* PRINT LOOK */
 const model=options.model===true;
 id('data').remove();
 // <forge:init>
@@ -55,7 +56,7 @@ for(const pack of packs){
     const info=pack.materials[row.material];
     if(!info) throw Error('材质缺失 '+row.material);
     const matKey=JSON.stringify([row.material,info]);
-    const key=row.mesh+'|'+matKey;
+    const key=row.mesh+'|'+matKey+(row.protectInk?'|keep':'');
     if(!buckets.has(key))buckets.set(key,{matKey,info,rows:[]});
     buckets.get(key).rows.push({pose,row,zone});
     drawn++;
@@ -236,7 +237,9 @@ fragmentShader:`
     gl_FragColor=vec4(max(c,vec3(0.)),1.);
     #include <colorspace_fragment>
   }`});
-post.add(new T.Mesh(new T.PlaneGeometry(2,2),finishing));
+const screenQuad=new T.Mesh(new T.PlaneGeometry(2,2),finishing);
+post.add(screenQuad);
+let prints=null;
 let state={}, pending=false;
 const pretty=n=>n.toLocaleString('zh-CN');
 function draw(){
@@ -312,6 +315,7 @@ function view(i){
 presets.forEach((mode,i)=>button(mode.name,()=>view(i)));
 button('线框',b=>{
   for(const m of materials.values())m.wireframe=!m.wireframe;
+  prints?.refresh();
   b.setAttribute('aria-pressed',b.getAttribute('aria-pressed')!=='true');
   schedule();
 });
@@ -356,6 +360,51 @@ addEventListener('keydown',e=>{
   if(e.key==='Escape')id('tip').hidden=true;
   if(e.key==='0')view(viewIndex);
 });
+if(options.prints){
+  const profiles=options.prints;
+  const look=createPrintLook(T);
+  const colorPass=look.post(target,camera);
+  for(const mesh of renderables) look.bind(mesh,mesh.userData.items[0].row.protectInk);
+  const panel=document.createElement('section');
+  panel.id='prints';
+  panel.setAttribute('aria-label','视觉选择');
+  document.body.append(panel);
+  const selectors={};
+  for(const [key,label,plain] of [['art','画风','原色'],['render','渲染','原光']]){
+    const pick=document.createElement('select');
+    pick.id='print-'+key;
+    pick.setAttribute('aria-label',label);
+    selectors[key]=pick;
+    if(!profiles[key].length) continue;
+    const wrap=document.createElement('label');
+    wrap.append(label,pick);
+    panel.append(wrap);
+    pick.add(new Option(plain,''));
+    profiles[key].forEach((entry,i)=>pick.add(new Option(entry.name,String(i))));
+    pick.value='0';
+    pick.onchange=refresh;
+  }
+  const reset=document.createElement('button');
+  panel.append(reset);
+  function refresh(){
+    const active=look.set(...['art','render'].map(k=>profiles[k][selectors[k].value]?.value));
+    screenQuad.material=active?colorPass:finishing;
+    reset.setAttribute('aria-pressed',String(!active));
+    reset.textContent=active?'看原稿':'恢复选择';
+    schedule();
+  }
+  let last={};
+  reset.onclick=()=>{
+    const restore=screenQuad.material===finishing;
+    for(const [key,pick] of Object.entries(selectors)){
+      if(!restore)last[key]=pick.value;
+      pick.value=restore?(last[key]??'0'):'';
+    }
+    refresh();
+  };
+  prints={refresh};
+  refresh();
+}
 view(0);
 draw();
 schedule();

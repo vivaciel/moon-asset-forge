@@ -18,7 +18,14 @@ button[aria-pressed="true"]{background:#f2eada;color:#14242b}
 #hint{position:fixed;bottom:88px;left:50%;transform:translateX(-50%);border-radius:20px;font-size:12px;padding:6px 16px;background:#122434b0;pointer-events:none;white-space:nowrap}
 #tip button{display:block;font-size:12px;padding:3px 0 0;color:#ffde8b}
 #missing{color:#ffe09d;max-width:370px}
-.clean :is(aside,nav,#tip,#hint){display:none}
+#prints{position:fixed;display:flex;gap:14px;align-items:center;top:18px;right:20px;background:#141329e8;border-radius:14px;padding:7px 10px;box-shadow:0 4px 16px #15133225;font-size:13px}
+#prints label{display:flex;align-items:center;gap:6px;color:#f5e8d4}
+#prints select,#prints button{padding:7px 9px;border:none;font:inherit;border-radius:8px}
+#prints select{max-width:22vw;color:#fff;background:#393649}
+#prints button{background:#ffdd98;color:#261633}
+body:has(#prints) #tip{top:86px}
+@media(max-width:880px){#prints{top:auto;right:auto;bottom:83px;left:50%;transform:translateX(-50%);white-space:nowrap;gap:6px;padding:6px}#prints select{padding:6px;max-width:23vw}#prints label{gap:3px;font-size:12px}body:has(#prints) #hint{display:none}body:has(#prints) #tip{top:114px}}
+.clean :is(aside,nav,#tip,#hint,#prints){display:none}
 @media(max-width:680px){aside{left:10px;top:10px}#tip{right:auto;left:10px;top:114px;max-width:95vw}button{padding:8px 11px}#hint{font-size:11px}}
 </style>
 <aside><h1 id="title">MoonAssetForge</h1><div id="count">正在载入本地资源…</div><div id="metrics" hidden></div><div id="missing"></div></aside>

@@ -64,31 +64,32 @@ fn guide_creator(path : String, doc : Json) -> Json raise {
     }
   }
   let art = info["kind"] == "art"
+  let flag = if art { "--art" } else { "--render" }
   let card : @core.Params = {
     "kind": info["kind"],
     "currentInput": path,
-    "scope": "static OBJ preview",
+    "scope": "profile only",
     "unchecked": ["Python packages", "OBJ", "settings"],
     "next": [
-      "python3",
-      "scripts/preview.py",
-      "OBJ",
-      if art {
-        "--art"
-      } else {
-        "--render"
-      },
-      path,
-      "--output",
-      "NEW.png",
+      "python3", "scripts/preview.py", "OBJ", flag, path, "--output", "NEW.png",
     ],
-    "provide": { "OBJ": "生成的 scene.obj", "NEW.png": "新图片路径" },
     "hint": if art {
-      "可用 search --in 渲染 另选描边与光影，追加 --render 文件。"
+      "可用 search --in 渲染 另选光影。viewer 可用 --keep ID 保色。"
     } else {
       "可追加 --art 画风文件。"
     },
-    "more": "docs/quick.md",
+    "more": "docs/look.md",
+  }
+  card["viewer"] = [
+    "python3", "scripts/inspector/preview_pack.py", "PACK", "--three", "THREE", flag,
+    path, "-o", "NEW.html",
+  ]
+  card["provide"] = {
+    "OBJ": "scene.obj",
+    "NEW.png": "新图片",
+    "PACK": "pack.json",
+    "THREE": "three-0.174.0.tgz",
+    "NEW.html": "新网页",
   }
   if art {
     card["shape"] = m["shape"]

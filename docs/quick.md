@@ -37,7 +37,7 @@ forge build examples/cafe.json out/fine
 python3 scripts/preview.py out/fine/scene.obj --art art/dusk@1.json --render render/ink@1.json --eye 0.52 0.78 1 --output out/dusk.png
 ```
 
-给预览加 `--compare out/fine/scene.obj`，同一机位左侧原色，右侧应用选项。对照草稿和细稿时把第一个 OBJ 换成草稿。静帧工具按顶点 RGB 的色系分配有限颜色，保留相近明度差。不会自动执行文字里的构图和改形要求，也无法按 ID 锁某个显色。光照分档、轮廓和网点只写入新 PNG。在其他项目目录工作时，脚本路径要指向工具仓库，画风和渲染定义从当前项目读取。
+给预览加 `--compare out/fine/scene.obj`，同一机位左侧原色，右侧应用选项。对照草稿和细稿时把第一个 OBJ 换成草稿。静帧工具按顶点 RGB 的色系分配有限颜色，保留相近明度差。不会自动执行文字里的构图和改形要求，也无法按 ID 锁某个显色。光照分档、轮廓和网点只写入新 PNG。需要转动镜头或按 ID 保色见[交互稿](look.md)。在其他项目目录工作时，脚本路径要指向工具仓库，画风和渲染定义从当前项目读取。
 
 ## 接手哪份稿
 

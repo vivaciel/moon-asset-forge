@@ -3,6 +3,7 @@ import argparse
 import hashlib
 import json
 from pathlib import Path
+import sys
 import tarfile
 
 HERE = Path(__file__).resolve().parent
@@ -41,8 +42,33 @@ def bundle(inputs, options, engine):
             if row.get('mesh') and row['mesh'] not in data['meshes']:
                 raise ValueError(f"{row['id']}: missing mesh")
         packs.append(dict(zone=data.get('zone'), nodes=data['instances'], materials=data['materials']))
+    if options.get("prints"):
+        # Resolve by exact ID once. Never select an ambiguous name across zones.
+        rows = [(pack, row) for pack in packs for row in pack["nodes"]]
+        for key in options["prints"]["keep"]:
+            matches = [(pack, row) for pack, row in rows
+                       if key == row["id"] or (pack["zone"] and key == pack["zone"]["id"] + "/" + row["id"])]
+            if len(matches) != 1:
+                raise ValueError(f"--keep needs one exact instance, found {len(matches)} for {key}")
+            pack, match = matches[0]
+            # Only annotate the viewer copy, including the selected subtree.
+            names = {match["id"]}
+            children = {}
+            for row in pack["nodes"]:
+                children.setdefault(row.get("parent"), []).append(row["id"])
+            todo = list(names)
+            while todo:
+                for child in children.get(todo.pop(), []):
+                    if child not in names:
+                        names.add(child)
+                        todo.append(child)
+            for row in pack["nodes"]:
+                if row["id"] in names:
+                    row["protectInk"] = True
     page = (HERE/'inspect.html').read_text()
     js = (HERE/'inspect.mjs').read_text()
+    if options.get("prints"):
+        js = js.replace("/* PRINT LOOK */", (HERE/'print_look.mjs').read_text(encoding="utf-8"))
     payload = json.dumps([packs, meshes, options, engine], ensure_ascii=False, separators=(',',':'))
     return page.replace('/* INSPECT */', js).replace('/* PAYLOAD */', payload.replace('<',r'\u003c'))
 
@@ -53,6 +79,9 @@ def main():
     cameras = p.add_mutually_exclusive_group()
     cameras.add_argument('--views',type=Path,help='optional camera and surface settings')
     cameras.add_argument('--model',action='store_true',help='frame one isolated pack from four angles without fog')
+    p.add_argument('--art', action='append', type=Path, default=[], help='repeat for palette choices')
+    p.add_argument('--render', action='append', type=Path, default=[], help='repeat for lighting choices')
+    p.add_argument('--keep', action='append', default=[], help='keep original colors of an exact instance or group')
     p.add_argument('-o','--output',type=Path,required=True)
     a = p.parse_args()
     if a.output.suffix != '.html':
@@ -62,9 +91,35 @@ def main():
     options=read(a.views) if a.views else {}
     if a.model:
         options={'model':True,'fog':False}
-    page=bundle(a.packs,options,program(a.three))
+    if "prints" in options:
+        p.error('use --art or --render rather than prints in a view file')
+    if a.keep and not a.art:
+        p.error('--keep requires --art')
+    if a.art or a.render:
+        if a.output.exists() or a.output.is_symlink():
+            p.error('choose a new HTML output')
+        sys.path.insert(0, str(HERE.parent))
+        from print_profiles import palette, settings
+        def option(f, load):
+            value = load(f)
+            doc = read(f)
+            name = doc.get("purpose", "")
+            return {"name": name.split("，")[0][:14] if isinstance(name, str) and name else f.stem, "value": value}
+        try:
+            options["prints"] = {
+                "art": [option(f, palette) for f in a.art],
+                "render": [option(f, settings) for f in a.render],
+                "keep": a.keep,
+            }
+        except (ValueError, OSError) as exc:
+            p.error(str(exc))
+    try:
+        page=bundle(a.packs,options,program(a.three))
+    except (ValueError, OSError) as exc:
+        p.error(str(exc))
     a.output.parent.mkdir(parents=True,exist_ok=True)
-    a.output.write_text(page, encoding='utf-8')
+    with a.output.open('x' if a.art or a.render else 'w', encoding='utf-8') as out:
+        out.write(page)
     print(a.output,len(page.encode('utf-8')),'bytes')
 
 if __name__=='__main__':
