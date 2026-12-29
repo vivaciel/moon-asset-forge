@@ -408,7 +408,21 @@ fn short_script(path : String, fallback : String) -> String {
     @env.args()[0].strip_suffix("_build/native/debug/build/cmd/forge/forge.exe") {
     Some(root) if @fs.path_exists(root.to_owned() + path) =>
       root.to_owned() + path
-    _ => fallback
+    // A consumer may put the binary beside the supplied scripts.
+    // Only inspect the executable's own directory, never guess from a
+    // separate project that happens to have a similarly named file.
+    _ =>
+      if @env.args()[0].rev_before("/") is Some(parent) {
+        let base = parent.to_owned() + "/"
+        if @fs.path_exists(base + "moon.mod") &&
+          (@fs.is_file(base + path) catch { _ => false }) {
+          base + path
+        } else {
+          fallback
+        }
+      } else {
+        fallback
+      }
   }
 }
 

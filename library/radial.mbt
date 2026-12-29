@@ -212,7 +212,12 @@ fn lathe_entry() -> @forge.Entry {
         "总扭转角，相邻截面不超过 75 度",
       ),
       "color": @forge.field(RGB, [42, 80, 99], "主色", appearance=true),
-      "accent": @forge.field(RGB, [231, 177, 82], "辅色", appearance=true),
+      "accent": @forge.field(
+        RGB,
+        [231, 177, 82],
+        "辅色。profile 每行第三个数是辅色权重，全为 0 时只用主色",
+        appearance=true,
+      ),
     },
     algorithm: Generator(lathe_bounds, (p, _) => lathe(p)),
   }

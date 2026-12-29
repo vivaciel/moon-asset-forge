@@ -163,7 +163,9 @@ def review(folder, views_file=None):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("path", type=Path, help="OBJ file or focus-review directory")
-    parser.add_argument("--eye", nargs=3, type=float)
+    parser.add_argument("--eye", nargs=3, type=float, metavar=("X", "Y", "Z"),
+                        help="Direction from the model to the camera, +Y up. Only ratios matter. "
+                             "For a front view from slightly above, try --eye 0.15 0.45 2.")
     parser.add_argument("--compare", type=Path)
     parser.add_argument("--output", type=Path)
     parser.add_argument("--views", type=Path, help="reuse a previous review's views.json")

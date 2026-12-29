@@ -3,9 +3,10 @@ import argparse
 import json
 from pathlib import Path
 import subprocess
+from shutil import copy2
 from tempfile import TemporaryDirectory
 
-from focus import ROOT, read, rows, run, save
+from focus import CLI, ROOT, read, rows, run, save
 
 
 def get(*args, **kwargs):
@@ -189,6 +190,18 @@ def short_entries(d):
     assert export["currentInput"] is None and "配方" in export["hint"]
     assert export["next"] == ["python3", str(ROOT / "scripts/preview.py"), "模型 a/scene.obj", "--output", "NEW.png"]
     assert list(export["provide"]) == ["NEW.png"]
+    # A relocated executable should find only its adjacent preview script.
+    moved = d / "独立工具"
+    moved.mkdir()
+    exe = copy2(CLI, moved / "forge")
+    def exported():
+        return json.loads(subprocess.check_output([exe, "guide", "--short", out.name], cwd=d))
+    assert exported()["next"][1] == "PREVIEW_PY"
+    copy2(ROOT / "moon.mod", moved)
+    (moved / "scripts").mkdir()
+    same = copy2(ROOT / "scripts/preview.py", moved / "scripts")
+    located = exported()
+    assert located["next"][1] == str(same) and "PREVIEW_PY" not in located["provide"]
     # Recognition is metadata-only. Either missing half must fail.
     for name in ("scene.obj", "layout.json"):
         (out / name).unlink()

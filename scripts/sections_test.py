@@ -137,6 +137,10 @@ def blockouts(d):
         located = call("locate", path, part)
         if name == "case":
             assert located["status"] == "unique" and call("locate", path, "锁扣")["total"] == 3
+            public = call("show", located["hits"][0]["source"], "--brief")
+            assert located["colorHelp"] == {k: public["params"][k]["help"] for k in ("color", "accent")}
+            assert "profile" in located["colorHelp"]["accent"]
+            assert "colorHelp" not in call("locate", path, "锁扣")
         hit = next(h for h in located["hits"] if h["id"] == item)
         doc["edits"] = [{"id": item, "asset": hit["asset"], "params": {"color": [5, 218, 226]}}]
         save(path, doc)
@@ -151,6 +155,12 @@ def blockouts(d):
         (a, f), (b, g) = (obj(folder / key) for key in ("before", "fine"))
         assert len(a) == len(b) and f == g and all(x[:3] == y[:3] for x, y in zip(a, b))
         assert sum(x != y for x, y in zip(a, b)) == expected
+        if name == "case":
+            assert all(v[2] == 0 for v in hit["params"]["profile"])
+            doc["edits"][0]["params"] = {"accent": [5, 218, 226]}
+            save(path, doc)
+            call("build", path, folder / "accent")
+            assert (folder / "before/scene.obj").read_bytes() == (folder / "accent/scene.obj").read_bytes()
     # Explicit role labels on a preset keep priority over the source names.
     proj = d / "project"
     proj.mkdir()

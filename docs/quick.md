@@ -16,7 +16,7 @@ forge build suitcase.json fine
 forge locate suitcase.json 锁扣中心
 ```
 
-普通配方只命中一件时，`locate` 的 `edits` 给出带已有覆盖的模板。把要改的字段放进这条的 `params`，在副本中按 ID 更新或追加，保留其他条目。用 `guide --short fine` 可取预览命令，改形仍用配方。
+普通配方只命中一件时，`locate` 的 `edits` 给出带已有覆盖的模板。把要改的字段放进这条的 `params`，在副本中按 ID 更新或追加，保留其他条目。有多个颜色字段时，`colorHelp` 提示各自用途。例如这颗锁扣的 profile 中辅色权重全是零，只改 color 即可。用 `guide --short fine` 可取预览命令，改形仍用配方。正交预览的 `--eye 0.15 0.45 2` 指从物件朝向相机的方向，Y 向上，三个数只取比例。
 
 改 `scene` 中的 `position`（米）和 `yaw`（绕 Y 轴的角度）。两稿同源，`refine` 是占位与实物的替换表。要做街角可用 `forge show cafe:table@1 cafe:table@1 harbor:boulevard@1 --draft`，两组桌椅共用一套定义。起始沿 X 轴依次放置，相邻留 0.25 米。改过摆位请自行检查物件间距。
 

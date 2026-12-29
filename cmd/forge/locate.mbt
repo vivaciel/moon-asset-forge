@@ -360,6 +360,21 @@ fn locate(
     r["edits"] = [
       { "id": hit["id"], "asset": hit["asset"], "params": hit["edit"] },
     ]
+    // Offer only the colour labels that may be confused with each other.
+    // Generator-specific semantics stay in its own field descriptions.
+    if hit.get("source") is Some(String(id)) &&
+      book.get(id) is Some(entry) &&
+      hit.get("params") is Some(Object(params)) {
+      let colors : @core.Params = Map([])
+      for key, field in entry.fields {
+        if field.kind is RGB && params.contains(key) {
+          colors[key] = Json::string(field.help)
+        }
+      }
+      if colors.length() > 1 {
+        r["colorHelp"] = Json::object(colors)
+      }
+    }
     r["editHint"] = "只改这一件，把要改的字段填进 params，再将这条放进配方副本的顶层 edits。同一 id 更新原条目，保留其他字段。"
   }
   reply(found.result, details)
