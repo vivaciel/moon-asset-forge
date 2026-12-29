@@ -452,7 +452,7 @@ pub fn Project::discover_short(
     },
   }
   if domain == "资产" && total > 0 && groups[0].first.is_unit() {
-    result["hint"] = "要先占位，用 show ID [ID ...] --draft。存成 FILE，按 guide --short FILE 出两稿。"
+    result["hint"] = "要占位用 show ID [ID ...] --draft。yaw 用度。存成 FILE，按 guide --short FILE 出两稿。"
   }
   if selected is Some(_) && total > 0 {
     result["hint"] = "用 next 校验所选资产并取配方。矩形可追加 --size 宽 深，墙用宽 高。路径改 spaces 里的 points。"

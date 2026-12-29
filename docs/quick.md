@@ -16,6 +16,8 @@ forge build suitcase.json fine
 forge locate suitcase.json 锁扣中心
 ```
 
+普通配方只命中一件时，`locate` 的 `edits` 给出带已有覆盖的模板。把要改的字段放进这条的 `params`，在副本中按 ID 更新或追加，保留其他条目。用 `guide --short fine` 可取预览命令，改形仍用配方。
+
 改 `scene` 中的 `position`（米）和 `yaw`（绕 Y 轴的角度）。两稿同源，`refine` 是占位与实物的替换表。要做街角可用 `forge show cafe:table@1 cafe:table@1 harbor:boulevard@1 --draft`，两组桌椅共用一套定义。起始沿 X 轴依次放置，相邻留 0.25 米。改过摆位请自行检查物件间距。
 
 占位尺寸取生成配方当下的实物占地。之后若把实物调大，请同步调整预留，重跑会检查换件。底面中心锚点、具有尺寸的物件或有高度的圆形占地可尝试自动占位。若子件越界或信息不足，仍可用 `show ID --example` 直接摆实物。SDK 调用 `project.draft_example(ids, book)`。项目的 forge.labels.json 可用生成器 ID 为子件命名，具体引用和人工名称优先。

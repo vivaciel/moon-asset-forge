@@ -96,6 +96,7 @@ def edit(d, w):
     old = west.read_bytes()
     selected = get("locate", w, "--id", target, "--save", pick)
     assert selected["total"] == 1 and selected["zone"] == "east" and pick.is_file()
+    assert "edits" not in selected and "edits" not in get("locate", w, "--zone", "east", "--id", target)
     assert get("locate", w, "--batch", "lights")["total"] == 4
     trial = ["try-edit", pick, '{"color":[28,99,9]}', d / "work"]
     changed = read(west)
@@ -121,12 +122,41 @@ def edit(d, w):
     print("OK  cross-zone picks rechecked, missing template rejected, one mesh changed, all siblings stable")
 
 
+def single_edit(d):
+    path, pick = d / "case.json", d / "case-pick"
+    doc = get("show", "atelier:trunk@1", "--draft")
+    save(path, doc)
+    assert "edits" not in get("locate", path, "锁扣", "--limit", "1")
+    result = get("locate", path, "锁扣中心", "--save", pick)
+    assert read(pick)["hit"] == result["hits"][0] and "edits" not in read(pick)
+    assert "edits" not in get("locate", path, "锁扣中心", "--brief", d / "detail.json")
+    edit, = result["edits"]
+    assert edit == get("find", path, "--id", "p1/boss")["edit"] and not edit["params"]
+    edit["params"]["color"] = [28, 99, 9]
+    save(path, dict(doc, edits=[edit]))
+    before = get("build", path, d / "before")
+    again = get("locate", path, "锁扣中心")
+    assert again["edits"] == [edit] and "edits" in again["editHint"]
+    again["edits"][0]["params"]["sides"] = 20
+    save(path, dict(doc, edits=again["edits"]))
+    after = get("build", path, d / "after")
+    assert after["triangles"] > before["triangles"]
+    old, new = (rows(read(d / key / "layout.json")) for key in ("before", "after"))
+    old["p1/boss"]["params"]["sides"] = 20
+    assert old == new and new["p1/boss"]["params"]["color"] == [28, 99, 9]
+    print("OK  one recipe edit retained its color, changed mesh detail and preserved every sibling")
+
+
 def short_entries(d):
     """Consume the returned argv directly in another project. Budget includes LF."""
     from field_test import large_source
 
     d.mkdir()
     lengths = {}
+
+    def add_build_files(folder):
+        for name in ("scene.obj", "layout.json"):
+            (d / folder / name).touch()
 
     def short(kind, *path, cwd=d):
         raw = run("guide", "--short", *path, cwd=cwd)
@@ -153,6 +183,24 @@ def short_entries(d):
     save(d / "零件 a.json", get(*start["model"], cwd=d))
     save(d / "land.json", get(*start["plan"], cwd=d))
     assert follow(short("recipe", "零件 a.json"))["hits"]
+    run("build", "零件 a.json", "模型 a", cwd=d)
+    out = d / "模型 a"
+    export = short("build", out.name)
+    assert export["currentInput"] is None and "配方" in export["hint"]
+    assert export["next"] == ["python3", str(ROOT / "scripts/preview.py"), "模型 a/scene.obj", "--output", "NEW.png"]
+    assert list(export["provide"]) == ["NEW.png"]
+    # Recognition is metadata-only. Either missing half must fail.
+    for name in ("scene.obj", "layout.json"):
+        (out / name).unlink()
+        run("guide", "--short", out, cwd=d, error="directory")
+        (out / name).write_bytes(b"\xff")
+    assert short("build", out.name) == export
+    for name in ("input.json", "style.json", "result.json"):
+        save(out / name, {})
+    save(out / "report.json", {"info": {"kind": "style"}})
+    short("styled-recipe", out.name)
+    (out / "style.json").unlink()
+    run("guide", "--short", out, cwd=d, error="incomplete style")
     # Oversized argv must stay usable, not be truncated to meet a fixture cap.
     long_name = "./" * 260 + "零件 a.json"
     long_card = get("guide", "--short", long_name, cwd=d)
@@ -190,10 +238,12 @@ def short_entries(d):
     run("pack", "零件 a.json", "pack", cwd=d)
     run("locate", "零件 a.json", "--id", "fin", "--save", "pick", cwd=d)
     run("try-edit", "pick", '{"color":[28,99,9]}', "work", cwd=d)
+    add_build_files("work")
     trial = short("trial", "work")
     assert trial["currentInput"] == "零件 a.json"
     approved = follow(trial, ORIGINAL_PACK="pack/pack.json", NEW="adopted")
     assert approved["ok"] and approved["complete"] and approved["record"]
+    add_build_files("adopted")
     card = short("record", "adopted")
     entries = ("adopted", approved["record"], approved["copy"])
     assert all(short("record", path) == card for path in entries)
@@ -246,6 +296,7 @@ def short_entries(d):
     assert follow(hand)["copy"] == "manual/world.focus.json"
     atlas = ["python3", ROOT / "scripts/atlas.py"]
     subprocess.check_output([*atlas, "index", "plain.json", "base"], cwd=d)
+    add_build_files("base")
     index = short("atlas", "base")
     assert index["status"] == "index" and follow(index)["read"]["zonesRead"] == 0
     subprocess.check_output([*atlas, "edit", "base", "draft", "--id", "lights/mark2",
@@ -284,6 +335,7 @@ def short_entries(d):
 
 def verify(d):
     short_entries(d / "short")
+    single_edit(d)
     w = guide(d)
     pages(d)
     edit(d, w)

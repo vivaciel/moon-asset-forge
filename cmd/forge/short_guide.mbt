@@ -191,8 +191,33 @@ fn short_directory(dir : String, entry? : String) -> Json raise {
         short_styled(base, report) is Some(card) {
         return card
       }
+      // A partial workspace must not silently turn into a plain export.
+      let obj = base + "scene.obj"
+      if !["input.json", "report.json", "style.json", "edit.json", "atlas"]
+        .iter()
+        .any(name => @fs.path_exists(base + name)) &&
+        (@fs.is_file(base + "layout.json") catch { _ => false }) &&
+        (@fs.is_file(obj) catch { _ => false }) {
+        let script = short_script("scripts/preview.py", "PREVIEW_PY")
+        let provide : @core.Params = { "NEW.png": "新图片路径" }
+        if script == "PREVIEW_PY" {
+          provide["PREVIEW_PY"] = "工具仓库内 scripts/preview.py 的路径"
+        }
+        return {
+          "kind": "build",
+          "status": "output",
+          "currentInput": null,
+          "scope": "layout.json and scene.obj paths only",
+          "unchecked": ["layout", "geometry", "Python packages"],
+          "next": ["python3", script, obj, "--output", "NEW.png"],
+          "provide": Json::object(provide),
+          "hint": "改形请回到作者的源配方，另选新目录 build。预览需 NumPy、Pillow 和 trimesh。",
+          "more": "docs/quick.md",
+        }
+      }
       raise @core.Invalid(
-        dir + ": expected trial, record, style or atlas directory",
+        dir +
+        ": expected trial, record, style, atlas or build directory (layout.json + scene.obj)",
       )
     }
     _ => raise @core.Invalid(dir + ": ambiguous guide directory")
@@ -376,6 +401,16 @@ fn short_trial(dir : String) -> Json raise {
 }
 
 ///|
+fn short_script(path : String, fallback : String) -> String {
+  match
+    @env.args()[0].strip_suffix("_build/native/debug/build/cmd/forge/forge.exe") {
+    Some(root) if @fs.path_exists(root.to_owned() + path) =>
+      root.to_owned() + path
+    _ => fallback
+  }
+}
+
+///|
 /// Read the same two small metadata files as Atlas overview. A valid
 /// overview cannot certify a pack, a draft history, or the runtime.
 fn short_atlas(dir : String) -> Json raise {
@@ -399,12 +434,7 @@ fn short_atlas(dir : String) -> Json raise {
   }
   let draft = m.contains("draftRounds")
   let review = m.get("reviewRequired") == Some(true)
-  let script = match
-    @env.args()[0].strip_suffix("_build/native/debug/build/cmd/forge/forge.exe") {
-    Some(root) if @fs.path_exists(root.to_owned() + "scripts/atlas.py") =>
-      root.to_owned() + "scripts/atlas.py"
-    _ => "ATLAS_PY"
-  }
+  let script = short_script("scripts/atlas.py", "ATLAS_PY")
   let card : @core.Params = {
     "kind": "atlas",
     "status": if review {

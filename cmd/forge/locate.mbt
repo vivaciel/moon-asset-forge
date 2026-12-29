@@ -349,6 +349,19 @@ fn locate(
   if found.result is Object(r) && q.get("style") is Some(path) {
     r["style"] = path
   }
+  // Keep the saved hit stable. Only sparse overrides belong in edits, and
+  // an abbreviated numeric array from --brief is not a usable parameter.
+  if !members &&
+    details is None &&
+    found.result is Object(r) &&
+    r.get("zone") is Some(Null) &&
+    r.get("status") == Some("unique") &&
+    r.get("hits") is Some(Array([Object(hit)])) {
+    r["edits"] = [
+      { "id": hit["id"], "asset": hit["asset"], "params": hit["edit"] },
+    ]
+    r["editHint"] = "只改这一件，把要改的字段填进 params，再将这条放进配方副本的顶层 edits。同一 id 更新原条目，保留其他字段。"
+  }
   reply(found.result, details)
 }
 
