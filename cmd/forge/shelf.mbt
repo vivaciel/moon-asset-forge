@@ -391,16 +391,48 @@ fn search(
   text : String,
   offset : Int32,
   short~ : Bool = false,
+  section~ : String = "auto",
   with_asset? : String,
 ) -> Unit raise {
   let missing = []
   let issues = []
   let invalid_cards = []
-  let cards = style_index(invalid_cards)
-  cards.append(detail_index(invalid_cards))
-  let project = discover(missing~)
-  let kept = shelf_index()
-  let methods = method_index(issues)
+  let scope = @recipe.search_section(section)
+  let visual = scope == "画风" || scope == "渲染"
+  let profiles = if short { creator_profiles(scope, invalid_cards) } else { [] }
+  let cards = if scope == "auto" || scope == "资产" {
+    style_index(invalid_cards)
+  } else {
+    []
+  }
+  if scope == "auto" || scope == "工具" {
+    cards.append(detail_index(invalid_cards))
+  }
+  let terms = @project.creator_terms()
+  let needs_unit = with_asset is Some(_) ||
+    (
+      !terms.placements.contains(terms.aliases.get(text).unwrap_or(text)) &&
+      (
+        text.contains(" ") ||
+        terms.placements.any(p => text.contains(p)) ||
+        terms.aliases
+        .keys()
+        .any(k => {
+          terms.placements.contains(terms.aliases[k]) && text.contains(k)
+        })
+      )
+    )
+  let project = if visual || (scope == "工具" && !needs_unit) {
+    @recipe.Project::new()
+  } else {
+    discover(missing~)
+  }
+  let kept = if visual || scope == "工具" { [] } else { shelf_index() }
+  let methods = if visual || scope == "工具" {
+    []
+  } else {
+    method_index(issues)
+  }
   let result = if short {
     project.discover_short(
       text,
@@ -408,7 +440,10 @@ fn search(
       kept~,
       methods~,
       cards~,
-      terms=@project.creator_terms(),
+      terms~,
+      section=scope,
+      tools=@project.creator_tools(),
+      profiles~,
       with_asset?,
       offset~,
     )
@@ -443,6 +478,7 @@ fn short_search(
   book : @core.Catalog,
   text : String,
   flags : ArrayView[String],
+  section~ : String = "auto",
 ) -> Unit raise {
   let (query, rest) = match flags {
     [second, .. rest] if !second.has_prefix("--") => (text + " " + second, rest)
@@ -460,5 +496,23 @@ fn short_search(
         "search --short TEXT [ACTION] [--with ID|@FILE] [--offset N]",
       )
   }
-  search(book, query, offset, short=true, with_asset?)
+  let (domain, needle) = @recipe.creator_query(section, query)
+  search(book, needle, offset, short=true, section=domain, with_asset?)
+}
+
+///|
+fn scoped_search(
+  book : @core.Catalog,
+  name : String,
+  rest : ArrayView[String],
+) -> Unit raise {
+  let section = @recipe.search_section(name)
+  if section == "auto" {
+    raise @core.Invalid("search --in 工具|资产|画风|渲染 [关键词]")
+  }
+  match rest {
+    [text, .. flags] if !text.has_prefix("--") =>
+      short_search(book, text, flags, section~)
+    _ => short_search(book, "", rest, section~)
+  }
 }

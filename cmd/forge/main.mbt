@@ -52,6 +52,8 @@ fn dispatch(args : Array[String], details : ReplyFile?) -> Unit raise {
   }
   let book = @project.catalog()
   match args {
+    [_] | [_, "search"] | [_, "search", "--short"] =>
+      println(guide_short(None).stringify(escape_slash=false))
     [_, "surface", .. rest] => surface_command(book, rest)
     [_, "style", .. rest] => style_command(book, rest)
     [_, "detail", .. rest] => detail_command(book, rest)
@@ -123,11 +125,14 @@ fn dispatch(args : Array[String], details : ReplyFile?) -> Unit raise {
     [_, "slots", ..] =>
       raise @core.Invalid("slots --example | slots FILE BATCH")
     [_, "help"] | [_, "--help"] | [_, "locate", "--help"] => locate_help()
+    [_, "search", "--in", name, .. rest]
+    | [_, "search", "--short", "--in", name, .. rest] =>
+      scoped_search(book, name, rest)
     [_, "search", "--short", text, .. flags] if !text.has_prefix("--") =>
       short_search(book, text, flags)
     [_, "search", "--help"] | [_, "search", "--short", "--help"] =>
       println(
-        "search --short 物件 做法 | search --short 做法 --with ID|@FILE。按 hits 的 next 取示例。追加 --offset N 翻页。完整检索用 search 关键词。",
+        "search --short 关键词 [做法]。限定一类用 search --in 工具|资产|画风|渲染 [关键词]。用 --with ID|@FILE 指定排布对象。--offset N 翻页。原始目录用 search 关键词。",
       )
     [_, "show", "--help"] =>
       println(

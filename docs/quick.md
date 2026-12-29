@@ -4,6 +4,23 @@
 
 按 `provide` 替换作者需提供的值，再把 `next` 数组逐项传给 forge。搜索结果从 `hits` 选一条，再取它的 `next`。配方存为 FILE，`layout FILE DIR` 只出布局，`build FILE DIR` 同时出 OBJ，每稿用不同目录。以 `python3` 开头的数组直接运行。先看 `scope` 和 `unchecked`，按需读 `more`。路径含空格也保留为一个参数。
 
+## 同一份稿的四个选择
+
+1. **起稿**　在仓库根运行 `forge search --in 资产 咖啡馆`，跟着首项的 `next` 运行 `forge guide --short scenes/cafe@1.json`。将提示中的 `currentInput` 复制为自己的配方。窗户和后墙已有细节，吧台、桌椅等先看占位。自己起形可搜 `forge search --short 起形`。
+2. **细化**　`forge guide --short examples/cafe.json` 给出 `draft` 与 `build`。在副本改摆位，按需写 [refine](refinement.md) 把占位换成已选实物，单个例外写入 edits。没有替换关系的配方不会自动长出细节。
+3. **定画风**　`forge search --in 画风` 只看项目的视觉方向。可以在起稿前就用 `forge guide --short art/dusk@1.json` 看形状取舍和重点。原有 `style` 调整材质和外观，用 `forge search --in 资产 外观` 查。
+4. **选渲染**　`forge search --in 渲染 描边`，用首项的 `next` 取预览命令。配色和画法可任选其一。预览用原 OBJ，所有源文件、摆位和实际颜色参数都保留。
+
+以下为仓库根的复现命令。两次构建可用作者的配方副本。最后一行可选，使用安装有 NumPy、trimesh、Pillow 的 Python 环境，依赖与[首页对照图](verification.md#重建首页图片)相同。
+
+```sh
+forge build examples/cafe.json out/rough --draft
+forge build examples/cafe.json out/fine
+python3 scripts/preview.py out/fine/scene.obj --art art/dusk@1.json --render render/ink@1.json --eye 0.52 0.78 1 --output out/dusk.png
+```
+
+给预览加 `--compare out/fine/scene.obj`，同一机位左侧原色，右侧应用选项。对照草稿和细稿时把第一个 OBJ 换成草稿。静帧工具按顶点 RGB 的色系分配有限颜色，保留相近明度差。不会自动执行文字里的构图和改形要求，也无法按 ID 锁某个显色。光照分档、轮廓和网点只写入新 PNG。在其他项目目录工作时，脚本路径要指向工具仓库，画风和渲染定义从当前项目读取。
+
 ## 接手哪份稿
 
 - **从零开始**　在空项目可将 `forge mount --example` 或 `forge land --example` 的标准输出存为 JSON，交给短入口。配方先查三项，手工世界先查首区三项，全局计划推荐 `land PLAN --preflight`。预检在执行下一步时才发生。

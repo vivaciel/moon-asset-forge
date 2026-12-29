@@ -2,6 +2,8 @@
 
 给 **Coding Agent 和游戏开发者** 用的 MoonBit 三维建造库与命令行工具。用 JSON 写下部件、摆放规则和种子，生成带顶点色的 OBJ 与可查询的实例布局。改院宽可以重排围墙，改门口那棵树只需指定它的 ID。两次修改都能留下可重建的配方。
 
+**从这里开始创作**　当前源码在项目根运行 `moon run cmd/forge --target native -- guide --short`。搜“松树 林地”拿能改的草稿。已有文件就加路径。要限定范围，用 `search --in 工具`、`资产`、`画风` 或 `渲染`。[按需查找](docs/search.md) · [从占位到上色](docs/quick.md#同一份稿的四个选择)
+
 ![同一机位看院宽从 6.24 米变为 7.20 米，围墙随地基延长，入口仍接着路面](docs/yard-width.png)
 
 左图 **6.24 米**，右图 **7.20 米**。两张图均从下方命令导出的 OBJ 重建。北墙首排从 26 块变为 30 块，瓦棚仍是同一套部件。[重建对照图](docs/verification.md#重建首页图片) · [申报验收表](docs/release-plan.md) · [Agent 入口](SKILL.md)

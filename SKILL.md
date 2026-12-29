@@ -16,7 +16,7 @@ forge="$PWD/_build/native/debug/build/cmd/forge/forge.exe"
 "$forge" show paths:panel@1 --brief
 ```
 
-下文 `forge` 表示 `"$forge"`。项目根由当前工作目录决定。用 `search 关键词` 查能力，用 `guide --short PATH` 接手文件，先读 next 和 provide。只跑 CLI 不需要 Python。需要真实分区边界、邻区、道路接触和批次依赖时用 `world-plan PLAN NEW --snapshot` 读 NEW/topology.json。带分片缓存的 [Atlas](docs/atlas.md) 和观察器另用 Python。
+下文 `forge` 表示 `"$forge"`。项目根由当前工作目录决定。用 `search --short 关键词` 拿最多三组选项，限定范围用 `search --in 工具|资产|画风|渲染 [关键词]`，用 `guide --short PATH` 接手文件，先读 next 和 provide。只跑 CLI 不需要 Python。需要真实分区边界、邻区、道路接触和批次依赖时用 `world-plan PLAN NEW --snapshot` 读 NEW/topology.json。带分片缓存的 [Atlas](docs/atlas.md) 和观察器另用 Python。
 
 [最小配方](#从白盒到精修) · [已有场景](#接手已有场景) · [单件精修](#单件精修) · [跨配方](#在另一份配方引用已有路段) · [按任务查案例](docs/guide.md)
 
@@ -24,7 +24,7 @@ forge="$PWD/_build/native/debug/build/cmd/forge/forge.exe"
 
 ## 按需查详细用法
 
-- [曲面、风格与远近两档](docs/creator-upgrades.md)可顺次使用。`surface --example` 取可改的贴面和直立挂件。`search 画风` 找风格卡，`style FILE CARD NEW` 从原稿派生。保留 NEW/result.json 和 NEW/style.json，`detail NEW/result.json FAR --style NEW/style.json --level far` 出远包。回近景从同一份配方重出，勿把包当作源文件。
+- [曲面、风格与远近两档](docs/creator-upgrades.md)可顺次使用。`surface --example` 取可改的贴面和直立挂件。`search --in 资产 外观` 找外观配方。项目画风与渲染见[速查](docs/quick.md#同一份稿的四个选择)。`style FILE CARD NEW` 从原稿派生。保留 NEW/result.json 和 NEW/style.json，`detail NEW/result.json FAR --style NEW/style.json --level far` 出远包。回近景从同一份配方重出，勿把包当作源文件。
 
 完整 `forge guide [FILE]` 可查看项目与输入详情，可能重算布局。另见[接手速查](docs/quick.md)。
 

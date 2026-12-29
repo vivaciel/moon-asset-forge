@@ -17,6 +17,10 @@ pub fn build(@json.Json, Map[String, @moon_asset_forge.Entry], draft? : Bool) ->
 
 pub fn code_example(String, Map[String, @moon_asset_forge.Entry]) -> @json.Json raise
 
+pub fn creator_info(@json.Json) -> Map[String, @json.Json] raise
+
+pub fn creator_query(String, String) -> (String, String) raise
+
 pub fn detail_info(@json.Json) -> @json.Json raise
 
 pub fn detail_pack(@json.Json, Map[String, @moon_asset_forge.Entry], @json.Json, level? : String, style? : @json.Json, choose? : (DetailTarget) -> @json.Json raise) -> DetailResult raise
@@ -32,6 +36,8 @@ pub fn overlay_focus(@json.Json, @json.Json) -> @json.Json raise
 pub fn preview_focus(@json.Json, @json.Json, Map[String, @moon_asset_forge.Entry]) -> (Scene, Array[@json.Json]) raise
 
 pub fn revise_zone(@json.Json, @json.Json, String, String, Array[@json.Json], swapped? : Bool) -> (@json.Json, @json.Json, String?) raise
+
+pub fn search_section(String) -> String raise
 
 pub fn slots_json(Array[@moon_asset_forge.Placement]) -> @json.Json raise
 
@@ -86,7 +92,7 @@ pub fn Project::capture_world(Self, @json.Json, World, World, (String) -> @json.
 pub fn Project::collect(Self, @json.Json, String, Array[String], Map[String, @moon_asset_forge.Entry]) -> @json.Json raise
 pub fn Project::diff_plans(Self, @json.Json, @json.Json, Map[String, @moon_asset_forge.Entry]) -> @json.Json raise
 pub fn Project::discover(Self, String, Map[String, @moon_asset_forge.Entry], kept? : Array[Map[String, @json.Json]], methods? : Array[Map[String, @json.Json]], cards? : Array[Map[String, @json.Json]], offset? : Int32) -> @json.Json raise
-pub fn Project::discover_short(Self, String, Map[String, @moon_asset_forge.Entry], kept? : Array[Map[String, @json.Json]], methods? : Array[Map[String, @json.Json]], cards? : Array[Map[String, @json.Json]], terms? : SearchTerms, with_asset? : String, offset? : Int32) -> @json.Json raise
+pub fn Project::discover_short(Self, String, Map[String, @moon_asset_forge.Entry], kept? : Array[Map[String, @json.Json]], methods? : Array[Map[String, @json.Json]], cards? : Array[Map[String, @json.Json]], terms? : SearchTerms, section? : String, tools? : Array[String], profiles? : Array[@json.Json], with_asset? : String, offset? : Int32) -> @json.Json raise
 pub fn Project::example_with(Self, String, @json.Json, Map[String, @moon_asset_forge.Entry], size? : (Double, Double)) -> @json.Json raise
 pub fn Project::expand(Self, @json.Json) -> @json.Json raise
 pub fn Project::expand_land(Self, @json.Json, Map[String, @moon_asset_forge.Entry]) -> @json.Json raise

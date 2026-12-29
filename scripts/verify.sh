@@ -5,6 +5,7 @@ export PYTHONDONTWRITEBYTECODE=1
 case "${1:-standard}" in
   images)
     set -x
+    python3 scripts/sections_test.py --images
     python3 scripts/observation_test.py
     python3 scripts/delivery_test.py --observe
     python3 scripts/creator_test.py --observe
@@ -58,6 +59,7 @@ python3 scripts/seed_test.py
 python3 scripts/discovery.py
 python3 scripts/search_test.py
 python3 scripts/entry_test.py
+python3 scripts/sections_test.py
 python3 scripts/locate_test.py
 python3 scripts/guide_test.py
 python3 scripts/edit_test.py

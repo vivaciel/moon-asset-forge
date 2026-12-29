@@ -1,0 +1,8 @@
+{
+  "format":"forge-render@1",
+  "id":"flat@1",
+  "purpose":"平涂，保留投影与两档明暗，省去描线和网点",
+  "tags":["渲染","平涂","色块","光影","分档","阴影"],
+  "effect":"先看形状和明暗关系，用于草稿和缩略图。",
+  "settings":{"bands":2,"line":0,"dots":0,"grain":0,"shadow":0.44}
+}

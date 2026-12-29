@@ -7,6 +7,8 @@ priv struct SearchChoice {
   kind : String
   priority : Int32
   source : String
+  section : String
+  internal : Bool
 }
 
 ///|
@@ -42,6 +44,12 @@ fn SearchChoice::action(self : SearchChoice, asset : String?) -> Json {
     "kind": self.kind,
     "purpose": title,
     "next": search_next(self.row, self.id, self.priority),
+  }
+  if self.kind == "art" || self.kind == "render" || self.kind == "scene" {
+    result["next"] = ["guide", "--short", self.source]
+  }
+  if self.internal {
+    result["part"] = true
   }
   if asset is Some(key) {
     result["next"] = ["show", self.id, "--example", "--with", key]
@@ -120,6 +128,12 @@ fn Project::short_groups(
   selection : Selection,
   aliases : Map[String, String],
 ) -> Array[SearchGroup] {
+  let wants_look = words.any(w => {
+    [
+      "换色", "配色", "秋色", "换季", "材质", "漆面", "釉面", "外观",
+      "倒角", "起翘", "改色", "换材质", "曲面釉",
+    ].contains(aliases.get(w).unwrap_or(w))
+  })
   let grouped : Map[(String, String), SearchGroup] = Map([])
   for item in rows {
     match selection {
@@ -130,9 +144,32 @@ fn Project::short_groups(
     if words.any(w => w.contains("@") && w != item.id.to_lower()) {
       continue
     }
-    let strict = selection is Units || selection is Rules
-    guard short_match(item, words, aliases, strict) is Some(cost) else {
+    let browsing = words.length() == 1 && words[0] == ""
+    if item.internal &&
+      (
+        browsing ||
+        !words.any(w => {
+          item.id.to_lower() == w || item.id.to_lower().contains(":" + w + "@")
+        })
+      ) {
       continue
+    }
+    let strict = selection is Units || selection is Rules
+    let quality = if browsing {
+      Some(1)
+    } else {
+      short_match(item, words, aliases, strict)
+    }
+    guard quality is Some(cost) else { continue }
+    // A target noun on an appearance recipe ranks behind the object.
+    // A project's own unique names still work without a built-in synonym.
+    let look_penalty = if item.kind == "style" &&
+      !wants_look &&
+      cost != 0 &&
+      !browsing {
+      17
+    } else {
+      0
     }
     let family = if item.priority == 1 {
       item.id.rev_before("@").map(s => s.to_owned()).unwrap_or(item.id)
@@ -152,13 +189,19 @@ fn Project::short_groups(
       label.contains(w) || label.contains(aliases.get(w).unwrap_or(w))
     })
     let starts = label.has_prefix(words[0])
-    // A style mentioning a model is a related option, not the model.
-    // Explicit IDs and multiword tasks such as 树 改色 keep their priority.
-    let weight = if item.kind == "style" && cost > 0 && words.length() == 1 {
-      cost.max(2) * 10 + 7
+    let placement = words.length() == 1 &&
+      aliases.get(words[0]).unwrap_or(words[0]) != "" &&
+      item.kind == "rule"
+    let bonus = if item.kind == "scene" && cost <= 1 {
+      4
+    } else if item.kind == "style" && wants_look {
+      3
+    } else if placement && label.contains(words[0]) {
+      1
     } else {
-      cost * 10 + item.priority * 3
+      0
     }
+    let weight = cost * 10 + item.priority * 3 - bonus + look_penalty
     let score = weight + (if starts { 0 } else if describes { 1 } else { 2 })
     if grouped.get(key) is Some(found) {
       // Prefer the defining entry unless the author named a specific alias.
@@ -202,15 +245,22 @@ pub fn Project::discover_short(
     units: [],
     fillers: [],
   },
+  section~ : String = "auto",
+  tools~ : Array[String] = [],
+  profiles~ : Array[Json] = [],
   with_asset? : String,
   offset~ : Int32 = 0,
 ) -> Json raise {
-  let words = query
+  let (requested, needle) = creator_query(section, query)
+  let words = needle
     .to_lower()
     .split(" ")
     .filter(s => s != "")
     .map(s => s.to_owned())
     .collect()
+  if words.is_empty() && requested != "auto" && needle == "" {
+    words.push("")
+  }
   if words.is_empty() || offset < 0 {
     raise @forge.Invalid("expected search text and nonnegative offset")
   }
@@ -218,24 +268,58 @@ pub fn Project::discover_short(
     (key == "" || key == "@" || key.has_prefix("--")) {
     raise @forge.Invalid("--with expects an exact asset ID or @FILE")
   }
-  let rows : Array[SearchChoice] = []
-  self.visit_catalog(book, kept, methods, cards, short=true, (
-    row,
-    source,
-    priority,
-  ) => {
-    let id = str(row, "id", "search")
+  if with_asset is Some(_) && !["auto", "工具"].contains(requested) {
+    raise @forge.Invalid("--with 只用于工具中的排布规则")
+  }
+  let all : Array[SearchChoice] = []
+  if requested != "画风" && requested != "渲染" {
+    let internal = self.internal_parts()
+    self.visit_catalog(book, kept, methods, cards, short=true, (
+      row,
+      source,
+      priority,
+    ) => {
+      let id = str(row, "id", "search")
+      let kind = str(row, "kind", id)
+      let section = creator_section(kind, id, tools)
+      all.push({
+        id,
+        kind,
+        row,
+        source,
+        priority,
+        section,
+        internal: priority == 2 && internal.contains(id),
+      })
+    })
+  }
+  let seen : Map[(String, String), Bool] = Map([])
+  for doc in profiles {
+    let row = creator_info(doc)
+    let id = str(row, "id", "creator")
     let kind = str(row, "kind", id)
-    rows.push({ id, kind, row, source, priority, })
-  })
+    let key = (kind, id)
+    if seen.contains(key) {
+      raise @forge.Invalid("duplicate " + kind + " " + id)
+    }
+    seen[key] = true
+    let source = (if kind == "scene" { "scenes" } else { kind }) +
+      "/" +
+      id +
+      ".json"
+    let section = creator_section(kind, id, tools)
+    all.push({ id, kind, row, source, priority: 0, section, internal: false, })
+  }
   let aliases = terms.aliases
+  let rows = all.filter(item => requested == "auto" || item.section == requested)
   if with_asset is Some(key) &&
     !key.has_prefix("@") &&
-    !rows.any(item => item.id == key && item.is_unit()) {
+    !all.any(item => item.id == key && item.is_unit()) {
     return {
       "total": 0,
       "hits": [],
       "nextOffset": null,
+      "section": "工具",
       "hint": "未登记该资产 ID，请核对名称、大小写与版本。外部单件使用 @文件。",
       "full": ["search", key],
     }
@@ -247,12 +331,14 @@ pub fn Project::discover_short(
   let clues = []
   let mut parts = words
   if groups.is_empty() && !terms.fillers.is_empty() {
-    parts = terms.segment(rows, words, clues)
+    parts = terms.segment(all, words, clues)
     if parts != words {
       groups = self.short_groups(rows, parts, scope, aliases)
     }
   }
-  if with_asset is None && parts.length() == 2 {
+  if with_asset is None &&
+    ["auto", "工具"].contains(requested) &&
+    parts.length() == 2 {
     // Only known actions or a named rule qualify. Preserve literal queries
     // such as 树 种子, 沿路 等距 or 海蓝坐垫 餐椅. Never expand a partial ID.
     for i in [1, 0] {
@@ -268,7 +354,7 @@ pub fn Project::discover_short(
       let rules = self.short_groups(rows, [verb], Rules, aliases)
       guard !rules.is_empty() else { continue }
       let objects = self
-        .short_groups(rows, [noun], Units, aliases)
+        .short_groups(all, [noun], Units, aliases)
         .filter(g => g.first.named_unit(noun, terms))
       guard !objects.is_empty() else { continue }
       selected = Some(objects[0].first.id)
@@ -278,6 +364,32 @@ pub fn Project::discover_short(
       groups = rules
       break
     }
+  }
+  let domain = if requested != "auto" {
+    requested
+  } else if selected is Some(_) {
+    "工具"
+  } else if groups.is_empty() {
+    "auto"
+  } else {
+    groups[0].first.section
+  }
+  // Choose one destination before pagination. Never fill an empty slot
+  // with an unrelated technique or an art direction.
+  groups = groups.filter(g => g.first.section == domain)
+  if parts.length() == 1 &&
+    parts[0].length() > 1 &&
+    groups.any(g => {
+      match_quality(g.first.row, g.first.id, parts) is Some(q) && q <= 1
+    }) {
+    // An exact noun beats an incidental mention, e.g. a motif on a sign.
+    groups = groups.filter(g => {
+      short_match(g.first, parts, aliases, true) is Some(_)
+    })
+  }
+  if domain == "资产" && !groups.is_empty() && needle != "" {
+    let look = groups[0].first.kind == "style"
+    groups = groups.filter(g => (g.first.kind == "style") == look)
   }
   let total = groups.length()
   let start = offset.min(total)
@@ -305,6 +417,7 @@ pub fn Project::discover_short(
     hits.push(hit)
   }
   let result : Obj = {
+    "section": domain,
     "total": total,
     "hits": hits,
     "nextOffset": if end < total {
@@ -353,7 +466,23 @@ pub fn Project::discover_short(
       "试单独搜物件或做法。查场景里的实物用 locate FILE 关键词。"
     }
   }
-  result["full"] = ["search", query]
+  if requested == "auto" && domain != "画风" && domain != "渲染" {
+    result["full"] = ["search", query]
+  }
+  if total == 0 &&
+    requested != "auto" &&
+    with_asset is None &&
+    !parts.any(w => w.contains("@")) {
+    result["hint"] = Json::string(
+      if needle == "" {
+        "当前项目没有可用的" +
+        requested +
+        "条目。换到含该库的项目目录重试。"
+      } else {
+        "本类没有命中。用 search --in " + requested + " 浏览本类。"
+      },
+    )
+  }
   Json::object(result)
 }
 

@@ -83,3 +83,13 @@ pub fn creator_terms() -> @recipe.SearchTerms {
     ],
   }
 }
+
+///|
+/// Keep the decision about which registered components are general modelling
+/// tools in the host project. Other components are reusable, editable objects.
+pub fn creator_tools() -> Array[String] {
+  [
+    "forge/block@1", "forge/rounded-box@1", "forge/lathe@1.0.0", "forge/sweep@1",
+    "forge/sweep-band@1", "forge/surface@1", "forge/terrain@1",
+  ]
+}

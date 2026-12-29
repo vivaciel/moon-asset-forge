@@ -2,6 +2,7 @@
 /// File I/O belongs to the caller. Each document contributes a namespace.
 priv struct Definition {
   raw : Obj
+  exposed : Bool
   scope : String
   version : String
   origin : String
@@ -52,6 +53,18 @@ pub fn Project::add(
     origin,
   )
   let about = params(doc, "about", origin)
+  // Metadata only. Leave validation of scene records to the actual build.
+  let direct : Map[String, Bool] = Map([])
+  for dep in child_assets({ "children": value(doc, "scene") }) {
+    direct[dep] = true
+  }
+  if doc.get("refine") is Some(Array(swaps)) {
+    for swap in swaps {
+      if swap is Object(r) && r.get("use") is Some(String(name)) {
+        direct[name] = true
+      }
+    }
+  }
   let names : Map[String, Bool] = Map([])
   for i, j in arr(doc, "assets", origin) {
     let at = "\{origin}.assets[\{i}]"
@@ -83,7 +96,15 @@ pub fn Project::add(
       "预设"
     }
     names[name] = true
-    self.entries[id] = { raw, scope, version, origin, purpose, tags, }
+    self.entries[id] = {
+      raw,
+      scope,
+      version,
+      origin,
+      purpose,
+      tags,
+      exposed: direct.contains(name) || !meta.is_empty(),
+    }
   }
   for k, _ in about {
     if !names.contains(k) {

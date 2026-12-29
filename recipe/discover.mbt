@@ -179,7 +179,11 @@ pub fn Project::asset_count(self : Project) -> Int32 {
 ///|
 fn search_next(row : Obj, id : String, priority : Int32) -> Json {
   if row.get("kind") == Some("technique") {
-    [id, "--example"]
+    if id == "refine" {
+      ["guide", "--short", "FILE"]
+    } else {
+      [id, "--example"]
+    }
   } else if row.get("kind") == Some("style") {
     ["style", id]
   } else if row.get("kind") == Some("detail") {
@@ -235,11 +239,22 @@ fn Project::visit_catalog(
     {
       "id": "style",
       "kind": "technique",
-      "purpose": "用同一份风格定义调整造型和材质，保留单件例外并核对字段来源",
-      "tags": [
-        "风格", "换风格", "画风", "美术风格", "换装", "区域风格",
-        "换季", "季节", "风格卡", "换材质",
-      ],
+      "purpose": if short {
+        "批量调整外观与材质，保留单件例外"
+      } else {
+        "用同一份风格定义调整造型和材质，保留单件例外并核对字段来源"
+      },
+      "tags": if short {
+        [
+          "批量换色", "换材质", "换装", "区域风格", "风格卡", "季节",
+          "外观调整",
+        ]
+      } else {
+        [
+          "风格", "换风格", "画风", "美术风格", "换装", "区域风格",
+          "换季", "季节", "风格卡", "换材质",
+        ]
+      },
     },
     "docs/style.md",
     1,
@@ -260,6 +275,18 @@ fn Project::visit_catalog(
   if short {
     consider(
       {
+        "id": "refine",
+        "kind": "technique",
+        "purpose": "把 FILE 换成配方。先看占位，再按 refine 换件，保留单件手改。",
+        "tags": [
+          "草稿", "细化", "精修", "白盒替换", "粗稿", "起稿",
+        ],
+      },
+      "docs/quick.md",
+      1,
+    )
+    consider(
+      {
         "id": "land",
         "kind": "technique",
         "purpose": "从全局计划起稿，分区设置地形、道路、植被与避让范围",
@@ -278,7 +305,19 @@ fn Project::visit_catalog(
       Some("detail") => "policies/"
       _ => raise @forge.Invalid("expected style or detail card")
     }
-    consider(card, folder + str(card, "id", "search") + ".json", 0)
+    let row = if short &&
+      card.get("kind") == Some("style") &&
+      card.get("tags") is Some(Array(tags)) {
+      let copy = card.copy()
+      copy["tags"] = Json::array(
+        tags.filter(t => t != "画风" && t != "风格" && t != "美术风格") +
+        ["外观", "配色"],
+      )
+      copy
+    } else {
+      card
+    }
+    consider(row, folder + str(card, "id", "search") + ".json", 0)
   }
   for row in methods {
     consider(row, "methods/" + str(row, "id", "search") + ".json", 0)

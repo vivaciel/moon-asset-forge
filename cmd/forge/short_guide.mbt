@@ -11,11 +11,11 @@ fn guide_short(file : String?) -> Json raise {
       "unchecked": ["project files", "dependencies"],
       "next": ["search", "--short", "关键词"],
       "provide": {
-        "关键词": "名称或做法。也可组合搜索，如 search --short 树 林地",
+        "关键词": "物件或做法，如 松树 林地。限定一类用 search --in 工具|资产|画风|渲染 [词]",
       },
       "model": ["mount", "--example"],
       "plan": ["land", "--example"],
-      "hint": "已有资产用 search --short 做法 --with ID 或 @文件。按 hits 的 next 取示例，另存为 FILE。layout FILE DIR 取点位，build FILE DIR 出模型。每稿用新目录。",
+      "hint": "按第一条 next 走。有稿用 guide --short FILE。layout FILE DIR 取点位，build FILE DIR 出模型。每稿用新目录。",
       "more": "docs/quick.md",
     }
   }
@@ -53,6 +53,10 @@ fn guide_short(file : String?) -> Json raise {
   let doc = read(path)
   guard doc is Object(m) else {
     raise @core.Invalid(path + ": expected JSON object")
+  }
+  if m.get("format") is Some(String(fmt)) &&
+    ["forge-art@1", "forge-render@1", "forge-scene@1"].contains(fmt) {
+    return guide_creator(path, doc)
   }
   if m.get("format") == Some("forge-record@1") {
     return short_record(path, doc)
@@ -128,7 +132,7 @@ fn guide_short(file : String?) -> Json raise {
     }
     ("recipe", ["locate", path, "--limit", "3"])
   }
-  {
+  let card : @core.Params = {
     "kind": kind,
     "status": "input",
     "currentInput": path,
@@ -137,6 +141,15 @@ fn guide_short(file : String?) -> Json raise {
     "next": next,
     "more": "docs/quick.md",
   }
+  if kind == "recipe" {
+    card["build"] = ["build", path, "NEW"]
+    card["hint"] = "NEW 换成新目录。用 search --in 画风 选画法。"
+    if m.get("refine") is Some(Array([_, ..])) {
+      card["draft"] = ["build", path, "DRAFT", "--draft"]
+      card["hint"] = "先用 draft 看占位，build 按 refine 换件。DRAFT、NEW 各用新目录。用 search --in 画风 选画法。"
+    }
+  }
+  Json::object(card)
 }
 
 ///|

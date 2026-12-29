@@ -2,6 +2,21 @@
 
 在项目根运行 `moon build --target native --debug`。以下 `forge` 指 `_build/native/debug/build/cmd/forge/forge.exe`。
 
+## 只看需要的一类
+
+直接运行 `forge` 获得短提示。传 `search --short 关键词` 自动选一类，或显式指定 `search --in 类名 [关键词]`。不填关键词时浏览该类。手头有稿用 `guide --short 路径`。旧版的 `search 关键词` 仍查原来的完整目录，保留旧脚本的结果格式。
+
+| 想做什么 | 查询 | 会拿到什么 |
+| --- | --- | --- |
+| 建模、批量排布或精修 | `search --in 工具 砌墙` | 算法、规则、流程或精度策略 |
+| 借用项目内容 | `search --in 资产 咖啡杯` | 单件、组合、预设、收录、做法或整份场景 |
+| 选画面主次和用色 | `search --in 画风 色块` | 造型取舍、视觉重点、配色 |
+| 决定如何画出来 | `search --in 渲染 三渲二` | 明暗分档、描边、阴影等实现 |
+
+短检索先分组再分页。旧的 `style` 卡按外观配方归入资产。找松树、找松树换季配方、找松树的排布，依次用 `松树`、`松树 换色`、`松树 林地`。没单独起名、只用于组装的子件从浏览页收起，完整 ID 仍可查，命中会带 `part`。精确名称优先于说明中的偶然提及。可以按 `--offset N` 翻页。
+
+**给自己的项目登记内容**　在项目根的 [scenes](../scenes/cafe@1.json)、[art](../art/dusk@1.json)、[render](../render/ink@1.json) 分目录放 `名称@版本.json`，每份沿用示例的 format、id、purpose 和 tags。场景只指向项目内的配方路径，画风写 shape、focus 与 palette，渲染写 effect 和 settings。目录索引只核对身份、元数据和基本结构，颜色或数值由实际预览时校验。无效条目计入 `invalidCards`。显式查画风或渲染时不扫描项目物件。查看[实际使用](quick.md#同一份稿的四个选择)。
+
 ## 先拿一份能改的草稿
 
 当前源码支持 `search --short`。从仓库根目录执行以下命令，输出路径选未使用的名字。第一条给候选，第二条是把首项的 `next` 逐个参数传回 CLI，第三条导出模型与布局。
@@ -42,7 +57,7 @@ forge layout external.json positions
 - 项目预设沿用自身与引用链上的名称、用途和标签。底层生成器的标签只进入完整检索。新素材把易用的短名写在 [about.tags](discovery.md)，即可参与组合和短语匹配。
 - 搜单词、带空格的两个词，或已知词能完整拆开的短句。可以试 `用蓝砖砌墙`。只有明确的排布动作和物件才会组合，存在多种物件时 `otherAssets` 给出复查命令。用 `--with` 指定确切资产。长句含未知词时，`trySeparately` 仅提供可单搜的线索。`full` 可回到原文字面检索。
 - 检索读目录元数据，`show RULE --example --with ...` 才校验资产、占地和实际布局。默认空间放不下时，矩形按单件占地与默认数量再估算一次。显式 `--size` 不会自动放大。墙用宽和高，其他矩形用宽和深，单位为米。路径改折线。与规则不兼容时会报错，例如松树缺少砌墙要求的堆叠尺寸。出稿后检查 `warnings`。外部网格留给宿主加载。
-- SDK 使用 `project.discover_short(query, book, terms=@project.creator_terms())` 和 `project.example_with(rule, asset, book, size=(2.4, 1.2))`。后者的 `asset` 为 JSON 字符串或单件对象，尺寸可省。项目可传自己的 `SearchTerms`，内含同义词、排布动作、代码物件名与连接词。示例见[检索测试](../tests/short_search_test.mbt)和[组合测试](../tests/example_with_test.mbt)。原检索与默认示例独立保留。
+- SDK 使用 `project.discover_short(query, book, terms=@project.creator_terms(), tools=@project.creator_tools(), section="工具")` 和 `project.example_with(rule, asset, book, size=(2.4, 1.2))`。后者的 `asset` 为 JSON 字符串或单件对象，尺寸可省。SDK 由调用方显式传入场景、画风和渲染的 JSON 数组 `profiles`。省略 section 则自动判断。项目可传自己的 `SearchTerms`，内含同义词、排布动作、代码物件名与连接词。示例见[检索测试](../tests/short_search_test.mbt)和[组合测试](../tests/example_with_test.mbt)。原检索与默认示例独立保留。
 
 ## 查看完整目录
 

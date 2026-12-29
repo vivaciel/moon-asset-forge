@@ -1,0 +1,100 @@
+///|
+/// Separate local catalogs. Explicit lookups should not depend on unrelated
+/// shelves, stale project recipes, or renderer availability.
+fn creator_profiles(
+  section : String,
+  issues : Array[String],
+) -> Array[Json] raise {
+  let docs = []
+  for pair in [("资产", "scenes"), ("画风", "art"), ("渲染", "render")] {
+    let (scope, dir) = pair
+    if (section != "auto" && scope != section) || !@fs.path_exists(dir) {
+      continue
+    }
+    if @fs.kind(dir, follow_symlink=false) != @fs.Directory {
+      issues.push(dir)
+      continue
+    }
+    let files = @fs.read_dir(dir).to_owned()
+    files.sort()
+    for file in files {
+      guard file.contains("@") && file.has_suffix(".json") else { continue }
+      let path = dir + "/" + file
+      try {
+        guard indexed_file(path, "creator") else { continue }
+        let doc = read(path)
+        let row = @recipe.creator_info(doc)
+        let kind = if dir == "scenes" { "scene" } else { dir }
+        guard row["kind"] == Json::string(kind) &&
+          row["id"] is String(id) &&
+          id + ".json" == file else {
+          raise @core.Invalid(path + ": creator version mismatch")
+        }
+        if row.get("recipe") is Some(String(source)) &&
+          !indexed_file(source, "scene") {
+          raise @core.Invalid(source + ": missing recipe")
+        }
+        docs.push(doc)
+      } catch {
+        _ => issues.push(path)
+      }
+    }
+  }
+  docs
+}
+
+///|
+fn guide_creator(path : String, doc : Json) -> Json raise {
+  let info = @recipe.creator_info(doc)
+  guard doc is Object(m) else { raise @core.Invalid("expected profile") }
+  if info.get("recipe") is Some(String(file)) {
+    guard indexed_file(file, "scene") else {
+      raise @core.Invalid(file + ": missing recipe")
+    }
+    return {
+      "kind": "scene",
+      "currentInput": file,
+      "scope": "recipe path only",
+      "unchecked": ["references", "layout"],
+      "next": ["build", file, "NEW", "--draft"],
+      "refine": ["build", file, "OTHER"],
+      "provide": { "NEW": "草稿目录" },
+      "hint": "编辑配方副本后用 refine 出细稿，OTHER 换新目录。search --in 画风 选画法。",
+      "more": "docs/quick.md",
+    }
+  }
+  let art = info["kind"] == "art"
+  let card : @core.Params = {
+    "kind": info["kind"],
+    "currentInput": path,
+    "scope": "static OBJ preview",
+    "unchecked": ["Python packages", "OBJ", "settings"],
+    "next": [
+      "python3",
+      "scripts/preview.py",
+      "OBJ",
+      if art {
+        "--art"
+      } else {
+        "--render"
+      },
+      path,
+      "--output",
+      "NEW.png",
+    ],
+    "provide": { "OBJ": "生成的 scene.obj", "NEW.png": "新图片路径" },
+    "hint": if art {
+      "可用 search --in 渲染 另选描边与光影，追加 --render 文件。"
+    } else {
+      "可追加 --art 画风文件。"
+    },
+    "more": "docs/quick.md",
+  }
+  if art {
+    card["shape"] = m["shape"]
+    card["focus"] = m["focus"]
+  } else {
+    card["effect"] = m["effect"]
+  }
+  Json::object(card)
+}

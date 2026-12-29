@@ -1,0 +1,7 @@
+{
+  "format": "forge-scene@1",
+  "id": "cafe@1",
+  "purpose": "咖啡馆室内，先摆吧台与四组桌椅，再换实物",
+  "tags": ["咖啡馆","咖啡店","店铺","场景","室内","咖啡馆草稿","咖啡馆精修","咖啡馆细化"],
+  "recipe": "examples/cafe.json"
+}
