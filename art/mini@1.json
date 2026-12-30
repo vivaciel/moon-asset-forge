@@ -1,0 +1,49 @@
+{
+  "format": "forge-art@1",
+  "id": "mini@1",
+  "purpose": "彩绘微缩，糖果色大面配浅亮边和冷色暗缝",
+  "tags": [
+    "画风",
+    "微缩",
+    "玩具",
+    "模型",
+    "彩绘",
+    "积木",
+    "奶油",
+    "可爱",
+    "治愈",
+    "玩偶屋",
+    "小镇"
+  ],
+  "shape": "错开高低轮廓，重复件只在少数地方改颜色。",
+  "focus": "让屋檐和把手内暗外亮，保持各个零件的颜色。",
+  "palette": {
+    "paper": "#bbdcdf",
+    "ink": "#355463",
+    "dark": "#365269",
+    "wood": "#d48152",
+    "ground": "#f6d691",
+    "leaf": "#459db1",
+    "red": "#ed6455",
+    "gold": "#ffbd4c",
+    "light": "#fff9df",
+    "shade": "#436780"
+  },
+  "print": {
+    "settings": {
+      "bands": 6,
+      "line": 0.19,
+      "dots": 0,
+      "grain": 0.01,
+      "shadow": 0.41,
+      "relief": 0.58
+    },
+    "source": 0.56,
+    "sky": [
+      "#76adb4",
+      "#61969d"
+    ],
+    "contact": 0.92,
+    "edgeLight": 0.32
+  }
+}

@@ -1,0 +1,45 @@
+{
+  "format": "forge-art@1",
+  "id": "pixel@1",
+  "purpose": "像素绘本，大格像素、有限色阶和亮色轮廓",
+  "tags": [
+    "画风",
+    "像素",
+    "像素画",
+    "绘本",
+    "像素风",
+    "复古",
+    "游戏",
+    "pixel"
+  ],
+  "shape": "把零碎小件并成几块，给细杆和线条留出能读清的宽度。",
+  "focus": "暖色亮面搭冷蓝阴影，缩小后仍能认出形状。",
+  "palette": {
+    "paper": "#ffeda7",
+    "ink": "#392648",
+    "dark": "#37304d",
+    "wood": "#d46a40",
+    "ground": "#ffc956",
+    "leaf": "#1f969a",
+    "red": "#f04b32",
+    "gold": "#ffaf17",
+    "light": "#fffbcf",
+    "shade": "#393e87"
+  },
+  "print": {
+    "settings": {
+      "bands": 3,
+      "line": 0.63,
+      "dots": 0,
+      "grain": 0,
+      "shadow": 0.67,
+      "relief": 0.31
+    },
+    "source": 0.42,
+    "pixel": 5,
+    "sky": [
+      "#ffc778",
+      "#ffe292"
+    ]
+  }
+}
