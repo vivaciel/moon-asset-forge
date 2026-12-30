@@ -80,7 +80,7 @@ def trace(directory, binary, route):
         return out
 
     if route == "wide":
-        call(0, "sed", "-n", r"/^## 单件精修/,/^## 写回前看整场/p;/ pack examples\/luggage.json /p", "SKILL.md")
+        call(0, "sed", "-n", r"/^## 单件精修/,/^## 写回前看整场/p;/ pack examples\/luggage.json /p", "docs/agent-reference.md")
     if route == "new":
         call(0, "forge", "help")
         selection = json.loads(call(1, "forge", "locate", RECIPE, "坐垫", "--labels", STORY,

@@ -1,8 +1,12 @@
 # 接手速查
 
-首次安装见[首页](../README.md#第一次运行)。按 [SKILL](../SKILL.md#先拿下一步) 设置可执行文件路径，以下 `forge` 代指 `"$forge"`。在目标项目目录运行 `forge guide --short`。找物件或做法用[短检索](search.md)，例如 `forge search 松树 林地`。已选物件可用 `forge search 砌墙 --with paving:blue@1`。手头有文件或目录就用 `forge guide --short PATH`，例如 `forge guide --short examples/weave.json`。
+[首次安装](../README.md#第一次运行) · [设置 forge 路径](../SKILL.md#先拿下一步) · [按需查用法](agent-reference.md)
 
-按 `provide` 替换作者需提供的值，再把 `next` 数组逐项传给 forge。搜索结果从 `hits` 选一条，再取它的 `next`。配方存为 FILE，`layout FILE DIR` 只出布局，`build FILE DIR` 同时出 OBJ，每稿用不同目录。以 `python3` 开头的数组直接运行。先看 `scope` 和 `unchecked`，按需读 `more`。路径含空格也保留为一个参数。
+- **从零开始**　搜 `forge search 松树 林地`。有单件就借摆法，如 `forge search 砌墙 --with paving:blue@1`。只想找一类看[短检索](search.md)。
+- **已有稿**　用 `forge guide --short 路径`，可以给配方、Forge OBJ、pack.json 或输出目录。想先试画面直接用现有输出。改造型回可编辑源。
+- **拿不准改哪里**　试 `forge search 提高完成度`。先在主视角缩小看。贴在一起先拉开空隙，转过来会穿帮再补实体。复查要保留的部位，够用就停。
+
+从 `hits` 选一项，按 `provide` 替换 `next` 中用到的值。将数组逐项传给 forge，以 `python3` 开头时直接运行。路径含空格也保留为一个参数。配方存为 FILE，`layout FILE DIR` 只出布局，`build FILE DIR` 同时出 OBJ。每稿用不同目录。`build` 和 `pack` 成功后的 `next` 可直接拿去预览。只要模型就到这里，导出本身无需 Python。
 
 ## 先占位再换成选好的物件
 
@@ -24,10 +28,12 @@ forge locate suitcase.json 锁扣中心
 
 ## 同一份稿的四个选择
 
-1. **起稿**　在仓库根运行 `forge search --in 资产 咖啡馆`，跟着首项的 `next` 运行 `forge guide --short scenes/cafe@1.json`。将提示中的 `currentInput` 复制为自己的配方。窗户和后墙已有细节，吧台、桌椅等先看占位。自己起形可搜 `forge search 起形`。
-2. **细化**　`forge guide --short examples/cafe.json` 给出 `draft` 与 `build`。在副本改摆位，按需写 [refine](refinement.md) 把占位换成已选实物，单个例外写入 edits。没有替换关系的配方不会自动长出细节。
-3. **定画风**　`forge search --in 画风` 只看项目的视觉方向。可以在起稿前就用 `forge guide --short art/dusk@1.json` 看形状取舍和重点。原有 `style` 调整材质和外观，用 `forge search --in 资产 外观` 查。
-4. **选渲染**　`forge search --in 渲染 描边`，用首项的 `next` 取预览命令。配色和画法可任选其一。预览用原 OBJ，所有源文件、摆位和实际颜色参数都保留。
+随时可以从其中一项开始。
+
+- **借画风**　`forge search --in 画风` 只看项目的视觉方向。起稿前就能用 `forge guide --short art/dusk@1.json` 看形状取舍和重点。原有 `style` 调整材质和外观，用 `forge search --in 资产 外观` 查。
+- **起形**　搜 `forge search --in 资产 咖啡馆`，用 `forge guide --short scenes/cafe@1.json` 取场景。复制 `currentInput` 指向的配方。窗户和后墙已有细节，吧台、桌椅等先看占位。自己起形可搜 `forge search 起形`。
+- **试光**　`forge search --in 渲染 描边`，从首项的 `next` 取预览命令。粗稿就能试，配色和光影可任选其一。只想出图可用已有 OBJ。要按 ID 保色或转镜头，直接给 `guide --short` 一份 pack.json，见[交互稿](look.md)。
+- **挑一处细化**　`forge guide --short examples/cafe.json` 给出 `draft` 与 `build`，也会指出首条 `edits`。在副本改摆位，按需用 [refine](refinement.md) 把占位换成已选实物。没有替换关系的配方不会自动长出细节。
 
 以下为仓库根的复现命令。两次构建可用作者的配方副本。最后一行可选，使用安装有 NumPy、trimesh、Pillow 的 Python 环境，依赖与[首页对照图](verification.md#重建首页图片)相同。
 
@@ -37,7 +43,7 @@ forge build examples/cafe.json out/fine
 python3 scripts/preview.py out/fine/scene.obj --art art/dusk@1.json --render render/ink@1.json --eye 0.52 0.78 1 --output out/dusk.png
 ```
 
-给预览加 `--compare out/fine/scene.obj`，同一机位左侧原色，右侧应用选项。对照草稿和细稿时把第一个 OBJ 换成草稿。静帧工具按顶点 RGB 的色系分配有限颜色，保留相近明度差。不会自动执行文字里的构图和改形要求，也无法按 ID 锁某个显色。光照分档、轮廓和网点只写入新 PNG。需要转动镜头或按 ID 保色见[交互稿](look.md)。在其他项目目录工作时，脚本路径要指向工具仓库，画风和渲染定义从当前项目读取。
+给预览加 `--compare out/fine/scene.obj`，同一机位左侧原色，右侧应用选项。对照草稿和细稿时把第一个 OBJ 换成草稿。静帧工具按顶点 RGB 的色系分配有限颜色，保留相近明度差。不会自动执行文字里的构图和改形要求，也无法按 ID 锁某个显色。光照分档、轮廓和网点只写入新 PNG。需要转动镜头或按 ID 保色见[交互稿](look.md)。在其他项目目录工作时，短入口沿用工具仓库的脚本路径，画风和渲染定义从当前项目读取。若只搬走可执行文件，按 `provide` 补脚本路径。
 
 **分开出图也要对齐**　相同的 `--eye` 只固定方向。若要在草稿、细稿间来回切换，可给两次命令传同一组 `--frame-with` 文件和方向。当前稿、对比稿和这些 OBJ 共同确定取景与阴影范围。作为取景参考的文件不会被画进去。三稿比较就把三份文件都列上。用新的 PNG 路径。
 
@@ -48,13 +54,13 @@ python3 scripts/preview.py out/fine/scene.obj --frame-with out/rough/scene.obj o
 
 ## 接手哪份稿
 
-- **从零开始**　在空项目可将 `forge mount --example` 或 `forge land --example` 的标准输出存为 JSON，交给短入口。配方先查三项，手工世界先查首区三项，全局计划推荐 `land PLAN --preflight`。预检在执行下一步时才发生。
+- **从零开始**　在空项目可将 `forge mount --example` 或 `forge land --example` 的标准输出存为 JSON，交给短入口。普通配方默认查三项，纯体块直接出当前造型，有换件表时提示占位，已有单件修改时可按首条 ID 核对。`firstEdit` 只摘录第一条的 ID 和显式三通道 `params.color`（若有），不代表全部修改或作者指定的保护项。手工世界先查首区三项，全局计划推荐 `land PLAN --preflight`。预检在执行下一步时才发生。
 - **试改目录**　先改 edit.json 和复看预览。带预览的参数试稿按提示给原包并采用。手工世界或换件走副本与核包。
 - **风格和精度**　带 `format` 的[风格卡和精度策略](creator-upgrades.md)可直接交给短入口。换风格后的目录会同时指向原稿副本与当前结果，`restyle` 用原稿另试一张卡，出包时自动带上邻近的材质表。世界目录先选区，区内单独出包使用局部坐标。保留世界变换用 `world-pack`。
 - **采用目录或记录**　`currentInput` 指记录中仍能打开的当前路径。普通配方用 result.json，计划用 plan.json。仅有记录、输入路径已失效时返回 null，可给 `rebuild` 新输入。路径相同不保证内容相同。只在 `ok`、`complete` 同为 true 且有 `record` 时续接。
 - **Atlas 目录**　索引走 overview，草稿走 verify。目录里的 world.json 和 plan.json 沿用同一提示。当前计划是快照，草稿还需全量复核。找不到工具脚本时将 ATLAS_PY 换成工具仓库内 scripts/atlas.py 的路径。
 
-短入口只读指定 JSON 和必要的同目录标记。采用记录核对摘要、轮次和相邻采用报告，Atlas 只读 root 和 overview 并核对概览摘要。它不会发现整个项目、重演规划、布局或绘制，也无法推断外部脚本。缺依赖、同名路径内容变化或分区损坏仍可能在下一步报错。常规短路径测试每条上限 1,024 UTF-8 字节，长路径完整返回。
+短入口只读指定 JSON 和必要的关联文件。场景卡读取目标配方，包只读清单，OBJ 只认路径。采用记录核对摘要、轮次和相邻采用报告，Atlas 只读 root 和 overview 并核对概览摘要。它不会发现整个项目、重演规划、布局或绘制，也无法推断外部脚本。缺依赖、同名路径内容变化或分区损坏仍可能在下一步报错。常规短路径测试每条上限 1,024 UTF-8 字节，长路径完整返回。
 
 ## 按需详查
 

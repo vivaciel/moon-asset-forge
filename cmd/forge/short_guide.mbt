@@ -1,4 +1,9 @@
 ///|
+fn creation_hint() -> String {
+  "按需跳步。先看主体、主视角和要保留的地方。起形抓轮廓和空隙，粗稿可试画风与光影。挑重点细化，同机位复看。"
+}
+
+///|
 /// Recognize the input only. Never discover libraries, sample a rule or
 /// reconstruct scenes to offer a next step.
 fn guide_short(file : String?) -> Json raise {
@@ -6,16 +11,16 @@ fn guide_short(file : String?) -> Json raise {
     return {
       "kind": "project",
       "status": "start",
+      "hint": creation_hint() + " 有稿用 guide --short 路径。",
       "currentInput": null,
       "scope": "entry only",
       "unchecked": ["project files", "dependencies"],
       "next": ["search", "--short", "关键词"],
       "provide": {
-        "关键词": "物件或做法，如 松树 林地。限定一类用 search --in 工具|资产|画风|渲染 [词]",
+        "关键词": "如 松树 林地、提高完成度、出图。只查一类用 search --in 工具|资产|画风|渲染",
       },
       "model": ["mount", "--example"],
       "plan": ["land", "--example"],
-      "hint": "按第一条 next 走。有稿用 guide --short FILE。layout FILE DIR 取点位，build FILE DIR 出模型。每稿用新目录。",
       "more": "docs/quick.md",
     }
   }
@@ -24,6 +29,9 @@ fn guide_short(file : String?) -> Json raise {
   }
   if @fs.is_dir(path) {
     return short_directory(path)
+  }
+  if path.to_lower().has_suffix(".obj") && @fs.is_file(path) {
+    return short_obj(path, paired=false)
   }
   // A generated input may still be a local draft or an unresolved candidate.
   // Look up its owner before reading a potentially large plan or world.
@@ -53,6 +61,9 @@ fn guide_short(file : String?) -> Json raise {
   let doc = read(path)
   guard doc is Object(m) else {
     raise @core.Invalid(path + ": expected JSON object")
+  }
+  if m.contains("packVersion") {
+    return short_pack(path, doc)
   }
   if m.get("format") is Some(String(fmt)) &&
     ["forge-art@1", "forge-render@1", "forge-scene@1", "forge-branches@1"].contains(
@@ -94,7 +105,7 @@ fn guide_short(file : String?) -> Json raise {
   }
   guard m.get("format") == Some(1) && m.get("seed") is Some(Number(_, ..)) else {
     raise @core.Invalid(
-      path + ": expected recipe, plan, world or adoption record",
+      path + ": expected recipe, plan, world, adoption record or pack",
     )
   }
   let is_scene = m.get("assets") is Some(Array(_)) &&
@@ -144,13 +155,167 @@ fn guide_short(file : String?) -> Json raise {
     "more": "docs/quick.md",
   }
   if kind == "recipe" {
-    card["build"] = ["build", path, "NEW"]
-    card["hint"] = "NEW 换成新目录。用 search --in 画风 选画法。"
-    if m.get("refine") is Some(Array([_, ..])) {
-      card["draft"] = ["build", path, "DRAFT", "--draft"]
-      card["hint"] = "改 scene 的 position 和 yaw（度），draft 看占位，build 按 refine 换件。DRAFT、NEW 各用新目录。locate FILE 部位 查单件。search --in 画风 选画法。"
+    recipe_steps(card, path, m, scene=false)
+  }
+  Json::object(card)
+}
+
+///|
+/// The replacement table and local overrides are author intent. A scan of
+/// the source does not resolve assets, prove IDs exist or evaluate geometry.
+fn recipe_steps(
+  card : @core.Params,
+  path : String,
+  m : @core.Params,
+  scene~ : Bool,
+) -> Unit {
+  let swaps = m.get("refine") is Some(Array([_, ..]))
+  let build : Json = ["build", path, "NEW"]
+  if !scene {
+    card["build"] = build
+  }
+  if scene && swaps {
+    // Preserve the original scene shortcut and its two distinct destinations.
+    card["next"] = ["build", path, "NEW", "--draft"]
+    card["refine"] = ["build", path, "OTHER"]
+    card["provide"] = { "NEW": "新草稿目录" }
+    card["hint"] = "改配方副本的 position 和 yaw（度）。先看占位，或用 refine 直接出实物，OTHER 换新目录。"
+  } else if swaps {
+    let draft : Json = ["build", path, "DRAFT", "--draft"]
+    card["draft"] = draft
+    card["next"] = draft
+    card["provide"] = { "DRAFT": "新草稿目录" }
+    card["hint"] = "改副本的 position 和 yaw（度）。draft 看占位，build 按 refine 换件。可直接出实物，各用新目录。"
+  } else {
+    let blocks = m.get("assets") is Some(Array(assets)) &&
+      !assets.is_empty() &&
+      assets
+      .iter()
+      .all(a => {
+        a is Object(asset) && asset.get("source") == Some("forge/block@1")
+      })
+    if scene || blocks {
+      card["next"] = build
+      card["provide"] = { "NEW": "新目录" }
+    }
+    card["hint"] = if blocks {
+      "没有换件表。改体块的 size、position 和 yaw（度）看比例。想换实物可搜「物件名 占位」，也可保留色块。"
+    } else {
+      "没有换件表。build 直接出当前造型，NEW 用新目录。只改一处用 locate 配方 部位，想试画法可搜 提高完成度。"
     }
   }
+  if m.get("edits") is Some(Array(edits)) &&
+    edits is [Object(first), ..] &&
+    first.get("id") is Some(String(id)) {
+    card["editCount"] = Json::number(edits.length().to_double())
+    let edit : @core.Params = { "id": id }
+    if first.get("params") is Some(Object(params)) &&
+      params.get("color")
+      is Some(Array([Number(_, ..), Number(_, ..), Number(_, ..)])) {
+      edit["color"] = params["color"]
+    }
+    card["firstEdit"] = Json::object(edit)
+    let inspect : Json = ["locate", path, "--id", id]
+    if scene {
+      card["inspect"] = inspect
+    } else {
+      card["next"] = inspect
+      card.remove("provide")
+      card["hint"] = if swaps {
+        "next 查第一处 edits。也可改 position 和 yaw（度），draft 看占位，build 按 refine 换件。各用新目录。"
+      } else {
+        "next 查第一处 edits。按 ID 更新副本，保留其他字段。build 直接出当前造型，NEW 用新目录。"
+      }
+    }
+  }
+}
+
+///|
+/// Reuse the same optional preview on export and on re-entry. A profile
+/// may use the short relative name only when it points to the tool's script.
+fn preview_script(
+  provide : @core.Params,
+  viewer~ : Bool,
+  relative~ : Bool = false,
+) -> String {
+  let (path, key) = if viewer {
+    ("scripts/inspector/preview_pack.py", "VIEWER_PY")
+  } else {
+    ("scripts/preview.py", "PREVIEW_PY")
+  }
+  let script = short_script(path, key)
+  if script == key {
+    provide[key] = Json::string("工具仓库内 " + path + " 的路径")
+  }
+  if relative &&
+    (
+      script == "./" + path ||
+      (@env.current_dir() is Some(cwd) && script == cwd + "/" + path)
+    ) {
+    return path
+  }
+  script
+}
+
+///|
+fn obj_preview(card : @core.Params, obj : String) -> Unit {
+  let provide : @core.Params = { "NEW.png": "新图片路径" }
+  let script = preview_script(provide, viewer=false)
+  card["next"] = ["python3", script, obj, "--output", "NEW.png"]
+  card["provide"] = Json::object(provide)
+}
+
+///|
+fn short_obj(obj : String, paired~ : Bool) -> Json {
+  let card : @core.Params = {
+    "kind": "build",
+    "status": "output",
+    "currentInput": null,
+    "scope": if paired {
+      "layout.json and scene.obj paths only"
+    } else {
+      "OBJ path only"
+    },
+    "unchecked": ["layout", "geometry", "Python packages"],
+    "hint": "Forge 顶点色 OBJ。试光用 search --in 渲染。并排看加 --compare 另一稿.obj，分开出图用 --frame-with 统一取景。改形回配方，按 ID 保色用 pack。预览需 NumPy、Pillow、trimesh。",
+    "more": "docs/quick.md",
+  }
+  obj_preview(card, obj)
+  Json::object(card)
+}
+
+///|
+fn pack_preview(card : @core.Params, path : String) -> Unit {
+  let provide : @core.Params = {
+    "THREE": "three-0.174.0.tgz 路径",
+    "NEW.html": "新网页路径",
+  }
+  let script = preview_script(provide, viewer=true)
+  card["next"] = ["python3", script, path, "--three", "THREE", "-o", "NEW.html"]
+  card["provide"] = Json::object(provide)
+  card["hint"] = "可转动看剪影，或加 --render 渲染文件。用 --art 画风文件 时可加 --keep ID 保留指定件底色，光影仍会变化。"
+}
+
+///|
+fn short_pack(path : String, doc : Json) -> Json raise {
+  guard doc is Object(m) &&
+    m.get("packVersion") == Some(1) &&
+    m.get("rotation") == Some("XYZW") &&
+    m.get("unit") == Some("m") &&
+    m.get("meshes") is Some(Object(_)) &&
+    m.get("materials") is Some(Object(_)) &&
+    m.get("instances") is Some(Array(_)) else {
+    raise @core.Invalid(path + ": expected a Forge pack manifest")
+  }
+  let card : @core.Params = {
+    "kind": "pack",
+    "status": "output",
+    "currentInput": null,
+    "scope": "manifest shape only",
+    "unchecked": ["meshes", "bindings", "viewer dependencies"],
+    "more": "docs/look.md",
+  }
+  pack_preview(card, path)
   Json::object(card)
 }
 
@@ -197,29 +362,19 @@ fn short_directory(dir : String, entry? : String) -> Json raise {
       let obj = base + "scene.obj"
       if !["input.json", "report.json", "style.json", "edit.json", "atlas"]
         .iter()
-        .any(name => @fs.path_exists(base + name)) &&
-        (@fs.is_file(base + "layout.json") catch { _ => false }) &&
-        (@fs.is_file(obj) catch { _ => false }) {
-        let script = short_script("scripts/preview.py", "PREVIEW_PY")
-        let provide : @core.Params = { "NEW.png": "新图片路径" }
-        if script == "PREVIEW_PY" {
-          provide["PREVIEW_PY"] = "工具仓库内 scripts/preview.py 的路径"
+        .any(name => @fs.path_exists(base + name)) {
+        if (@fs.is_file(base + "layout.json") catch { _ => false }) &&
+          (@fs.is_file(obj) catch { _ => false }) {
+          return short_obj(obj, paired=true)
         }
-        return {
-          "kind": "build",
-          "status": "output",
-          "currentInput": null,
-          "scope": "layout.json and scene.obj paths only",
-          "unchecked": ["layout", "geometry", "Python packages"],
-          "next": ["python3", script, obj, "--output", "NEW.png"],
-          "provide": Json::object(provide),
-          "hint": "改形请回到作者的源配方，另选新目录 build。预览需 NumPy、Pillow 和 trimesh。",
-          "more": "docs/quick.md",
+        let manifest = base + "pack.json"
+        if (@fs.is_file(manifest) catch { _ => false }) {
+          return short_pack(manifest, read(manifest))
         }
       }
       raise @core.Invalid(
         dir +
-        ": expected trial, record, style, atlas or build directory (layout.json + scene.obj)",
+        ": expected trial, record, style, atlas, pack or build directory (layout.json + scene.obj)",
       )
     }
     _ => raise @core.Invalid(dir + ": ambiguous guide directory")

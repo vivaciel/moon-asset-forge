@@ -24,6 +24,9 @@ fn export_pack(
     "reused": pack.reused,
     "warnings": scene.warnings,
   }
+  if report is Object(fields) {
+    pack_preview(fields, path)
+  }
   println(report.stringify(escape_slash=false))
 }
 

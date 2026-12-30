@@ -349,6 +349,19 @@ fn locate(
   if found.result is Object(r) && q.get("style") is Some(path) {
     r["style"] = path
   }
+  if dest is None &&
+    details is None &&
+    found.result is Object(r) &&
+    r.get("zone") is Some(Null) &&
+    !r.contains("hint") {
+    match r.get("status") {
+      Some(String("multiple")) =>
+        r["hint"] = "加 --in 区域或父件名 缩小范围，或用 --id 精确查看。edited 为 true 表示已有单件修改。"
+      Some(String("none")) if !q.contains("id") =>
+        r["hint"] = "试物件名或部位名。颜色描述可能没写进名称，guide --short 配方 可查看首条 edits。"
+      _ => ()
+    }
+  }
   // Keep the saved hit stable. Only sparse overrides belong in edits, and
   // an abbreviated numeric array from --brief is not a usable parameter.
   if !members &&

@@ -75,7 +75,7 @@ done
 
 [咖啡馆](../examples/cafe.json) 只有 9 个顶层摆位。四组桌椅共用一种排法，靠窗一组加花瓶，左侧坐垫单独改黄。[电车街](../worlds/district/world.json) 把相同桌椅搬到街边，24 区只精修其中两区。每个场景用一份配方导出前后对照，上图由实际 OBJ 重建。详见[独立验收](independent-review.md)。
 
-从 [Agent 指南](../SKILL.md) 的最小配方上手。另见[检索与登记](discovery.md)、[白盒、精修和实时检查](refinement.md)、[写自己的生成器](authoring.md)及[分区流程](world.md)。旧版[星盘、灯具和路段](workflow.md)仍可使用。[旅行箱](../examples/luggage.json) 展示共享造型和单件材质。[双岸街区验收](game-review.md)记录了更大规模的布局和检查器实测。
+从[最小配方](agent-reference.md#从白盒到精修)上手。另见[检索与登记](discovery.md)、[白盒、精修和实时检查](refinement.md)、[写自己的生成器](authoring.md)及[分区流程](world.md)。旧版[星盘、灯具和路段](workflow.md)仍可使用。[旅行箱](../examples/luggage.json) 展示共享造型和单件材质。[双岸街区验收](game-review.md)记录了更大规模的布局和检查器实测。
 
 ## 从海边小镇到雪山观测站
 

@@ -68,6 +68,10 @@ fn trial_next(dir : String, context : @core.Params) -> Json {
 fn guide(book : @core.Catalog, file : String?) -> Unit raise {
   let mut initial = None
   if file is Some(path) {
+    if path.to_lower().has_suffix(".obj") && @fs.is_file(path) {
+      println(short_obj(path, paired=false).stringify(escape_slash=false))
+      return
+    }
     let entry = if @fs.is_dir(path) {
       if @fs.path_exists(path + "/record.json") {
         path + "/record.json"
@@ -90,14 +94,17 @@ fn guide(book : @core.Catalog, file : String?) -> Unit raise {
         println(hint.stringify(escape_slash=false))
         return
       } else {
-        raise @core.Invalid(
-          "expected a record, trial directory, plan, recipe or world",
-        )
+        println(short_directory(path).stringify(escape_slash=false))
+        return
       }
     } else {
       path
     }
     let doc = read(entry)
+    if doc is Object(m) && m.contains("packVersion") {
+      println(short_pack(entry, doc).stringify(escape_slash=false))
+      return
+    }
     if doc is Object(m) && m.get("format") == Some("forge-record@1") {
       return guide_record(entry, doc)
     }
@@ -123,7 +130,7 @@ fn guide(book : @core.Catalog, file : String?) -> Unit raise {
     "methods": method_index(issues).length(),
     "mount": "mount 短用法，mount --example | frames FILE ID 0.2 0.8 | docs/mount.md",
     "surface": "surface --example | surface FILE ID U V | docs/surface.md",
-    "style": "search 画风 | style FILE CARD NEW | docs/style.md",
+    "style": "search --in 资产 外观 | style FILE CARD NEW | docs/style.md",
     "detail": "detail FILE NEW --style STYLE --level far | docs/detail-level.md",
     "atlas": "python3 scripts/atlas.py index PLAN NEW | overview NEW | query NEW --near X Z R | edit NEW DRAFT --id ID --params @PATCH | diff NEW DRAFT --local | verify DRAFT FULL | impact NEW --road ID | update NEW PLAN NEXT [--full] | diff NEW AFTER (docs/atlas.md)",
     "reusePlan": "method-save FILE NAME@VERSION [--freeze] | method NAME@VERSION | method-use NAME@VERSION NEW [@PATCH]",

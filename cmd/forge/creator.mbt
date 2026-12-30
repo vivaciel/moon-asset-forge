@@ -58,6 +58,13 @@ fn guide_creator(path : String, doc : Json) -> Json raise {
   let info = @recipe.creator_info(doc)
   guard doc is Object(m) else { raise @core.Invalid("expected profile") }
   if info["kind"] == "tool" {
+    let provide : @core.Params = {
+      "FILE": "含 forge/tree@1.0.0 的配方，如 examples/vegetation.json",
+      "NEW": "新目录",
+      "THREE": "three-0.174.0.tgz",
+      "NEW.html": "新网页",
+    }
+    let viewer = preview_script(provide, viewer=true, relative=true)
     return {
       "kind": "tool",
       "currentInput": path,
@@ -65,15 +72,10 @@ fn guide_creator(path : String, doc : Json) -> Json raise {
       "unchecked": ["source version", "Node", "Three.js", "budget"],
       "next": ["pack", "FILE", "NEW"],
       "viewer": [
-        "python3", "scripts/inspector/preview_pack.py", "NEW/pack.json", "--three",
-        "THREE", "--branches", path, "-o", "NEW.html",
+        "python3", viewer, "NEW/pack.json", "--three", "THREE", "--branches", path,
+        "-o", "NEW.html",
       ],
-      "provide": {
-        "FILE": "含 forge/tree@1.0.0 的配方，如 examples/vegetation.json",
-        "NEW": "新目录",
-        "THREE": "three-0.174.0.tgz",
-        "NEW.html": "新网页",
-      },
+      "provide": Json::object(provide),
       "hint": "可选近景分枝。生成时需 Node 与 three@0.188.0。只替换预览网格，保留原包。",
       "more": "docs/branches.md",
     }
@@ -82,46 +84,50 @@ fn guide_creator(path : String, doc : Json) -> Json raise {
     guard indexed_file(file, "scene") else {
       raise @core.Invalid(file + ": missing recipe")
     }
-    return {
+    guard read(file) is Object(source) &&
+      source.get("scene") is Some(Array(_)) &&
+      source.get("assets") is Some(Array(_)) &&
+      !source.contains("zones") else {
+      raise @core.Invalid(file + ": expected a scene recipe")
+    }
+    let card : @core.Params = {
       "kind": "scene",
       "currentInput": file,
-      "scope": "recipe path only",
-      "unchecked": ["references", "layout"],
-      "next": ["build", file, "NEW", "--draft"],
-      "refine": ["build", file, "OTHER"],
-      "provide": { "NEW": "草稿目录" },
-      "hint": "编辑配方副本后用 refine 出细稿，OTHER 换新目录。search --in 画风 选画法。",
+      "scope": "recipe fields only",
+      "unchecked": ["references", "layout", "geometry"],
       "more": "docs/quick.md",
     }
+    recipe_steps(card, file, source, scene=true)
+    return Json::object(card)
   }
   let art = info["kind"] == "art"
-  let flag = if art { "--art" } else { "--render" }
-  let card : @core.Params = {
-    "kind": info["kind"],
-    "currentInput": path,
-    "scope": "profile only",
-    "unchecked": ["Python packages", "OBJ", "settings"],
-    "next": [
-      "python3", "scripts/preview.py", "OBJ", flag, path, "--output", "NEW.png",
-    ],
-    "hint": if art {
-      "可用 search --in 渲染 另选光影。viewer 可用 --keep ID 保色。"
-    } else {
-      "可追加 --art 画风文件。"
-    },
-    "more": "docs/look.md",
-  }
-  card["viewer"] = [
-    "python3", "scripts/inspector/preview_pack.py", "PACK", "--three", "THREE", flag,
-    path, "-o", "NEW.html",
-  ]
-  card["provide"] = {
+  let provide : @core.Params = {
     "OBJ": "scene.obj",
     "NEW.png": "新图片",
     "PACK": "pack.json",
     "THREE": "three-0.174.0.tgz",
     "NEW.html": "新网页",
   }
+  let preview = preview_script(provide, viewer=false, relative=true)
+  let viewer = preview_script(provide, viewer=true, relative=true)
+  let flag = if art { "--art" } else { "--render" }
+  let card : @core.Params = {
+    "kind": info["kind"],
+    "currentInput": path,
+    "scope": "profile only",
+    "unchecked": ["Python packages", "OBJ", "settings"],
+    "next": ["python3", preview, "OBJ", flag, path, "--output", "NEW.png"],
+    "hint": if art {
+      "起形可先借 shape 和 focus。光影另用 search --in 渲染。viewer 加 --keep ID 只保底色。"
+    } else {
+      "草稿也能试光。可加 --art 画风文件，或用 --frame-with 另一稿.obj 统一取景。"
+    },
+    "more": "docs/look.md",
+  }
+  card["viewer"] = [
+    "python3", viewer, "PACK", "--three", "THREE", flag, path, "-o", "NEW.html",
+  ]
+  card["provide"] = Json::object(provide)
   if art {
     card["shape"] = m["shape"]
     card["focus"] = m["focus"]

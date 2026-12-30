@@ -103,6 +103,10 @@ fn dispatch(args : Array[String], details : ReplyFile?) -> Unit raise {
       }
       show_method(m, book, saved)
     }
+    [_, "guide", "--help"] | [_, "guide", "--short", "--help"] =>
+      println(
+        "guide --short [路径] 接手配方、场景、OBJ、pack.json 或输出目录。按 provide 替换 next 里的占位词。python3 开头的预览命令可直接运行，也可跳过。guide [FILE] 详查项目和输入。",
+      )
     [_, "guide", "--short"] =>
       println(guide_short(None).stringify(escape_slash=false))
     [_, "guide", "--short", path] =>
@@ -125,14 +129,15 @@ fn dispatch(args : Array[String], details : ReplyFile?) -> Unit raise {
     [_, "slots", ..] =>
       raise @core.Invalid("slots --example | slots FILE BATCH")
     [_, "--help"] => {
+      println(creation_hint())
       println(
-        "forge search 关键词 [做法]　如 search 松树 林地。跟随 next 取配方。",
+        "forge search 关键词 [做法]　如 search 松树 林地、search 提高完成度。",
       )
       println(
         "forge search --in 工具|资产|画风|渲染 [关键词]　只查一类。",
       )
       println(
-        "forge guide --short FILE　从已有稿继续。forge help 查看完整用法。",
+        "forge guide --short 路径　接手配方、OBJ 或包。forge help 查看完整用法。",
       )
     }
     [_, "help"] | [_, "locate", "--help"] => locate_help()
@@ -144,7 +149,7 @@ fn dispatch(args : Array[String], details : ReplyFile?) -> Unit raise {
       ) => short_search(book, text, flags)
     [_, "search", "--help"] | [_, "search", "--short", "--help"] =>
       println(
-        "search 关键词 [做法]。限定一类用 search --in 工具|资产|画风|渲染 [关键词]。用 --with ID|@FILE 指定排布对象。--offset N 翻页。旧版完整目录用 search --full 关键词。",
+        "search 关键词 [做法]，也可搜 太平、太碎、出图。限定一类用 search --in 工具|资产|画风|渲染 [关键词]。用 --with ID|@FILE 指定排布对象。--offset N 翻页。旧版完整目录用 search --full 关键词。",
       )
     [_, "show", "--help"] =>
       println(
@@ -154,7 +159,7 @@ fn dispatch(args : Array[String], details : ReplyFile?) -> Unit raise {
       let result = if op == "layout" {
         "layout.json（含位置、旋转、缩放、种子）"
       } else {
-        "layout.json 和 scene.obj（需网格）"
+        "layout.json 和 scene.obj。--draft 保留占位，next 是可选预览命令"
       }
       println(
         op +
@@ -570,6 +575,16 @@ fn dispatch(args : Array[String], details : ReplyFile?) -> Unit raise {
           let path = dir + "/scene.obj"
           @fs.write_string_to_file(path, @recipe.export_obj(mesh))
           report["obj"] = Json::string(path)
+          obj_preview(report, path)
+          report["hint"] = "预览可选。加 --compare 另一稿.obj 同机位对照，或用 search --in 渲染 试光。"
+          if draft {
+            if data is Object(m) && m.get("refine") is Some(Array([_, ..])) {
+              report["refine"] = ["build", file, "NEW"]
+              report["hint"] = "可先试光看轮廓。要换实物用 refine，NEW 换新目录。"
+            } else {
+              report["hint"] = "没有换件表，去掉 --draft 不会自动补细节。可先试光，或搜 提高完成度。"
+            }
+          }
         }
       }
       if op != "check" {

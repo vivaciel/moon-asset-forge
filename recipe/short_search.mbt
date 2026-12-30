@@ -339,6 +339,17 @@ pub fn Project::discover_short(
   let mut selected = with_asset
   let scope = if with_asset is Some(_) { Rules } else { All }
   let mut groups = self.short_groups(rows, words, scope, aliases)
+  // Keep exact assets, user tags, explicit IDs and selected rules in charge.
+  // No extra entries are added to the four browsable catalogs.
+  if with_asset is None &&
+    requested == "auto" &&
+    words is [word] &&
+    creation_advice(word, offset) is Some(tips) &&
+    !groups.any(g => {
+      match_quality(g.first.row, g.first.id, words) is Some(q) && q <= 1
+    }) {
+    return tips
+  }
   let mut alternatives = None
   let clues = []
   let mut parts = words
@@ -470,7 +481,16 @@ pub fn Project::discover_short(
     },
   }
   if domain == "资产" && total > 0 && groups[0].first.is_unit() {
-    result["hint"] = "要占位用 show ID [ID ...] --draft。yaw 用度。存成 FILE，按 guide --short FILE 出两稿。"
+    result["hint"] = "要占位用 show ID [ID ...] --draft。yaw 用度。存成 FILE，按需用 guide --short FILE 接着改。"
+  }
+  if domain == "工具" && total > 0 && selected is None {
+    if [
+        "起形", "快速起形", "起稿", "草稿", "粗模", "白盒", "占位",
+      ].contains(needle) {
+      result["hint"] = "自由起形可直接改体块。已知实物可搜「物件名 占位」自带换件表。重复物搜「物件名 摆法」。"
+    } else if ["细化", "精修", "换件"].contains(needle) {
+      result["hint"] = "FILE 填当前配方。已有 refine 可直接换件，只动一处用 locate FILE 部位。想找画面取舍可搜 提高完成度。"
+    }
   }
   if selected is Some(_) && total > 0 {
     result["hint"] = "用 next 校验所选资产并取配方。矩形可追加 --size 宽 深，墙用宽 高。路径改 spaces 里的 points。"
