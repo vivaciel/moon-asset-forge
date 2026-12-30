@@ -231,7 +231,7 @@ globalThis.fetch = async (url, options) => {
     requests()
     # Change just the look, retaining one OBJ and its saved camera.
     before = (work/'松/scene.obj').read_bytes()
-    names = 'cel mineral mini noir pixel silhouette wash woodcut'.split()
+    names = 'cel mineral mini noir pixel silhouette wash'.split()
     images = set()
     for name in names:
         assert not run('build','松',name,'--like','松','--art',name+'@1')['rebuilt']

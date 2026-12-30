@@ -50,7 +50,7 @@ function portablePreview(job, picked) {
 
   function finish(spec) {
     if (spec === undefined) return {};
-    const weights=['source','blend','separation','height','contact','edgeLight','cut','brush','valley','defocus'];
+    const weights=['source','blend','separation','height','contact','edgeLight','fiber','pigment','glow','haze','brush','valley','defocus'];
     const keys=['settings','sky','layers','pixel',...weights];
     if (!spec || typeof spec!=='object' || Object.keys(spec).some(k=>!keys.includes(k)) ||
         weights.some(k=>k in spec && !(Number.isFinite(spec[k]) && spec[k]>=0 && spec[k]<=1)) ||
@@ -349,6 +349,65 @@ function portablePreview(job, picked) {
     }
   }
 
+  // A repeatable lattice for paper fibres and marks anchored to the mesh.
+  // Use the same integer permutation as the NumPy renderer.
+  const lattice=Float32Array.from({length:65536},(_,i)=>{
+    let a=Math.imul(i^(i>>>7),0x45d9f3b);
+    a=Math.imul(a^(a>>>16),0x45d9f3b);
+    return ((a^(a>>>16))>>>0)/2147483648-1;
+  });
+  function noise(x,y) {
+    const a=Math.floor(x), b=Math.floor(y);
+    const i=a&255, j=(a+1)&255, k=(b&255)*256, l=((b+1)&255)*256;
+    const u=x-a, v=y-b;
+    return (lattice[k+i]*(1-u)+lattice[k+j]*u)*(1-v)+(lattice[l+i]*(1-u)+lattice[l+j]*u)*v;
+  }
+
+  // The support is visible on bare paper too. Light from behind is
+  // interrupted by broad clouds, with finer diffusion on the far plane.
+  function ground(x,y,w,style) {
+    const u=x/w, v=y/w;
+    let light=0;
+    if (style.fiber) {
+      const flecks=noise(u*521,v*514)+.6*noise(u*1251,v*1148);
+      const thread=noise(u*14,v*570)+noise(u*622,v*21);
+      light=style.fiber*(22*flecks+10*thread+11*noise(u*22,v*33)+8*noise(u*86,v*62));
+    }
+    if (style.haze) {
+      const fog=noise(6*u,2*v)+.31*noise(16*u,7*v)+.13*noise(31*u,19*v);
+      const distance=(u-.63)**2+(v-.41)**2;
+      light+=style.haze*(47*fog-171*distance+12*noise(841*u,822*v));
+    }
+    return light;
+  }
+
+  // Collect only visible light sources. Scatter from a small irradiance
+  // grid so a covered window cannot glow through the roof that hides it.
+  function scatter(pixels,w,h,ids,gain) {
+    const step=Math.max(1,Math.round(w/200));
+    const cols=Math.ceil(w/step), rows=Math.ceil(h/step);
+    const field=new Float32Array(cols*rows);
+    for (let k=0;k<ids.length;k++) {
+      if (ids[k]<0) continue;
+      const energy=Math.min(1,(pixels[3*k]+pixels[3*k+1]-338)/100);
+      if (energy>0) field[Math.floor(k%w/step)+Math.floor(k/w/step)*cols]+=energy/(step*step);
+    }
+    const light=new Float32Array(field.length);
+    for(let k=0;k<field.length;k++) if(field[k]) {
+      const x=k%cols,y=Math.floor(k/cols);
+      for(let b=Math.max(-9,-y);b<=Math.min(9,rows-1-y);b++)
+        for(let a=Math.max(-9,-x);a<=Math.min(9,cols-1-x);a++)
+          light[k+b*cols+a]+=field[k]*.42/(1+.37*(a*a+b*b))**2;
+    }
+    for(let k=0;k<ids.length;k++) {
+      const x=Math.max(0,(k%w+.5)/step-.5), y=Math.max(0,(Math.floor(k/w)+.5)/step-.5);
+      const i=Math.floor(x), j=Math.floor(y), u=x-i, v=y-j;
+      const a=j*cols+i, b=j*cols+Math.min(i+1,cols-1), d=j+1<rows?cols:0;
+      const f=(light[a]*(1-u)+light[b]*u)*(1-v)+(light[a+d]*(1-u)+light[b+d]*u)*v;
+      if (f>0) for (let c=0;c<3;c++) pixels[3*k+c]+=(255-pixels[3*k+c])*gain*f/(1+f);
+    }
+  }
+
   function render(obj, {paint,settings,style}, offset, report) {
     const {mist,mask}=layers(obj,report);
     // Pixel art samples actual faces, their normals and light visibility on
@@ -374,11 +433,12 @@ function portablePreview(job, picked) {
     const pixels=new Uint8ClampedArray(w*h*3);
     for (let k=0;k<ids.length;k++) {
       const i=ids[k], a=3*k;
+      const texture=style.fiber || style.haze ? ground(k%w,Math.floor(k/w),w,style) : 0;
       if (i<0) {
         if (!style.sky) { pixels[a]=paper[0]; pixels[a+1]=paper[1]; pixels[a+2]=paper[2]; continue; }
         const y=2*Math.floor(k/w)/h-1, x=2*(k%w)/w-1;
         const top=style.sky[0], end=style.sky[y<0 ? 0 : 1], side=.24*x*x*(1-y*y);
-        for(let j=0;j<3;j++) pixels[a+j]=paper[j]+(end[j]-paper[j])*y*y+(top[j]-paper[j])*side;
+        for(let j=0;j<3;j++) pixels[a+j]=paper[j]+(end[j]-paper[j])*y*y+(top[j]-paper[j])*side+texture;
         continue;
       }
       const [p,q,r]=obj.faces[i], b=u[k], c=v[k], t=1-b-c;
@@ -390,18 +450,26 @@ function portablePreview(job, picked) {
       const occluded=ambient ? style.contact*ambient(k,vn) : 0;
       const grazing=vn ? (1-Math.min(1,Math.abs(vn[2])))**3 : 0;
       const bounce=(style.edgeLight??0)*grazing*(.25+.75*lit*strength[i]);
-      // Evaluate cut marks on the surface, not in screen coordinates. The
-      // dominant normal picks a projection with no foreshortening collapse.
-      let stroke=0, dry=0;
-      if (style.cut || style.brush) {
+      // Stretch the bristles down the slope. A slower field turns them
+      // together, so marks bunch up at folds instead of repeating stripes.
+      let dry=0, deposit=0, pool=0, cloud=0;
+      if (style.brush || style.pigment) {
         const A=obj.points[p], B=obj.points[q], C=obj.points[r];
-        const along=Math.abs(normal[1])<=.72 && Math.abs(normal[0])>Math.abs(normal[2]) ? 2 : 0;
-        const across=Math.abs(normal[1])>.72 ? 2 : 1;
-        const x=(A[along]*t+B[along]*b+C[along]*c)/info.light.width;
-        const y=(A[across]*t+B[across]*b+C[across]*c)/info.light.width;
-        const wave=Math.sin(71*x+17*y)+.4*Math.sin(139*x);
-        stroke=Math.sin(1360*y+158*x+wave);
-        dry=Math.sin(94*x+167*y+wave)+.5*stroke;
+        const x=(A[0]*t+B[0]*b+C[0]*c)/info.light.width;
+        const y=(A[1]*t+B[1]*b+C[1]*c)/info.light.width;
+        const z0=(A[2]*t+B[2]*b+C[2]*c)/info.light.width;
+        const u=x+.26*z0, v=y+.17*z0;
+        const fold=noise(19*u,16*v)+.28*noise(49*u,32*v);
+        const drag=u+.027*fold+.004*noise(90*u,72*v);
+        dry=noise(drag*294,v*26)+.48*noise(drag*836,v*119);
+        const vein=noise(54*u,168*v+5*fold);
+        const slope=1-.87*Math.max(0,normal[1])**5;
+        pool=slope*(.56*fold+.43*dry+.35*vein);
+        deposit=slope*Math.max(0,1-Math.abs(dry+.22)*6)*Math.max(0,vein+.43);
+        if (style.valley) {
+          const wind=noise(x*9,z0*7);
+          cloud=noise(x*19,z0*46+3*wind)+.55*noise(x*53,z0*112+5*wind)+.68*wind;
+        }
       }
       if (settings) {
         if (settings.line || settings.relief) for (const [step,sign] of neighbours) for (let d=1;d<=(style.pixel?1:2);d++) {
@@ -416,7 +484,7 @@ function portablePreview(job, picked) {
         }
         const bands=settings.bands-1;
         const x=k%w, y=Math.floor(k/w);
-        const screen=style.pixel ? ((x+y)%2 ? .22 : -.22) : 0;
+        const screen=style.pixel ? ((x+y)%2 ? .072 : -.072) : 0;
         light=(.33+.67*Math.round(strength[i]*bands+screen)/bands)*lit;
         const dots=settings.dots && Math.cos(.59*x+.31*y)+Math.cos(.59*y-.31*x)>.65;
         tint=(1-light)*settings.shadow*(dots ? 1+settings.dots : 1);
@@ -425,11 +493,11 @@ function portablePreview(job, picked) {
           edge*=Math.min(1,1-style.brush*Math.max(0,.42+dry*.39));
           tint*=1+style.brush*dry*.12;
         }
-        if (style.cut) tint*=1+style.cut*(stroke>.68 ? -.42 : .09);
+
       }
       const source=mask?.[i] ? obj.colors : colors;
       const ramp=style.layers;
-      const fade=(mist || ramp) && !mask?.[i] ? Math.max(0,Math.min(1,.5-1.6*z[k]/w)) : 0;
+      const fade=(mist || ramp || style.brush || style.pigment || style.haze || style.valley) && !mask?.[i] ? Math.max(0,Math.min(1,.5-1.6*z[k]/w)) : 0;
       const amount=mist*fade*fade*(3-2*fade);
       // Facing separates upright forms from the ground at the same distance.
       const shift=(style.separation??0)*(Math.max(0,normal[1])-.64);
@@ -438,10 +506,10 @@ function portablePreview(job, picked) {
       if ((style.height || style.valley) && high>low) {
         const y=obj.points[p][1]*t+obj.points[q][1]*b+obj.points[r][1]*c;
         const level=(y-low)/(high-low);
-        depth+=(style.height??0)*(level-depth);
+        depth+=(style.height??0)*(level-depth)+(style.pigment??0)*(.143*pool+.054*dry);
         // A low cloud bank follows world height, not a band on the image.
         if (style.valley && !mask?.[i]) {
-          const f=Math.max(0,Math.min(1,1.05-3.1*level+.015*dry));
+          const f=Math.max(0,Math.min(1,1.03-2.84*level+.21*cloud+.064*dry));
           const cover=.38+.62*Math.max(0,normal[1]);
           fog=style.valley*f*f*(3-2*f)*(.58+.38*cover+.04*fade);
           fog*=.59+.41*Math.max(cover,fade);
@@ -465,13 +533,23 @@ function portablePreview(job, picked) {
           const volume=1-(style.height??0)*(.28*tint+.42*edge*settings.line);
           tone+=((start+(end-start)*(layer-lo))*volume-tone)*style.blend;
         }
+        if ((style.brush || style.pigment) && !mask?.[i]) {
+          const pressure=(style.brush??style.pigment)*(1-.52*fade);
+          tone+=pressure*(32*pool-55*deposit);
+          if (style.brush) {
+            const wash=style.brush*Math.max(0,.38-pool)*.38;
+            tone+=(paint.ground[channel]-tone)*wash;
+          }
+        }
         tone*=1-occluded;
         tone+=bounce*(255-tone);
-        if (fog) tone+=fog*(paper[channel]-tone);
+        if (fog) tone+=fog*(paper[channel]-9+12*cloud-tone);
+        tone+=texture*(style.haze ? fade*fade : 1);
         pixels[a+channel]=tone+(air[channel]-tone)*amount;
       }
     }
     if (style.defocus) defocus(pixels,w,h,z,ids,mask,style.defocus);
+    if (style.glow) scatter(pixels,w,h,ids,style.glow);
     if (style.pixel) {
       for(let y=0;y<height;y++) for(let x=0;x<panel;x++) {
         const pos=3*(Math.floor(y*h/height)*w+Math.floor(x*w/panel)), dst=y*stride+1+3*(offset+x);

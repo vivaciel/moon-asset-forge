@@ -1,4 +1,4 @@
-"""Small, editable studies. All geometry uses MoonAssetForge's draft parts."""
+"""Editable studies built with MoonAssetForge draft parts and one custom pond mesh."""
 
 from math import cos, sin, pi
 from random import Random
@@ -117,6 +117,14 @@ class Draft:
                 x = self.rand(3.4, 5.74)
                 self.pine(side * x, 2.11 + (x - 3.4) * 0.32, 2.65, self.rand(0.35, 1.42))
         self.ridge(3.4, -0.15, 0.8, 1)
+        for x in [-1.2, -0.54, 0, 0.54, 1.2]:
+            self.disk(x, 2.79, 1.33, 0.052, "ffdd82")
+            self.protect()
+        for j in range(-20, 21):
+            self.box(j * 0.157, 2.71, 1.24, 0.015, 0.16, 0.021, ink)
+        self.box(0, 2.86, 1.24, 6.35, 0.018, 0.021, ink)
+        self.poly([(0, 4.8), (0.45, 4.74), (0.34, 4.68), (0.49, 4.61), (0, 4.66)], 1.1, ink, 0.02)
+        self.box(0, 4.21, 1.1, 0.022, 0.59, 0.023, ink)
         for _ in range(82):
             self.box(self.rand(-6, 6), self.rand(5.39, 7.26), -5.5, 0.022, 0.025, 0.02, "ffefcc")
             self.protect()
@@ -194,8 +202,8 @@ class Draft:
             for a, b, y, w in peaks:
                 q = ((u - a) ** 2 + 1.34 * (v - b) ** 2) / w**2
                 if q < 1:
-                    h = max(h, y * (1 - q**0.9) ** 2)
-            return round(h * (0.91 + 0.132 * r) + min(1, h) * self.rand(-0.038, 0.038), 4)
+                    h = max(h, y * (1 - q ** (1.05 if blue else 1.32)) ** 2)
+            return round(h * (0.945 + 0.08 * r) + min(1, h) * self.rand(-0.038, 0.038), 4)
 
         mesh = [[hill(i / 12, j / 10) for i in range(-90, 91)] for j in range(-60, 61)]
         self.add(
@@ -241,20 +249,20 @@ class Draft:
                 (4.98, 3.3, 2.27, 1.64),
             ]
         )
-        return [0, 0.35, 1], [0, 2.18, 0], 11.8
+        return [0, 0.35, 1], [0, 2.3, 0], 11.8
 
     def mineral(self):
         self.mountains(
             [
                 (-5.2, -2.5, 2.38, 2.4),
                 (-4, -3.1, 3.08, 2.42),
-                (-2.65, -2.8, 4.56, 3.24),
-                (-1.32, -2.12, 3.99, 2.7),
+                (-2.65, -2.8, 3.65, 3.24),
+                (-1.32, -2.12, 3.33, 2.64),
                 (0.21, -3, 3.3, 2.43),
                 (1.04, -2.2, 2.86, 2.7),
-                (4.17, -2.7, 3.47, 2.2),
+                (4.17, -2.7, 3.12, 2.2),
                 (5.7, -2, 2.1, 2.29),
-                (-0.72, -0.6, 2.1, 1.9),
+                (-0.72, -0.6, 2.84, 1.9),
                 (2.36, 0.43, 2.91, 2.68),
                 (4.7, 1, 2.39, 2.5),
                 (-4.86, 0.5, 1.54, 1.69),
@@ -274,9 +282,12 @@ class Draft:
             self.box(x, y, 1.7, 0.18, 0.065, 0.34, "bf8545")
             if i % 2 == 0:
                 self.box(x, 0, 1.7, 0.045, y + 0.13, 0.06, ink)
-        self.box(0, -0.14, 0, 18, 0.20, 15, "d4b677")
+        for j in range(35):
+            x, z = self.rand(-4.1, -1.35), self.rand(0.8, 3.43)
+            self.box(x, 0.083, z, self.rand(0.15, 0.85), 0.01, 0.017, "a37d45")
+        self.box(0, -0.14, 0, 18, 0.20, 15, "958450")
         self.protect()
-        return [0.06, 0.42, 1], [0, 1.66, 0], 11.56
+        return [0.06, 0.51, 1], [0, 1.83, 0], 11.56
 
     def house(self, x, y, z, w, h, d, c, roof):
         self.box(x, y, z, w, h, d, c)
@@ -290,6 +301,23 @@ class Draft:
                 xx = x + 0.245 * w * j
                 self.box(xx, y + 0.14 + 0.51 * i, z + d / 2, 0.15 * w, 0.23, 0.05, ink)
                 self.box(xx, y + 0.12 + 0.51 * i, z + d / 2 + 0.03, 0.22 * w, 0.047, 0.075, milk)
+        if w >= 0.7:
+            # Thin clay courses sit on the two roof planes.
+            for j in range(1, 6):
+                for side in [-1, 1]:
+                    self.box(
+                        x + side * 0.093 * w * j,
+                        top + w * 0.37 - 0.059 * w * j,
+                        z,
+                        0.035,
+                        0.025,
+                        d + 0.16,
+                        "c44633",
+                    )
+            for level in range(int((h + 0.13) / 0.51)):
+                for side in [-1, 1]:
+                    self.box(x + w / 2, y + 0.14 + 0.51 * level, z + 0.23 * d * side, 0.04, 0.2, 0.12, ink)
+                    self.box(x + w / 2, y + 0.11 + 0.51 * level, z + 0.23 * d * side, 0.08, 0.04, 0.18, milk)
         self.box(x, top - 0.15, z + d / 2, 0.09 * w, 0.09, 0.08, milk)
         self.box(x, y, z + d / 2 + 0.01, 0.17 * w, 0.34, 0.06, "563736")
         self.box(x + 0.28 * w, top, z - 0.24 * d, w * 0.108, w * 0.39, w * 0.12, milk)
@@ -304,8 +332,8 @@ class Draft:
             (0, -0.68, 3, "8dd5d4"),
             (1.14, -0.53, 2.35, "fff2cf"),
             (0.63, 0.47, 1.6, "74b2ce"),
-            (-1, 1.5, 0.91, "6ebda5"),
-            (0.04, 1.56, 1, "f9e0ae"),
+            (-1, 1.5, 1.28, "20bfa5"),
+            (0.04, 1.56, 1.05, "e3645a"),
             (1.62, 0.8, 1.63, "ed8662"),
             (4.37, -1, 0.95, "eccaa4"),
         ]:
@@ -316,69 +344,96 @@ class Draft:
         for i in range(9):
             self.box(0.82, 0.28 + i * 0.077, 2.17 - i * 0.144, 0.42, 0.084, 0.16, "cdad84")
 
+        # A little arcade, low quays and narrow bands of reflected colour.
+        for x, z, h, c in [
+            (-1.81, 1.35, 0.77, "bf493a"),
+            (1.44, 1.77, 0.72, "fdb741"),
+            (2.09, 0.05, 1.2, "2eb69f"),
+        ]:
+            self.lathe(x, -0.27, z, 0.49, h + 0.55, c, sides=8)
+            self.lathe(x, h + 0.28, z, 0.54, 0.39, clay, [[0, 1], [1, 0.07]], 8)
+            self.box(x, h + 0.67, z, 0.027, 0.14, 0.03, ink)
+            for j in range(5):
+                a = j * pi / 4
+                self.box(
+                    x + 0.454 * cos(a), h - 0.07, z + 0.454 * sin(a), 0.124, 0.21, 0.09, ink, yaw=90 - j * 45
+                )
+        for j in range(17):
+            a = j * pi / 16
+            x, z = 2.55 * cos(a), 2.55 * sin(a)
+            self.box(x, -0.26, z, 0.157, 0.28, 0.138, ink, yaw=90 - j * 11.25)
+        for x, z, r in [(0, 0, 2.63), (4.37, -1, 0.9)]:
+            for i in range(46):
+                a = self.rand(0.16, pi - 0.16)
+                radius = r + self.rand(0, 0.47)
+                self.box(
+                    x + radius * cos(a),
+                    -0.32,
+                    z + radius * sin(a),
+                    self.rand(0.07, 0.42),
+                    0.01,
+                    0.037,
+                    "6a9c99" if i % 4 else "bb9e72",
+                )
         for j in range(58):
             self.box(self.rand(-7, 7), -0.076, self.rand(-3, 6), self.rand(0.2, 0.88), 0.014, 0.052, "83bfbf")
         for j in range(14):
             a = (j + 0.5) * pi / 14
             self.lathe(2.54 * cos(a), -0.075, 2.54 * sin(a), 0.07, 0.44, "7c423b")
-        return [0.33, 0.31, 1], [0.98, 2.26, 0], 9.66
+        return [0.33, 0.31, 1], [0.98, 2.26, 0], 9.74
 
     def pixel(self):
-        # Profile rings on a small wooden ferry.
-        self.box(0, -0.39, 0, 20, 0.4, 20, "0f628b")
-        for i in range(126):
-            x = self.rand(-7, 7)
-            z = self.rand(-6, 6)
-            self.box(
-                x,
-                0.012,
-                z,
-                self.rand(0.14, 0.73),
-                0.006,
-                self.rand(0.026, 0.068),
-                "43a6b8" if i % 4 else "87d0cb",
-                yaw=self.rand(-28, 26),
+        # Rotate about the centre of the finished section. With a bottom
+        # anchor, pitching an outline offsets the hull by half its beam.
+        shape = [
+            (-3, 0),
+            (-2.73, -0.52),
+            (-2.23, -0.94),
+            (-1.54, -1.21),
+            (2.59, -1.21),
+            (3, -0.84),
+            (3, 0.84),
+            (2.59, 1.21),
+            (-1.54, 1.21),
+            (-2.23, 0.94),
+            (-2.73, 0.52),
+        ]
+
+        def hull(name, y, h, scale, color):
+            self.parts[name] = dict(
+                at=[0.5, y + h / 2, 0],
+                align="center",
+                color="#" + color,
+                outline=[[x * scale, z * scale] for x, z in shape],
+                depth=h,
+                pitch=-90,
             )
 
-        # Bow points left, a small piece of pier comes in behind it.
-        def hull(y, h, k, c):
-            shape = [
-                (-3, 0),
-                (-2.47, -0.8),
-                (-1.61, -1.21),
-                (2.61, -1.21),
-                (3, -0.86),
-                (3, 0.86),
-                (2.61, 1.21),
-                (-1.61, 1.21),
-                (-2.47, 0.8),
-            ]
-            self.add([0.5, y, 0], c, outline=[[x * k, z * k] for x, z in shape], depth=h, pitch=-90)
-
-        for y, h, k, c in [
-            (0.013, 0.02, 1.09, "ecfff8"),
-            (0.03, 0.25, 0.9, "fff0cc"),
-            (0.27, 0.24, 0.96, "ff982b"),
-            (0.51, 0.18, 1, clay),
-            (0.68, 0.078, 0.92, "fbb959"),
+        hull("keel", 0.026, 0.244, 0.935, "ffe9b7")
+        hull("hull", 0.27, 0.24, 0.975, "f98625")
+        hull("stripe", 0.51, 0.14, 1, clay)
+        hull("deck", 0.65, 0.11, 1, "ffbd62")
+        # A continuous rail follows the closed deck outline, including its bow.
+        for name, y, h, w, c in [
+            ("bulwark", 0.76, 0.205, 0.147, "c44025"),
+            ("cap", 0.965, 0.045, 0.175, "eb5729"),
         ]:
-            hull(y, h, k, c)
+            self.parts[name] = dict(
+                at=[0.5, y + h / 2, 0],
+                align="center",
+                color="#" + c,
+                path="deck",
+                offset=0.085,
+                width=w,
+                depth=h,
+                pitch=-90,
+            )
         for i in range(7):
-            self.box(0.86, 0.753, -0.9 + i * 0.3, 4.46, 0.025, 0.027, "cf7f38")
-        for side in (-1, 1):
-            self.box(0.85, 0.7, 1.09 * side, 4.53, 0.29, 0.13, clay)
-            for i in range(3):
-                self.box(
-                    -1.45 - 0.38 * i,
-                    0.69,
-                    (0.96 - 0.238 * i) * side,
-                    0.51,
-                    0.29,
-                    0.15,
-                    clay,
-                    yaw=-side * (26 + 12 * i),
-                )
-        self.box(1.24, 0.76, 0, 2.33, 1.16, 1.41, "ffe9c8")
+            z = -0.9 + i * 0.3
+            xmin = -2.23 + 0.94 * abs(z)
+            xmax = 3.23 - 0.3 * abs(z)
+            self.box((xmin + xmax) / 2, 0.76, z, xmax - xmin, 0.012, 0.022, "ce8139")
+        self.parts["cabin"] = dict(at=[1.24, 0.76, 0], size=[2.33, 1.16, 1.41], color="#ffe9c8")
         self.box(1.24, 1.89, 0, 2.66, 0.18, 1.68, "c93323")
         self.box(1.24, 2.05, 0, 2.64, 0.21, 1.17, "ef4926")
         for x in [0.45, 1.23, 2.01]:
@@ -390,117 +445,98 @@ class Draft:
             a = j * pi / 5
             self.box(
                 1.53 + 0.261 * cos(a),
-                0.91 + 0.261 * sin(a),
-                1.19,
+                1.01 + 0.261 * sin(a),
+                1.24,
                 0.16,
                 0.16,
                 0.15,
                 "ff4422" if j % 3 else milk,
+                align="center",
                 roll=j * 36,
             )
         self.lathe(0.66, 2.21, -0.05, 0.104, 0.68, "ff982a")
         self.lathe(0.66, 2.8, -0.05, 0.17, 0.1, "a54027")
         self.box(1.84, 2.22, 0.16, 0.063, 0.92, 0.066, ink)
         self.poly([(1.84, 3.14), (2.61, 2.94), (1.84, 2.72)], 0.16, "fff2b2")
-        for n in range(15):
+        for j in range(6):
+            self.box(0.13 + j * 0.43, 2.23, 0, 0.065, 0.056, 1.18, "c13223")
+        self.rocks = [(-3.1, 1.91, 0.39), (-4.05, 1.34, 0.65), (-3.96, 2.7, 0.33), (3.78, -2, 0.35)]
+        for x, z, r in self.rocks:
+            self.lathe(x, 0.04, z, r, r * 0.9, "85514c", [[0, 0.96], [0.67, 0.9], [1, 0.51]], 7)
+        for n in range(14):
             self.box(-3.57, 0.38, -6.10 + 0.29 * n, 5.6, 0.18, 0.27, "d8894a" if n % 3 else "e2984b")
+        self.parts["pier"] = self.parts.popitem()[1]
         for x in [-3.22, -0.9]:
-            for z in [-3.74, -2.11]:
+            for z in [-3.74, -2.44]:
                 self.lathe(x, 0, z, 0.115, 0.9, "a75e32")
                 self.lathe(x, 0.8, z, 0.14, 0.116, "ffe8bc")
         return [-0.65, 0.9, 1], [0.18, 0.81, -0.23], 8.68
 
-    def woodcut(self):
-        # A low bank, a distant timber bridge and a dark canopy over water.
-        self.box(0, -0.43, 0.9, 17, 0.44, 12.2, "6b8181")
-        for n in range(3):
-            self.ridge(-6 + n * 0.55, 0.53 + n * 0.12, 0.45, n)
-        for j in range(-9, 10):
-            self.box(j, 0.01, -4.7, 0.084, 0.76, 0.091, ink)
-            self.box(j, 0.72, -4.7, 1.02, 0.083, 0.38, "303338")
-            self.box(j, 0.83, -4.7, 0.04, 0.18, 0.054, ink)
-            self.box(j, 1, -4.7, 1.02, 0.04, 0.08, ink)
-        for i in range(220):
-            x = self.rand(-6.1, 6.1)
-            z = self.rand(-4.64, 6.7)
-            self.box(x, 0.028, z, self.rand(0.1, 1.21), 0.008, 0.018, "afb2a9" if i % 3 else "354957")
-        self.box(-4.62, 0.03, -0.11, 5.54, 0.4, 3.31, "515158")
-        self.box(-3.91, 0.26, -0.11, 3.3, 1.77, 2.56, "a09685")
-        for y, r in [(1.46, 2.05), (2.04, 2.31)]:
-            x = -3.91
-            self.poly(
-                [
-                    (x - r, y + 0.09),
-                    (x - r + 0.6, y + 0.14),
-                    (x, y + 1.19),
-                    (x + r - 0.6, y + 0.14),
-                    (x + r, y + 0.09),
-                    (x + r - 0.53, y - 0.06),
-                    (x - r + 0.53, y - 0.06),
-                ],
-                -0.11,
-                ink,
-                3.26,
+
+def check_boat(folder):
+    """Check the pitched deck and the cabin on the exported triangles."""
+    names = ["keel", "hull", "stripe", "deck", "bulwark", "cap", "cabin", "pier"]
+    bounds = {name: [[float("inf")] * 3, [-float("inf")] * 3] for name in names}
+    ranges = iter(json.loads((folder / "preview.json").read_bytes())["faceRanges"])
+    end, owner = next(ranges)
+    vertices = []
+    face = 0
+    with (folder / "scene.obj").open() as mesh:
+        for row in mesh:
+            if row.startswith("v "):
+                vertices.append(tuple(map(float, row.split()[1:4])))
+            elif row.startswith("f "):
+                if face == end:
+                    end, owner = next(ranges)
+                face += 1
+                if owner in bounds:
+                    low, high = bounds[owner]
+                    for index in row.split()[1:]:
+                        for axis, value in enumerate(vertices[int(index) - 1]):
+                            low[axis] = min(low[axis], value)
+                            high[axis] = max(high[axis], value)
+    for name in names[:-1]:
+        low, high = bounds[name]
+        assert abs(low[2] + high[2]) < 1e-5, name
+    for lower, upper in zip(names[:5], names[1:6]):
+        assert abs(bounds[lower][1][1] - bounds[upper][0][1]) < 1e-5, upper
+    deck, cabin = bounds["deck"], bounds["cabin"]
+    assert abs(deck[1][1] - cabin[0][1]) < 1e-5
+    assert bounds["pier"][1][2] < deck[0][2] < cabin[0][2] < cabin[1][2] < deck[1][2]
+
+
+def study(forge, out, name):
+    obj = Draft()
+    eye, center, width = getattr(obj, name)()
+    draft = out / (name + ".json")
+    draft.write_text(json.dumps({"parts": obj.parts}))
+    # Use a fixed crop, leaving the full model in scene.obj. A light
+    # frame too small for the mesh is automatically refitted by build.
+    cam = out / (name + "-camera")
+    cam.mkdir()
+    (cam / "preview.json").write_text(
+        json.dumps(
+            dict(
+                format="forge-preview@1",
+                camera=dict(eye=eye, center=center, width=width),
+                light=dict(eye=[-0.55, 0.93, 0.34], center=[0, 0, 0], width=0.01),
             )
-        for i in range(8):
-            x = -4.99 + i * 0.35
-            self.box(x, 0.62, 1.26, 0.281, 0.86, 0.052, "ffc45b")
-            self.protect()
-            self.box(x, 1.16, 1.302, 0.35, 0.042, 0.033, ink)
-            self.box(x, 1.38, 1.302, 0.35, 0.036, 0.033, ink)
-        for x, z, k in [
-            (-3.01, 1.65, 30),
-            (-4.32, 1.65, 24),
-            (-3.82, 1.65, 32),
-            (0.33, -4.6, 23),
-            (3.3, -4.6, 21),
-            (0.84, 0.03, 10),
-        ]:
-            for j in range(k):
-                self.box(
-                    x + self.rand(-0.061, 0.061),
-                    0.039,
-                    z + j * 0.146,
-                    self.rand(0.054, 0.152),
-                    0.01,
-                    self.rand(0.046, 0.13),
-                    "ffc667",
-                )
-                self.protect()
-        x = 1.3
-        self.poly([(x - 1, 0.34), (x - 0.6, 0.11), (x + 0.45, 0.11), (x + 0.74, 0.32)], 0, ink, 0.26)
-        self.line([(0.84, 0.28), (0.99, 0.65), (1.2, 0.64)], 0, ink, 0.033)
-        self.disk(0.84, 0.53, 0.09, 0.064, gold)
-        self.protect()
-        for z, x, y, side in [(4, 6, 5.19, -1), (5, -6, 5.89, 1), (5, 5, 1.33, -1), (-0.2, -1.65, 2.43, 1)]:
-            self.line(
-                [(x, 0), (x + side * 0.31, y * 0.47), (x - 0.16 * side, y * 0.79), (x + side * 0.25, y)],
-                z,
-                ink,
-                0.044,
-            )
-            for k in range(12):
-                end = x + side * self.rand(0.21, 3.95 if z > 1 else 1.3)
-                top = y * self.rand(0.68, 1.18)
-                self.line([(x, y * 0.61), (end, top)], z, ink, self.rand(0.032, 0.077))
-                for j in range(7):
-                    xx = end + self.rand(-0.58, 0.58)
-                    yy = top + self.rand(-0.26, 0.26)
-                    r = self.rand(0.12, 0.39) if z > 1 else self.rand(0.094, 0.21)
-                    self.poly(
-                        [
-                            (xx + r * cos(i * pi / 10) * b, yy + 0.58 * r * sin(i * pi / 10) * b)
-                            for i in range(20)
-                            for b in [self.rand(0.39, 1.42)]
-                        ],
-                        z + self.rand(-0.26, 0.26),
-                        ink,
-                    )
-        return [-0.095, 0.31, 1], [0, 1.24, -0.27], 10.47
+        )
+    )
+    if name == "pixel":
+        from pond import add_pond
+
+        base = out / "boat"
+        forge(draft, base, "--like", cam)
+        check_boat(base)
+        draft = out / "pixel.obj"
+        add_pond(base / "scene.obj", obj.parts, obj.rocks, eye, draft)
+    keep = [v for key in obj.keep for v in ("--keep", key)]
+    forge(draft, out / name, "--like", cam, "--art", name + "@1", *keep)
 
 
 def make(cli, out):
-    """Regenerate the eight framed studies and a controlled example on market.json."""
+    """Regenerate the seven framed studies and a controlled example on market.json."""
     out.mkdir(parents=True, exist_ok=False)
 
     def forge(*args):
@@ -509,29 +545,11 @@ def make(cli, out):
     market = out / "market"
     forge("examples/market.json", market, "--preview", "--eye", "0.68", "0.54", "1.5")
     before = (market / "scene.obj").read_bytes()
-    for name in "wash mineral mini cel pixel woodcut silhouette noir".split():
+    for name in "wash mineral mini cel pixel silhouette noir".split():
         forge(market, out / ("market-" + name), "--like", market, "--art", name + "@1")
         if name == "cel":
             continue  # reuse the existing market model for the cel example
-        obj = Draft()
-        eye, center, width = getattr(obj, name)()
-        draft = out / (name + ".json")
-        draft.write_text(json.dumps({"parts": obj.parts}))
-        # Use a fixed crop, leaving the full model in scene.obj. A light
-        # frame too small for the mesh is automatically refitted by build.
-        cam = out / (name + "-camera")
-        cam.mkdir()
-        (cam / "preview.json").write_text(
-            json.dumps(
-                dict(
-                    format="forge-preview@1",
-                    camera=dict(eye=eye, center=center, width=width),
-                    light=dict(eye=[-0.55, 0.93, 0.34], center=[0, 0, 0], width=0.01),
-                )
-            )
-        )
-        keep = [v for key in obj.keep for v in ("--keep", key)]
-        forge(draft, out / name, "--like", cam, "--art", name + "@1", *keep)
+        study(forge, out, name)
     assert before == (market / "scene.obj").read_bytes()
 
 

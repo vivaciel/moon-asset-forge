@@ -88,6 +88,57 @@ def contact(depth, x, y, normal):
     return np.minimum(1, total/5)
 
 
+def lattice():
+    # Integer permutation shared with the Node preview.
+    grid = np.arange(65536, dtype=np.uint32)
+    for shift in (7,16):
+        grid = (grid ^ (grid >> shift))*np.uint32(0x45d9f3b)
+    return ((grid ^ (grid >> 16)).astype(np.float32)/2147483648.-1).reshape(256,256)
+
+
+GRAIN = lattice()
+
+
+def noise(x, y):
+    i, j = np.floor(x).astype(np.int32), np.floor(y).astype(np.int32)
+    u, v = x-i, y-j
+    a, b = i & 255, (i+1) & 255
+    k, l = j & 255, (j+1) & 255
+    return ((GRAIN[k,a]*(1-u)+GRAIN[k,b]*u)*(1-v)
+            + (GRAIN[l,a]*(1-u)+GRAIN[l,b]*u)*v)
+
+
+def paper_texture(x, y, width, style):
+    u, v = x/width, y/width
+    light = 0
+    if style.get("fiber"):
+        flecks = noise(u*521,v*514)+.6*noise(u*1251,v*1148)
+        thread = noise(u*14,v*570)+noise(u*622,v*21)
+        light = style["fiber"]*(22*flecks+10*thread+11*noise(u*22,v*33)+8*noise(u*86,v*62))
+    if style.get("haze"):
+        fog = noise(6*u,2*v)+.31*noise(16*u,7*v)+.13*noise(31*u,19*v)
+        distance = (u-.63)**2+(v-.41)**2
+        light += style["haze"]*(47*fog-171*distance+12*noise(841*u,822*v))
+    return light
+
+
+def strokes(points, span, ny, valley):
+    x,y,z = points.T/span
+    u,v = x+.26*z, y+.17*z
+    fold = noise(19*u,16*v)+.28*noise(49*u,32*v)
+    drag = u+.027*fold+.004*noise(90*u,72*v)
+    dry = noise(drag*294,v*26)+.48*noise(drag*836,v*119)
+    vein = noise(54*u,168*v+5*fold)
+    slope = 1-.87*np.maximum(0,ny)**5
+    pool = slope*(.56*fold+.43*dry+.35*vein)
+    deposit = slope*np.maximum(0,1-np.abs(dry+.22)*6)*np.maximum(0,vein+.43)
+    cloud = 0
+    if valley:
+        wind = noise(x*9,z*7)
+        cloud = noise(x*19,z*46+3*wind)+.55*noise(x*53,z*112+5*wind)+.68*wind
+    return dry, pool, deposit, cloud
+
+
 def paint_pixels(out, ids, depth, normals, strengths, paint, options, samples,
                  *, axes=None, span=None, protected=None, elevation=None):
     """Shade visible fragments of the original mesh directly in the OBJ rasterizer."""
@@ -103,6 +154,14 @@ def paint_pixels(out, ids, depth, normals, strengths, paint, options, samples,
             y = 2*row/h-1
             end = top if y < 0 else bottom
             out[row] = np.rint(paper + (end-paper)*y*y + (top-paper)*side*(1-y*y))
+    textured = style.get("fiber") or style.get("haze")
+    if textured and "sky" in style:
+        for start in range(0,h,96):
+            block = slice(start,start+96)
+            y,x = np.where(ids[block] < 0)
+            y += start
+            tex = paper_texture(x,y,w,style)
+            out[y,x] = np.rint(np.clip(out[y,x]+tex[:,None],0,255))
     ramp = np.array([rgb(v) for v in style.get("layers", [])])
     pixel = "pixel" in style
     view = np.einsum("ij,kj->ik", normals, axes) if "contact" in style or "edgeLight" in style else None
@@ -117,7 +176,7 @@ def paint_pixels(out, ids, depth, normals, strengths, paint, options, samples,
         y += block.start
         facing = np.round(strengths[index] * steps) / steps
         if style:
-            screen = np.where((x+y) % 2, .22, -.22) if pixel else 0
+            screen = np.where((x+y) % 2, .072, -.072) if pixel else 0
             facing = np.floor(strengths[index]*steps + screen + .5)/steps
         light = (.33 + .67 * facing) * visible
         dark = (1 - light) * options["shadow"]
@@ -125,18 +184,11 @@ def paint_pixels(out, ids, depth, normals, strengths, paint, options, samples,
         grid = np.cos(.59 * x + .31 * y) + np.cos(.59 * y - .31 * x)
         dots = options["dots"] * (grid > .65) * dark
         tint = dark + dots
-        dry = 0
-        if style.get("brush") or style.get("cut"):
-            # Project onto the dominant plane in model space. Marks follow
-            # the object through camera changes, including on its sides.
-            nx, ny, nz = np.abs(normals[index]).T
-            u = np.where((ny <= .72) & (nx > nz), points[:,2], points[:,0])/span
-            v = np.where(ny > .72, points[:,2], points[:,1])/span
-            wave = np.sin(71*u+17*v) + .4*np.sin(139*u)
-            stroke = np.sin(1360*v+158*u+wave)
-            dry = np.sin(94*u+167*v+wave) + .5*stroke
+        dry = pool = cloud = 0
+        marks = style.get("brush") or style.get("pigment")
+        if marks:
+            dry, pool, deposit, cloud = strokes(points,span,normals[index,1],style.get("valley"))
             tint *= 1 + style.get("brush",0)*dry*.12
-            tint *= 1 + style.get("cut",0)*np.where(stroke>.68, -.42, .09)
         tint = tint[:, None]
         tone = base * (1.06 - .89 * tint) + shade * (.71 * tint)
         if relief:
@@ -153,7 +205,7 @@ def paint_pixels(out, ids, depth, normals, strengths, paint, options, samples,
             dist = np.clip(.5-1.6*depth[y,x]/w,0,1)
             if style.get("height") and elevation[1] > elevation[0]:
                 height = (points[:,1]-elevation[0])/(elevation[1]-elevation[0])
-                dist += style["height"]*(height-dist)
+                dist += style["height"]*(height-dist)+style.get("pigment",0)*(.143*pool+.054*dry)
             shift = style.get("separation",0)*(np.maximum(0,normals[index,1])-.64)
             pos = np.clip(dist+shift,0,1)*(len(ramp)-1)
             lo = pos.astype(int)
@@ -164,6 +216,17 @@ def paint_pixels(out, ids, depth, normals, strengths, paint, options, samples,
             if protected is not None:
                 change[protected[index]] = 0
             tone += change
+        fade = np.clip(.5-1.6*depth[y,x]/w, 0, 1)
+        if marks:
+            pressure = marks*(1-.52*fade)
+            if protected is not None:
+                pressure[protected[index]] = 0
+            tone += (pressure*(32*pool-55*deposit))[:,None]
+            if style.get("brush"):
+                wash = style["brush"]*np.maximum(0,.38-pool)*.38
+                if protected is not None:
+                    wash[protected[index]] = 0
+                tone += (paint["ground"]-tone)*wash[:,None]
         if style.get("contact"):
             tone *= (1-style["contact"]*contact(depth,x,y,view[index]))[:,None]
         if style.get("edgeLight"):
@@ -171,8 +234,7 @@ def paint_pixels(out, ids, depth, normals, strengths, paint, options, samples,
             tone += (255-tone)*(style["edgeLight"]*glow)[:,None]
         if style.get("valley") and elevation[1] > elevation[0]:
             level = (points[:,1]-elevation[0])/(elevation[1]-elevation[0])
-            f = np.clip(1.05-3.1*level+.015*dry, 0, 1)
-            fade = np.clip(.5-1.6*depth[y,x]/w, 0, 1)
+            f = np.clip(1.03-2.84*level+.21*cloud+.064*dry, 0, 1)
             # The air between hills settles over low, open surfaces.
             # Leave upright faces readable near the camera.
             cover = .38 + .62*np.maximum(0, normals[index,1])
@@ -180,7 +242,12 @@ def paint_pixels(out, ids, depth, normals, strengths, paint, options, samples,
             fog *= .59 + .41*np.maximum(cover, fade)
             if protected is not None:
                 fog[protected[index]] = 0
-            tone += (paper-tone)*fog[:,None]
+            tone += (paper-9+np.asarray(12*cloud).reshape(-1,1)-tone)*fog[:,None]
+        if textured:
+            grain = paper_texture(x,y,w,style)
+            if style.get("haze"):
+                grain *= fade*fade
+            tone += grain[:,None]
         out[block][mask] = np.clip(tone, 0, 255)
         if options["grain"]:
             texture = rng.uniform(-1, 1, (*mask.shape, 1)) * 255 * options["grain"]
@@ -190,6 +257,33 @@ def paint_pixels(out, ids, depth, normals, strengths, paint, options, samples,
         if protected is not None:
             far[ids >= 0] &= ~protected[ids[ids >= 0]]
         defocus(out, depth, far, max(1, int(w*style["defocus"]/120+.5)))
+
+    if style.get("glow"):
+        scatter(out, ids, style["glow"])
+
+
+def scatter(image, ids, gain):
+    """Scatter only from bright surfaces that won the depth test."""
+    h,w = ids.shape
+    step = max(1,int(w/200+.5))
+    rows,cols = (h+step-1)//step,(w+step-1)//step
+    energy = image[:,:,0].astype(np.float32)+image[:,:,1]-338
+    energy[ids<0] = 0
+    field = np.pad(np.clip(energy/100,0,1), ((0,rows*step-h),(0,cols*step-w)))
+    field = field.reshape(rows,step,cols,step).mean(axis=(1,3))
+    source = np.pad(field,9)
+    light = np.zeros_like(field)
+    for b in range(-9,10):
+        for a in range(-9,10):
+            light += source[9+b:9+b+rows,9+a:9+a+cols]*(.42/(1+.37*(a*a+b*b))**2)
+    if light.any():
+        from PIL import Image
+        # Bilinear interpolation of cell centres, cropped to the visible area.
+        f = np.asarray(Image.fromarray(light).resize((cols*step,rows*step),Image.Resampling.BILINEAR))[:h,:w]
+        weight = gain*f/(1+f)
+        for c in range(3):
+            channel = image[:,:,c]
+            channel[:] = np.rint(channel+(255-channel)*weight)
 
 
 def defocus(image, depth, far, radius):

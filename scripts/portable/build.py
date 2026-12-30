@@ -9,7 +9,7 @@ import zipfile
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
-REVISION = "ac5372c172c76ff79acada46c32be238f3b9e0ca"
+REVISION = "81cdb706ae56fc055781bac6f8ba9ed8d5921de2"
 
 
 def names(rows):
@@ -60,7 +60,7 @@ def catalog():
                             sha256=hashlib.sha256(data).hexdigest(), info=info))
     # Fail a release build if the working tree has drifted from its pinned data.
     stamp = hashlib.sha256(json.dumps([(e["path"], e["sha256"]) for e in entries]).encode()).hexdigest()
-    if stamp != "5bab754477b4a8d83e7d3a001deb18196566bcaae71e1f1aff3a258bcbfd2a9a":
+    if stamp != "5d63326cc1963081572db545eb78ae2c1a1efec763f6454a8f9ae86240c0f466":
         raise ValueError(f"Re-pin the GitHub revision and its catalog digest together ({stamp})")
     return dict(revision=REVISION, entries=entries)
 

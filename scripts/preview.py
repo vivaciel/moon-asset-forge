@@ -203,7 +203,7 @@ def render(obj, view, light_view, paint=None, options=None, *, ranges=None, capt
                 shades[chosen] = source[tri[chosen]]
             rgb = np.einsum('ijk,ij->ik', shades, w)
             surface = None
-            if style.get("height") or style.get("valley") or style.get("brush") or style.get("cut"):
+            if style.get("height") or style.get("valley") or style.get("brush") or style.get("pigment"):
                 surface = np.einsum('ijk,ij->ik', points[tri], w)
             yield block, mask, index, visible, rgb, surface
 

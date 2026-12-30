@@ -47,7 +47,7 @@ def art_profile(path):
     if "print" not in doc:
         return colors, {}
     spec = doc["print"]
-    weights = {"source", "blend", "separation", "height", "contact", "edgeLight", "cut", "brush", "valley", "defocus"}
+    weights = {"source", "blend", "separation", "height", "contact", "edgeLight", "fiber", "pigment", "glow", "haze", "brush", "valley", "defocus"}
     if (not isinstance(spec, dict) or not spec.keys() <= weights | {"settings", "sky", "layers", "pixel"}
             or ("layers" in spec) != ("blend" in spec)
             or ("layers" not in spec and spec.keys() & {"height", "separation"})):
