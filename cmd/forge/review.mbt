@@ -187,6 +187,7 @@ fn reapply(
   old : String,
   regenerated : String,
   copy : String,
+  base? : String,
 ) -> Unit raise {
   ensure_new(copy)
   if !copy.has_suffix(".json") {
@@ -195,7 +196,15 @@ fn reapply(
   check_destination(copy)
   let source = read(old)
   let previous = @recipe.build(expand_recipe(source), book)
-  let raw = read(regenerated)
+  let fresh = read(regenerated)
+  let (raw, changed) = if base is Some(path) {
+    let before = read(path)
+    ignore(@recipe.build(expand_recipe(before), book))
+    ignore(@recipe.build(expand_recipe(fresh), book))
+    @recipe.reapply_parts(before, source, fresh)
+  } else {
+    (fresh, [])
+  }
   let current = @recipe.build(expand_recipe(raw), book)
   // A regenerated template must already account for earlier replacements.
   // Do not silently drop a single override on an unrelated placement.
@@ -211,13 +220,22 @@ fn reapply(
       }
     }
   }
-  let candidate = previous.reapply(current, raw)
-  let result = @recipe.build(expand_recipe(candidate), book)
-  previous.check_reapplied(result)
-  let ids = []
+  let ids = changed
+  let (candidate, result) = if changed.is_empty() ||
+    (source is Object(doc) && doc.get("edits") is Some(Array([_, ..]))) {
+    let merged = previous.reapply(current, raw)
+    let result = @recipe.build(expand_recipe(merged), book)
+    previous.check_reapplied(result)
+    (merged, result)
+  } else {
+    (raw, current)
+  }
   if source is Object(m) && m.get("edits") is Some(Array(rows)) {
     for row in rows {
-      ids.push(edit_id(row))
+      let id = edit_id(row)
+      if base is None || !ids.contains(id) {
+        ids.push(id)
+      }
     }
   }
   save_new(copy, candidate)

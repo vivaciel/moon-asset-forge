@@ -358,6 +358,44 @@ fn sampled_path(
 }
 
 ///|
+/// Reuse the sweep's arc-length sampling, including its Bézier subdivision
+/// and station insertion. Endpoints may both be inside the same segment.
+pub fn sweep_segment(p : @forge.Params, span : Json) -> Json raise {
+  guard span is Array([a, b]) else {
+    raise @forge.Invalid("range 请用 [起点比例,终点比例]")
+  }
+  let start = @forge.number(a, "range[0]", 0, 1)
+  let end = @forge.number(b, "range[1]", 0, 1)
+  guard end - start >= 1.0e-7 else {
+    raise @forge.Invalid("range 请在 0 到 1 之间由小到大取一段")
+  }
+  guard p.contains("path") else { raise @forge.Invalid("range 需要路径") }
+  let args = sweep_entry().resolve(p, "path")
+  // Linear runs need only the original corners and the two cuts.
+  if args["bezier"] == false {
+    args["steps"] = 1
+  }
+  let cuts : Array[Station] = []
+  for at in [0.0, start, end, 1.0] {
+    if cuts.is_empty() || cuts[cuts.length() - 1].at != at {
+      cuts.push({ at, section: "main", scale: 1.0, })
+    }
+  }
+  let path = []
+  for sample in sampled_path(args, cuts, 1) {
+    if sample.1 >= start && sample.1 <= end {
+      path.push(sample.0.to_json())
+    }
+  }
+  if path.length() > 257 {
+    raise @forge.Invalid(
+      "range 截出的点超过 257 个，请减少 steps 或缩短范围",
+    )
+  }
+  Json::array(path)
+}
+
+///|
 /// Retain the guide and interpolation coefficients for deferred drawing,
 /// not a vertex array. All regions share the same local coordinate system.
 priv struct Bend {

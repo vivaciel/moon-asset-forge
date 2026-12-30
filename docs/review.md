@@ -87,6 +87,10 @@ cmp "$d/second/after/scene.obj" "$d/rebuilt/scene.obj"
 
 ## 接回外部脚本重新生成的配方
 
+**脚本生成的镜片改过颜色和半径**　精修前保留原稿。搜 `保留精修` 看参数顺序。在原有 `reapply` 命令末尾加 `--base 原稿.json`，就能从精修稿与原稿的差异中提取同名 `parts` 的改动。新生成稿里的镜片可以换位置，未改过的厚度和新加的零件仍取新稿的值。结果只写新副本，脚本本身保持原样。
+
+同一字段两边改成了不同值、目标消失或换了来源时，先报告冲突，整份副本不写。点列等数组按一个字段比较。精修时增删整件或改变草稿外层结构，先在生成脚本里处理。改了共享原型或共用的路径，引用它的零件也会跟着变。单件 `edits` 仍按下方规则核对。
+
 ```sh
 python3 scripts/review.py --keep "$d/check"
 "$forge" reapply "$d/check/console.json" "$d/check/new.json" "$d/restored.json"

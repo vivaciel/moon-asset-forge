@@ -37,18 +37,12 @@ fn creation_advice(
       ["detail", "FILE", "NEW", "--level", "far"],
     )
   }
-  fn drawing(
-    label : String,
-    purpose : String,
-    parts : Obj,
-    repeat? : Json,
-  ) -> Unit {
-    let draft : Obj = { "parts": Json::object(parts) }
-    if repeat is Some(batch) {
-      draft["repeat"] = batch
-    }
-    examples[label] = Json::object(draft)
+  fn example(label : String, purpose : String, draft : Json) -> Unit {
+    examples[label] = draft
     offer(label, purpose, ["build", "草稿.json", "NEW", "--preview"])
+  }
+  fn drawing(label : String, purpose : String, parts : Obj) -> Unit {
+    example(label, purpose, { "parts": Json::object(parts) })
   }
   fn draw(
     label : String,
@@ -213,15 +207,17 @@ fn creation_advice(
           },
         }
         if word == "一圈螺丝" {
-          drawing(
+          example(
             word,
             "改 repeat.params.count 调数量，删掉 repeat 只留一颗。换成自己的稿用 search 环排 --with @稿.json。",
-            parts,
-            repeat={
-              "rule": "forge/ring@1.0.0",
-              "width": 1,
-              "depth": 1,
-              "params": { "count": 6 },
+            {
+              "parts": Json::object(parts),
+              "repeat": {
+                "rule": "forge/ring@1.0.0",
+                "width": 1,
+                "depth": 1,
+                "params": { "count": 6 },
+              },
             },
           )
         } else {
@@ -339,6 +335,47 @@ fn creation_advice(
     | "画轮廓"
     | "平滑轮廓"
     | "挤出" => outline()
+    "包边"
+    | "沿线装饰"
+    | "共用轮廓"
+    | "变宽"
+    | "发光条"
+    | "分段装甲" =>
+      if book.contains("forge/sweep@1") {
+        let parts : Obj = {
+          "主线": {
+            "path": [[-1, 0], [0, 0.32], [1, 0]],
+            "smooth": true,
+            "width": [0.04, 0.32, 0.04],
+            "depth": 0.06,
+            "color": "#355264",
+            "rim": "#1B2A43",
+          },
+          "亮条": {
+            "path": "主线",
+            "range": [0.22, 0.78],
+            "offset": -0.045,
+            "width": [0.008, 0.04, 0.008],
+            "depth": 0.075,
+            "color": "#5AF5D5",
+          },
+        }
+        if book.contains("forge/lathe@1.0.0") {
+          parts["圆钉"] = {
+            "mount": "主线",
+            "stations": { "count": 3, "from": 0.3, "to": 0.7 },
+            "orient": "path",
+            "offset": [0.05, 0.03, 0],
+            "radius": 0.035,
+            "height": 0.018,
+            "color": "#F3B456",
+          }
+        }
+        drawing(
+          "包边", "改主线，装饰跟着走。亮条的 range 截取一段，offset 向左为正。每层可分别调宽厚，也能删掉。",
+          parts,
+        )
+      }
     "画线"
     | "弯线"
     | "笔触"
@@ -349,7 +386,7 @@ fn creation_advice(
       draw(
         "弯线",
         "forge/sweep@1",
-        "线穿过各点，去掉 smooth 画折线。完整配方用 forge/sweep@1，场景摆位加 align:\"drawing\" 保留原坐标。",
+        "线穿过各点，去掉 smooth 画折线。加 depth 单独调厚度。想让几层共用一条线搜「包边」。",
         {
           "path": [[0, 0], [0.4, 0.25], [1, 0]],
           "smooth": true,
@@ -462,6 +499,19 @@ fn creation_advice(
       ])
       light("想先选光影或描边，再带到粗稿上。")
     }
+    "保留精修"
+    | "保留修改"
+    | "重新生成"
+    | "重生成"
+    | "迁移修改" =>
+      offer(
+        "reapply",
+        "脚本重新生成后，带走你改过的 parts 字段。原稿是精修前的生成稿。只有 edits 时省略 --base 原稿.json。",
+        [
+          "reapply", "精修稿.json", "新生成稿.json", "合稿.json", "--base",
+          "原稿.json",
+        ],
+      )
     "减面" | "省面" | "面太多" | "性能优化" => far()
     _ => return None
   }

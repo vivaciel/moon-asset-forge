@@ -137,6 +137,26 @@ globalThis.fetch = async (url, options) => {
     assert ring['parts'] == read('帽.json')['parts'] == sample['parts']
     assert ring['repeat']['rule'] == sample['repeat']['rule'] == 'forge/ring@1.0.0'
     assert ring['repeat']['params']['count'] == sample['repeat']['params']['count'] == 6
+    run('search','包边','--out','带.json')
+    update = run('locate','带.json','--id','主线','--params',
+                 '{"path":[[-1,0],[0,0.37],[1,0]]}','--out','弯.json')
+    assert '亮条' in update['following']
+    assert read('弯.json')['parts']['亮条'] == read('带.json')['parts']['亮条']
+    run('locate','带.json','--id','亮条','--params','{"range":[0.8,0.2]}',
+        '--out','bad.json',error='range')
+    # Keep the retouched lens while the script moves it and adds a part.
+    lens = dict(profile='sphere',radius=.214,height=.212,color='#ADFFFF',align='center')
+    (work/'原.json').write_text(json.dumps({'parts':{'镜片':lens}}))
+    edit = run('locate','原.json','--id','镜片','--params',
+               '{"color":"#FF3C67","radius":0.19}','--out','红.json')
+    other = {'底座':{'size':[1,.1,1]},'镜片':dict(lens,position=[0,.25,0])}
+    (work/'新生成稿.json').write_text(json.dumps({'parts':other}))
+    assert run(*edit['reapply'])['reapplied'] == ['镜片']
+    assert read('合稿.json')['parts'] == dict(other,镜片=dict(other['镜片'],color='#FF3C67',radius=.19))
+    other['镜片']['radius'] = .23
+    (work/'冲突.json').write_text(json.dumps({'parts':other}))
+    run('reapply','红.json','冲突.json','bad.json','--base','原.json',error='镜片.radius')
+    assert not (work/'bad.json').exists()
     run(*run()['next'])
     png(work/'草稿/preview.png', (1200,900))
     assert read('草稿.json') == run('search','自由起形')['example']

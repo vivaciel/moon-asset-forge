@@ -1,4 +1,158 @@
 ///|
+/// Compare the authored fields before lowering a drawing. A radius change
+/// must not replace a new position, control points or newly generated parts.
+/// Leave explicit instance edits to Scene::reapply and its binding checks.
+pub fn reapply_parts(
+  base : Json,
+  edited : Json,
+  fresh : Json,
+) -> (Json, Array[String]) raise {
+  fn sketch(data : Json) -> Obj raise {
+    guard data is Object(m) && m.get("parts") is Some(Object(_)) else {
+      raise @forge.Invalid(
+        "--base 需要原稿、精修稿和新稿都是 parts 草稿",
+      )
+    }
+    m
+  }
+  let original = sketch(base)
+  let retouched = sketch(edited)
+  let output = sketch(fresh).copy()
+  for key, _ in merge(original, retouched) {
+    if key != "parts" &&
+      key != "edits" &&
+      original.get(key) != retouched.get(key) {
+      raise @forge.Invalid(
+        key + ": 精修稿还改了草稿外层，请先合并这项",
+      )
+    }
+  }
+  let before = params(original, "parts", "base")
+  let after = params(retouched, "parts", "edited")
+  let parts = params(output, "parts", "fresh").copy()
+  fn edits(doc : Obj) -> Obj raise {
+    if doc.contains("edits") {
+      edit_index(arr(doc, "edits", "sketch"))
+    } else {
+      Map([])
+    }
+  }
+  let overrides = edits(output)
+  let retained = edits(retouched)
+  for id, prior in edits(original) {
+    let patch = params(obj(prior, id, ""), "params", id)
+    let kept = params(params(retained, id, "edited"), "params", id)
+    for field in changed_fields(patch, kept) {
+      if !field.patch(kept).contains(field.key) {
+        raise @forge.Invalid(
+          id +
+          "." +
+          field.key +
+          ": 精修稿删除了实例覆盖，请在新稿中核对这项",
+        )
+      }
+    }
+  }
+  let ids = []
+  for id, _ in merge(before, after) {
+    if before.get(id) == after.get(id) {
+      continue
+    }
+    guard before.get(id) is Some(Object(a)) && after.get(id) is Some(Object(b)) else {
+      raise @forge.Invalid(
+        id + ": 精修增删了整件，请先在生成稿中保留同名部件",
+      )
+    }
+    guard parts.get(id) is Some(Object(c)) else {
+      raise @forge.Invalid(id + ": 新稿找不到同名部件")
+    }
+    fn identity(part : Obj) -> Json raise {
+      let fields = merge(params(part, "params", id), part)
+      let link : Obj = Map([])
+      for k in ["source", "asset", "ref", "mount", "at", "path"] {
+        if fields.get(k) is Some(String(_) as v) {
+          link[k] = v
+        }
+      }
+      if !part.contains("ref") &&
+        !part.contains("asset") &&
+        !part.contains("source") {
+        link["source"] = drawing_source(fields, id)
+      }
+      Json::object(link)
+    }
+    let adopted = identity(b)
+    let current = identity(c)
+    if (current != identity(a) && current != adopted) ||
+      original.contains("repeat") != output.contains("repeat") {
+      raise @forge.Invalid(
+        id +
+        ": 新稿的造型来源、挂接或排布已变，请核对后单独修改",
+      )
+    }
+    let masks = merge(
+      params(params(overrides, id, "edits"), "params", id),
+      params(params(retained, id, "edits"), "params", id),
+    )
+    fn apply(
+      old : Obj,
+      wanted : Obj,
+      target : Obj,
+      prefix : String,
+    ) -> Obj raise {
+      let result = target.copy()
+      for field in changed_fields(old, wanted) {
+        if field.key == "params" && prefix == "" {
+          continue
+        }
+        let key = field.key
+        let actual = field.patch(target).get(key)
+        if (
+            actual != field.patch(old).get(key) &&
+            actual != field.patch(wanted).get(key)
+          ) ||
+          field.patch(masks).contains(key) ||
+          (
+            key == "rim" &&
+            (overrides.contains(id + "/rim") || retained.contains(id + "/rim"))
+          ) {
+          raise @forge.Invalid(
+            id +
+            "." +
+            prefix +
+            key +
+            ": 新稿有不同修改或实例覆盖，未写副本",
+          )
+        }
+        field.put(result, wanted)
+      }
+      result
+    }
+    let part = apply(a, b, c, "")
+    if a.get("params") != b.get("params") {
+      let nested = apply(
+        params(a, "params", id),
+        params(b, "params", id),
+        params(c, "params", id),
+        "params.",
+      )
+      if nested.is_empty() {
+        part.remove("params")
+      } else {
+        part["params"] = Json::object(nested)
+      }
+    }
+    guard identity(part) == adopted else {
+      raise @forge.Invalid(id + ": 合并后造型或挂接改变，请核对")
+    }
+    parts[id] = Json::object(part)
+    ids.push(id)
+  }
+  output["parts"] = Json::object(parts)
+  (Json::object(output), ids)
+}
+
+///|
 /// Carry only explicit edits across two independently generated recipes.
 /// Validate the final tree too: a parent override can move or replace a
 /// child. Ambiguous existing overrides are never overwritten.
@@ -8,7 +162,9 @@ pub fn Scene::reapply(
   raw : Json,
 ) -> Json raise {
   if self.overrides.is_empty() {
-    raise @forge.Invalid("no edits to reapply")
+    raise @forge.Invalid(
+      "no edits to reapply · 直接改了 parts 时，在命令末尾加 --base 修改前的草稿.json",
+    )
   }
   let changes : Array[Json] = []
   let targets : Map[String, Node] = Map([])

@@ -55,7 +55,25 @@ pub fn Scene::reshape(
     }
     let result = self.edit_drawing(base, root, entry.id, delta)
     let next = build(expand(result), book)
-    return Some((result, self.check_reshape(next, id)))
+    let linked = []
+    if entry.id == "forge/sweep@1" &&
+      ["path", "arc", "outline", "range", "smooth", "bezier", "up", "steps"].any(k => {
+          delta.contains(k)
+        },
+      ) {
+      for n in self.nodes {
+        guard n.parent is None && self.node_source(n) == entry.id else {
+          continue
+        }
+        let name = self.batches.get_or_default(n.id, n.id)
+        guard parts.get(name) is Some(Object(p)) else { continue }
+        if p.get("path") == Some(Json::string(id)) ||
+          params(p, "params", name).get("path") == Some(Json::string(id)) {
+          linked.push(n.id)
+        }
+      }
+    }
+    return Some((result, self.check_reshape(next, id, linked~)))
   }
   guard self.siblings.contains(id) else { return None }
   let asset = root.asset
@@ -188,15 +206,19 @@ fn Scene::check_reshape(
   self : Scene,
   next : Scene,
   id : String,
+  linked~ : Array[String] = [],
 ) -> Array[String] raise {
   // Only explicitly attached siblings may follow the changed shape. Resolve
   // the chain in assembly order. Moving a follower never permits rebinding it.
   let allowed : Map[String, Bool] = Map([])
-  allowed[id] = true
-  let old = self.branch(id)
-  let after = next.branch(id)
+  let roots = [id] + linked
+  for key in roots {
+    allowed[key] = true
+  }
+  let old = self.branches(roots)
+  let after = next.branches(roots)
   let rest : Map[String, Node] = Map([])
-  let moved = []
+  let moved = linked.copy()
   for n in self.nodes {
     if !old.contains(n.id) {
       rest[n.id] = n

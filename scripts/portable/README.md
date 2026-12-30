@@ -11,10 +11,12 @@ node forge.mjs search 松树 林地 --out 松林.json --art dusk@1 --render ink@
 
 用 `search 自然植被 --preview` 看树和草，或用 `search 画风 --preview` 看同一个小院的不同配色。打开返回的 `preview`，从左到右对应 `leftToRight`。只看图不写草稿。
 
-也能搜球体、圆弧、花瓣、贴合或一圈螺丝。整盏灯摆一圈用 `node forge.mjs search 环排 --with @灯.json --out 灯阵.json`。改 `parts` 调原型，改 `repeat.params.count` 调数量。
+搜 `包边` 看一条线带动多层色块和圆钉。搜 `贴合`、`叠放` 或 `一圈螺丝` 看装配。整盏灯摆一圈用 `node forge.mjs search 环排 --with @灯.json --out 灯阵.json`，改 `repeat.params.count` 调数量。
 
 近看灯罩用 `node forge.mjs locate 灯.json --id 灯罩 --local --out 近看`。改稿用 `node forge.mjs build 灯.json 二稿 --compare 灯`。只试光用 `node forge.mjs build 灯 试光 --compare 灯 --render relief@1`。
 
-文字浏览和内置造型可离线。看图或起稿需要缺少的预设或画风时，只向 GitHub 固定版本取所需 JSON，在当前目录的 `.forge-cache/` 按校验值复用。设 `FORGE_OFFLINE=1` 禁止请求。已有项目优先。
+用自己的脚本生成草稿时，保留精修前的原稿。重生成后搜 `保留精修`，按同名部件带回改过的字段。
+
+文字浏览和内置造型可离线。缺少的素材或画风按需从 GitHub 固定版本下载，校验后缓存在 `.forge-cache/`。设 `FORGE_OFFLINE=1` 禁止请求。已有项目优先。
 
 适用于 Forge 的带顶点色三角形 OBJ。轻量预览与原生版的采样有差异。交互查看器用完整项目。

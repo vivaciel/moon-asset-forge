@@ -25,6 +25,8 @@ pub fn surface_mesh(@moon_asset_forge.Surface, Array[Double], Array[Double], col
 
 pub fn sweep(Array[@moon_asset_forge.Vec], profiles~ : Map[String, Array[(Double, Double)]], stations~ : Array[(Double, String, Double)], steps? : Int32, bezier? : Bool, up? : @moon_asset_forge.Vec, bands? : Array[String], color? : @moon_asset_forge.Vec, region? : String) -> @moon_asset_forge.Mesh raise
 
+pub fn sweep_segment(Map[String, @json.Json], @json.Json) -> @json.Json raise
+
 // Errors
 
 // Types and methods

@@ -57,6 +57,16 @@ fn edit_one(
         followers[:followers.length().min(4)].map(Json::string),
       )
     }
+    if original.source is Object(doc) && doc.contains("parts") {
+      report["reapply"] = [
+        "reapply",
+        copy,
+        "新生成稿.json",
+        "合稿.json",
+        "--base",
+        context["file"],
+      ]
+    }
     finish_drawing(book, copy, result, report, view, false)
     return Json::object(report)
   }

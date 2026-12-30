@@ -243,6 +243,12 @@ fn dispatch(args : Array[String], details : ReplyFile?) -> Unit raise {
         "refine 是配方里的换件表。用 show ID [ID ...] --draft 生成配方，保存为 FILE 后看 guide --short FILE。",
       )
     [_, "reapply", old, fresh, copy] => reapply(book, old, fresh, copy)
+    [_, "reapply", old, fresh, copy, "--base", base] =>
+      reapply(book, old, fresh, copy, base~)
+    [_, "reapply", ..] =>
+      raise @core.Invalid(
+        "reapply 精修稿.json 新生成稿.json 副本.json [--base 修改前的草稿.json]",
+      )
     [_, "focus", file, id, work] => prepare_focus(book, file, None, id, work)
     [_, "world-focus", file, key, id, work] =>
       prepare_focus(book, file, Some(key), id, work)
@@ -545,7 +551,7 @@ fn dispatch(args : Array[String], details : ReplyFile?) -> Unit raise {
     }
     _ =>
       raise @core.Invalid(
-        "forge help | locate FILE [TEXT] [--zone KEY] [--in NAME] | focus FILE ID WORK | world-focus WORLD ZONE ID WORK | focus-scope WORK [--layout] [--all] | focus-retry WORK NEW | focus-preview WORK [KEY] | focus-options WORK PLAN DIR [--layout] | focus-review WORK DIR [--layout] | focus-apply WORK [COPY.json] | reapply OLD NEW COPY.json | overview FILE [ZONE] | pack FILE DIR [STYLE] | world-impact WORLD ID FIELD JSON [--layout] [--all] | world-pack FILE DIR ZONE [STYLE] | world FILE DIR [ZONE | --zones LIST.json] | world-build FILE DIR ZONE | world-find FILE ZONE (QUERY | --id ID) | yard WIDTH | list [query] [recipe] | show ID [--brief] | find FILE (QUERY | --id ID) | collect FILE NAMESPACE ASSET [ASSET ...] | freeze FILE | check FILE | (layout|build) FILE [DIR]. Append --draft for overview, check, layout, build, pack, world, world-build or world-pack.",
+        "forge help | locate FILE [TEXT] [--zone KEY] [--in NAME] | focus FILE ID WORK | world-focus WORLD ZONE ID WORK | focus-scope WORK [--layout] [--all] | focus-retry WORK NEW | focus-preview WORK [KEY] | focus-options WORK PLAN DIR [--layout] | focus-review WORK DIR [--layout] | focus-apply WORK [COPY.json] | reapply OLD NEW COPY.json [--base ORIGINAL.json] | overview FILE [ZONE] | pack FILE DIR [STYLE] | world-impact WORLD ID FIELD JSON [--layout] [--all] | world-pack FILE DIR ZONE [STYLE] | world FILE DIR [ZONE | --zones LIST.json] | world-build FILE DIR ZONE | world-find FILE ZONE (QUERY | --id ID) | yard WIDTH | list [query] [recipe] | show ID [--brief] | find FILE (QUERY | --id ID) | collect FILE NAMESPACE ASSET [ASSET ...] | freeze FILE | check FILE | (layout|build) FILE [DIR]. Append --draft for overview, check, layout, build, pack, world, world-build or world-pack.",
       )
   }
 }

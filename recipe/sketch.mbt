@@ -38,6 +38,12 @@ pub fn shape_params(source : String, input : Json) -> Json raise {
         p["path"] = Json::array(path)
       }
       sweep_drawing(p)
+      if p.get("range") is Some(span) {
+        p.remove("range")
+        p["path"] = @library.sweep_segment(p, span)
+        p["steps"] = 1
+        p.remove("bezier")
+      }
     }
     "forge/rounded-box@1" => {
       if p.get("size") is Some(size) {
@@ -106,7 +112,9 @@ pub fn shape_params(source : String, input : Json) -> Json raise {
 fn drawing_fields(source : String, fields : Obj) -> Bool {
   match source {
     "forge/sweep@1" =>
-      ["outline", "width", "smooth", "depth", "arc"].any(k => fields.contains(k)) ||
+      ["outline", "width", "smooth", "depth", "arc", "range"].any(k => {
+        fields.contains(k)
+      }) ||
       fields.get("path") is Some(Array([Array([_, _]), ..]))
     "forge/rounded-box@1" =>
       fields.contains("size") || fields.get("bevel") == Some(true)
@@ -164,6 +172,58 @@ fn drawing_definition(raw : Obj, at : String) -> Obj raise {
 }
 
 ///|
+/// Shared by draft expansion and the identity check during regeneration.
+fn drawing_source(p : Obj, id : String) -> Json raise {
+  if p.contains("outline") || p.contains("path") || p.contains("arc") {
+    "forge/sweep@1"
+  } else if p.contains("profile") ||
+    (p.contains("radius") && p.contains("height")) {
+    "forge/lathe@1.0.0"
+  } else if p.contains("bevel") {
+    "forge/rounded-box@1"
+  } else if p.contains("size") {
+    "forge/block@1"
+  } else if p.contains("span") {
+    "forge/surface@1"
+  } else {
+    raise @forge.Invalid(
+      id +
+      ": 请指定 source 或 ref，或用 outline、path、profile、size 起形",
+    )
+  }
+}
+
+///|
+/// A named path borrows only drawing coordinates. Keep the other part's
+/// material, cross section and placement independent. Resolve after all
+/// direct strokes so sorting the JSON keys has no effect.
+fn borrow_path(def : Obj, guides : Map[String, Obj]) -> Json raise {
+  let id = identifier(def, "parts")
+  let p = params(def, "params", id)
+  let name = str(p, "path", id)
+  guard guides.get(name) is Some(guide) else {
+    raise @forge.Invalid(
+      id +
+      ".path 请指向直接画出的 path、arc 或 outline，未找到 " +
+      name,
+    )
+  }
+  for k in ["smooth", "bezier", "arc", "outline"] {
+    if p.contains(k) {
+      raise @forge.Invalid(
+        id + "." + k + " 请在原线 " + name + " 上修改",
+      )
+    }
+  }
+  for key in ["path", "bezier", "steps", "up"] {
+    if guide.get(key) is Some(v) && (key == "path" || !p.contains(key)) {
+      p[key] = v
+    }
+  }
+  Json::object(drawing_definition(def, id))
+}
+
+///|
 /// Lower a drawing only in memory. The caller keeps the original for edits.
 /// Ordinary recipes pass through untouched, including unresolved project refs.
 pub fn recipe_source(input : Json) -> Json raise {
@@ -183,6 +243,8 @@ pub fn recipe_source(input : Json) -> Json raise {
   }
   let assets : Array[Json] = []
   let rows : Array[Json] = []
+  let guides : Map[String, Obj] = Map([])
+  let borrowed : Array[(Int32, Obj)] = []
   // A JSON object may arrive sorted by key. Visit each support before its
   // dependants without a recursive call stack or changing unrelated order.
   let order : Array[String] = []
@@ -288,28 +350,12 @@ pub fn recipe_source(input : Json) -> Json raise {
       continue
     }
     if !def.contains("source") && !def.contains("ref") {
-      def["source"] = if p.contains("outline") ||
-        p.contains("path") ||
-        p.contains("arc") {
-        "forge/sweep@1"
-      } else if p.contains("profile") ||
-        (p.contains("radius") && p.contains("height")) {
-        "forge/lathe@1.0.0"
-      } else if p.contains("bevel") {
-        "forge/rounded-box@1"
-      } else if p.contains("size") {
-        "forge/block@1"
-      } else if p.contains("span") {
-        "forge/surface@1"
-      } else {
-        raise @forge.Invalid(
-          id +
-          ": 请指定 source 或 ref，或用 outline、path、profile、size 起形",
-        )
-      }
+      def["source"] = drawing_source(p, id)
     }
-    if def.get("source") == Some("forge/sweep@1") &&
-      !call.contains("position") &&
+    let stroke = def.get("source") == Some("forge/sweep@1")
+    let linked = stroke && p.get("path") is Some(String(_))
+    if stroke &&
+      (linked || !call.contains("position")) &&
       !call.contains("at") &&
       !call.contains("mount") &&
       !call.contains("align") &&
@@ -317,8 +363,27 @@ pub fn recipe_source(input : Json) -> Json raise {
       call["align"] = "drawing"
     }
     def["params"] = Json::object(p)
-    assets.push(Json::object(drawing_definition(def, id)))
+    if linked {
+      borrowed.push((assets.length(), def))
+      assets.push(Json::null())
+    } else {
+      let ready = drawing_definition(def, id)
+      if stroke {
+        let shape = params(ready, "params", id)
+        if p.contains("outline") {
+          // Use exactly the sampled edge of the face, including smooth corners.
+          let edge = arr(params(shape, "profiles", id), "main", id)
+          guides[id] = { "path": Json::array(edge + [edge[0]]), "steps": 1 }
+        } else if shape.contains("path") {
+          guides[id] = shape
+        }
+      }
+      assets.push(Json::object(ready))
+    }
     rows.push(Json::object(call))
+  }
+  for item in borrowed {
+    assets[item.0] = borrow_path(item.1, guides)
   }
   let result : Obj = {
     "format": 1,

@@ -155,6 +155,68 @@ fn draw_width(p : Obj, width : Json) -> Unit raise {
 }
 
 ///|
+/// A flat stroke uses the existing loft. U is left of a forward XY stroke,
+/// V is depth. Keep the original centreline available to mounted ornaments.
+fn draw_band(p : Obj, width : Json) -> Unit raise {
+  guard !p.contains("profiles") && !p.contains("stations") else {
+    raise @forge.Invalid("宽厚简写与 profiles、stations 选一种")
+  }
+  let offset = @forge.number(
+    p.get_or_default("offset", 0),
+    "offset",
+    -1000,
+    1000,
+  )
+  let depth = p.get_or_default("depth", width)
+  fn samples(v : Json, key : String) -> Array[Double] raise {
+    if v is Array(rows) {
+      guard rows.length() >= 2 && rows.length() <= 32 else {
+        raise @forge.Invalid(key + " 请用一个数或 2 到 32 个采样值")
+      }
+      rows.map(x => @forge.number(x, key, 0.00001, 2000))
+    } else {
+      [@forge.number(v, key, 0.00001, 2000)]
+    }
+  }
+  let widths = samples(width, "width")
+  let depths = samples(depth, "depth")
+  let count = widths.length().max(depths.length())
+  guard widths.length() == 1 ||
+    depths.length() == 1 ||
+    widths.length() == depths.length() else {
+    raise @forge.Invalid(
+      "宽厚同时渐变时请给相同数量的采样值，也可固定其中一项",
+    )
+  }
+  let profiles : Obj = Map([])
+  let stations : Array[Json] = []
+  for i in 0..<count {
+    let w = widths[i.min(widths.length() - 1)] / 2
+    let d = depths[i.min(depths.length() - 1)] / 2
+    let key = if i == 0 { "main" } else { "band\{i}" }
+    let a = offset - w
+    let b = offset + w
+    profiles[key] = [[a, -d], [b, -d], [b, d], [a, d]]
+    if count > 1 {
+      stations.push({
+        "at": i.to_double() / (count - 1).to_double(),
+        "profile": key,
+      })
+    }
+  }
+  p["profiles"] = Json::object(profiles)
+  if count > 1 {
+    p["stations"] = Json::array(stations)
+  }
+  if !p.contains("bands") {
+    p["bands"] = ["face", "rim", "face", "rim"]
+  }
+  for key in ["depth", "width", "offset"] {
+    p.remove(key)
+  }
+}
+
+///|
 /// Keep +Y for every previously valid 3D stroke. At a loop seam the
 /// starting tangent bisects the incoming and outgoing segment directions.
 fn drawing_up(p : Obj) -> Unit raise {
@@ -203,7 +265,11 @@ fn sweep_drawing(p : Obj) -> Unit raise {
       "smooth 需要经过的点。已有贝塞尔控制点请只用 bezier",
     )
   }
-  if p.get("depth") is Some(depth) {
+  if p.contains("path") &&
+    p.get("width") is Some(width) &&
+    (p.contains("depth") || p.contains("offset")) {
+    draw_band(p, width)
+  } else if p.get("depth") is Some(depth) {
     guard !p.contains("path") && p.get_or_default("bezier", false) == false else {
       raise @forge.Invalid(
         "depth 已指定直线拉伸，请勿同时指定路径或开启 bezier",
