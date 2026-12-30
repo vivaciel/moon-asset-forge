@@ -25,7 +25,15 @@
 
 ## 预览环境
 
-只要布局和 OBJ，去掉 `--preview` 即可。静帧需要 NumPy、Pillow 和 trimesh。已有环境可把 `FORGE_PYTHON` 设为该环境的 Python 可执行文件绝对路径。也可按[预览安装步骤](verification.md#独立读取与预览)准备工具仓库的 `out/viewer`。若出图失败但已生成 OBJ，装好依赖后直接用 `forge build 初稿/scene.obj 重看 --preview`。
+只要布局和 OBJ，去掉 `--preview` 即可。独立 CLI 已内置预览脚本和三种渲染。静帧另需 NumPy、Pillow 和 trimesh。已有环境可把 `FORGE_PYTHON` 设为该环境的 Python 可执行文件绝对路径。没有环境时可用 Python 3.12 在本地创建一个。
+
+```sh
+python3 -m venv out/viewer
+out/viewer/bin/python -m pip install trimesh==4.12.2 numpy==2.0.2 pillow==11.3.0
+export FORGE_PYTHON="$PWD/out/viewer/bin/python"
+```
+
+若出图失败但已生成 OBJ，装好依赖后直接用 `forge build 初稿/scene.obj 重看 --preview`。
 
 ## 把自己的物件加进现有场景
 

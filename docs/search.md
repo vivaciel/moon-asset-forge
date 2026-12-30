@@ -1,12 +1,12 @@
 # 先找可复用的做法
 
-在项目根运行 `moon build --target native --debug`。以下 `forge` 指 `_build/native/debug/build/cmd/forge/forge.exe`。
+在项目根运行。以下 `forge` 指[安装或构建](../README.md)后的 `"$forge"`。
 
 ## 只看需要的一类
 
 直接运行 `forge` 获得短提示。传 `search 关键词` 自动选一类，或显式指定 `search --in 类名 [关键词]`。不填关键词时浏览该类。手头有稿用 `guide --short 路径`。
 
-**旧脚本迁移**　当前源码的默认结果改为每页最多三组，`search --short` 与默认相同。要保持旧的五条分页、来源、命中依据与字段顺序，把 `search 关键词` 换为 `search --full 关键词`，后续的 `--offset N` 不变。SDK 的 `Project::discover` 保持旧行为。本地短指引中，静帧和交互包的 `next` 改用 `build` 和 `pack`。依赖原脚本参数顺序的调用方可继续直接调用[独立脚本](look.md)。旧的起步示例仍可用 `mount --example` 和 `land --example`。已发布的 0.1.1 不受本地修改影响。
+**旧脚本迁移**　从 0.2.0 起，默认结果改为每页最多三组，`search --short` 与默认相同。要保持旧的五条分页、来源、命中依据与字段顺序，把 `search 关键词` 换为 `search --full 关键词`，后续的 `--offset N` 不变。SDK 的 `Project::discover` 保持旧行为。短指引中，静帧和交互包的 `next` 改用 `build` 和 `pack`。依赖原脚本参数顺序的调用方可继续直接调用[独立脚本](look.md)。旧的起步示例仍可用 `mount --example` 和 `land --example`。
 
 | 想做什么 | 查询 | 会拿到什么 |
 | --- | --- | --- |
@@ -37,7 +37,7 @@ forge show forge/field@1 --example --with vegetation:pine@1 > grove.json
 forge build grove.json grove
 ```
 
-在这个项目中会用同一份松树预设排出 41 棵，地块为 24 × 24 米。只要点位可改用 `forge layout grove.json grove-poses`。换工作目录后，预设、别名和画风卡跟随项目。仅在项目没有 `render/` 时，本地 CLI 才借用工具自带的渲染卡，见[出图](look.md#出图和复用机位)。
+在这个项目中会用同一份松树预设排出 41 棵，地块为 24 × 24 米。只要点位可改用 `forge layout grove.json grove-poses`。换工作目录后，预设、别名和画风卡跟随项目。仅在项目没有 `render/` 时，CLI 才借用工具自带的渲染卡，见[出图](look.md#出图和复用机位)。
 
 搜“咖啡馆 草稿”优先取整份场景。搜“改色”先按名称定位要改的部位，搜“批量改色”取修改示例，带物件名的“松树 换色”优先找适用的外观配方。只想试画面用色则搜“配色”。
 

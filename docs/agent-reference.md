@@ -6,7 +6,7 @@
 
 需要真实分区边界、邻区、道路接触和批次依赖时用 `world-plan PLAN NEW --snapshot` 读 NEW/topology.json。带分片缓存的 [Atlas](atlas.md) 和观察器另用 Python。
 
-用 0.1.1 的 `"$forge" search 缺角`、`"$forge" search "树冠 种子"`、`"$forge" search "瓦 种子"` 找到可改轮廓的版本。已有项目先查精确 ID，按[示例](guide.md#用种子改变形状)在副本升版。Mooncakes 0.1.0 不含这些新版本。
+用 `"$forge" search 缺角`、`"$forge" search "树冠 种子"`、`"$forge" search "瓦 种子"` 找到可改轮廓的版本。已有项目先查精确 ID，按[示例](guide.md#用种子改变形状)在副本升版。Mooncakes 0.1.0 不含这些新版本。
 
 ## 按需查详细用法
 

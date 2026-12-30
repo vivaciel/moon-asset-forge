@@ -12,7 +12,7 @@ mkdir -p out
 
 ## 用种子改变形状
 
-本节使用 [0.1.1](../README.md#只安装已发布的-cli) 的三个新生成器版本。配方文件随源码和库包提供。单独安装 CLI 时也可从空目录生成最小配方。用 `"$forge" show ID --brief` 查字段和范围，`--example` 输出可运行的最小配方。
+本节使用 0.1.1 起提供的三个生成器版本。配方文件随源码和库包提供。单独安装 CLI 时也可从空目录生成最小配方。用 `"$forge" show ID --brief` 查字段和范围，`--example` 输出可运行的最小配方。
 
 | 精确 ID | 新字段 | 变化与保留项 |
 | --- | --- | --- |
@@ -203,4 +203,4 @@ fn layout(data : Json) -> Json raise {
 }
 ```
 
-需要网格时调用 `scene.mesh()`，再交给 `@recipe.export_obj`。在其他模块中执行 `moon add vivaciel/moon_asset_forge@0.1.1` 引入 [0.1.1](https://mooncakes.io/docs/vivaciel/moon_asset_forge@0.1.1)。在调用包的 moon.pkg 导入上述两个包，另加 `vivaciel/moon_asset_forge/courtyard` 即可传入 `@courtyard.recipe(7.2)`。项目索引相对当前工作目录查找。SDK 的 wasm-gc 使用范围见[后端与文件系统](verification.md#后端与文件系统)。另见[扩展测试](../tests/extension_test.mbt)、[使用指南](../SKILL.md)、[设计说明](design.md)和[验收表](release-plan.md)。
+需要网格时调用 `scene.mesh()`，再交给 `@recipe.export_obj`。在其他模块中执行 `moon add vivaciel/moon_asset_forge@0.2.0` 引入 [0.2.0](https://mooncakes.io/docs/vivaciel/moon_asset_forge@0.2.0)。在调用包的 moon.pkg 导入上述两个包，另加 `vivaciel/moon_asset_forge/courtyard` 即可传入 `@courtyard.recipe(7.2)`。项目索引相对当前工作目录查找。SDK 的 wasm-gc 使用范围见[后端与文件系统](verification.md#后端与文件系统)。另见[扩展测试](../tests/extension_test.mbt)、[使用指南](../SKILL.md)、[设计说明](design.md)和[验收表](release-plan.md)。
