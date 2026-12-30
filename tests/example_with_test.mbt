@@ -163,7 +163,14 @@ test "example_with rejects infeasible or unknown inputs, without another asset o
     fails_with(() => ignore(project.example_with(wall, asset, book)), reason)
   }
   bad("forge/tree@1.0.0", "stackable")
-  bad(@recipe.code_example(wall, book), "assets")
+  // A placed batch needs an explicit prototype. Follow the suggested
+  // selection to ensure it names a real definition in the given file.
+  let arranged = @recipe.code_example(wall, book)
+  bad(arranged, "--asset unit")
+  assert_eq(
+    project.example_with(wall, arranged, book, selected="unit"),
+    arranged,
+  )
   bad("forge/brick@9", "missing exact version")
   bad("weave:blue@1", "missing exact project reference")
   bad({ "id": "bad", "external": "missing", "version": "1" }, "size")
