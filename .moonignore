@@ -1,0 +1,7 @@
+# Git ignores generated cmd/forge/embedded_*.mbt. Mooncakes needs those
+# files when validating the archive without running pre-build commands.
+_build/
+target/
+.mooncakes/
+.DS_Store
+out/
