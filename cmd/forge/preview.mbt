@@ -131,7 +131,9 @@ fn preview_options(
         } else {
           folder + name + ".json"
         }
-        if path != "none" && !preview_exists(path) {
+        if path != "none" &&
+          !preview_exists(path) &&
+          !(key == "--render" && stock_light(path) is Some(_)) {
           raise @core.Invalid(
             path + ": missing profile, use an exact ID or JSON file",
           )
@@ -208,13 +210,14 @@ fn preview_options(
     }
     flags.push("--three=" + archive)
   }
-  let provide : @core.Params = Map([])
-  let script = preview_script(provide, viewer~)
-  if !provide.is_empty() {
-    raise @core.Invalid(
-      "未找到随工具提供的预览脚本。可在工具仓库构建 native 版，或单独导出后运行预览脚本。",
-    )
-  }
+  let script = bundled_path(
+    if viewer {
+      "scripts/inspector/preview_pack.py"
+    } else {
+      "scripts/preview.py"
+    },
+    "",
+  )
   let python = @env.get_env_var("FORGE_PYTHON").unwrap_or(
     bundled_path("out/viewer/bin/python", "python3"),
   )
@@ -239,8 +242,7 @@ fn Preview::render(
 ) -> Unit raise {
   let output = dir +
     (if self.viewer { "/preview.html" } else { "/preview.png" })
-  let argv = [self.python, "-B", "--", self.script]
-  argv.append(self.flags)
+  let argv = []
   if self.viewer {
     argv.push("--quiet")
   } else {
@@ -250,8 +252,7 @@ fn Preview::render(
     }
   }
   argv.append(["--output=" + output, "--", input])
-  let data = @utf8.encode(argv.join("\u0000") + "\u0000")
-  let code = spawn_preview(data, data.length())
+  let code = self.spawn(argv)
   if code != 0 || !preview_exists(output) {
     raise @core.Invalid(
       input +

@@ -191,8 +191,7 @@ def short_entries(d):
     assert export["currentInput"] is None and "配方" in export["hint"]
     assert export["next"] == ["build", "模型 a/scene.obj", "NEW", "--preview"]
     assert list(export["provide"]) == ["NEW"]
-    # Only the preview command resolves the tool script now. Stop at the
-    # existing output guard after resolution, before starting Python.
+    # A standalone install keeps the same actions and links to public docs.
     moved = d / "独立工具"
     moved.mkdir()
     exe = copy2(CLI, moved / "forge")
@@ -200,11 +199,24 @@ def short_entries(d):
     (d / "NEW/preview.png").touch()
     def exported():
         card = json.loads(subprocess.check_output([exe, "guide", "--short", out.name], cwd=d))
-        assert card == export
+        assert card == dict(export, more="https://github.com/vivaciel/moon-asset-forge/blob/main/" + export["more"])
         result = subprocess.run([exe, *card["next"]], cwd=d, capture_output=True, text=True)
         assert result.returncode == 1
         return result.stdout
-    assert "未找到随工具提供的预览脚本" in exported()
+    assert "NEW/preview.png: already exists" in exported()
+    def standalone(*args):
+        return json.loads(subprocess.check_output([exe, *args], cwd=d))
+    assert standalone("search", "--in", "画风")["total"] == 0
+    lights = standalone("search", "--in", "渲染")
+    assert lights == get("search", "--in", "渲染", cwd=ROOT)
+    for light in lights["hits"]:
+        card = standalone(*light["next"])
+        assert card["effect"] == get(*light["next"], cwd=ROOT)["effect"]
+    (d / "render").mkdir()
+    assert not standalone("search", "--in", "渲染")["hits"]
+    bad = subprocess.run([exe, "build", out.name, "blocked", "--render", "ink@1"], cwd=d, capture_output=True)
+    assert bad.returncode and b"missing profile" in bad.stdout
+    (d / "render").rmdir()
     copy2(ROOT / "moon.mod", moved)
     (moved / "scripts").mkdir()
     copy2(ROOT / "scripts/preview.py", moved / "scripts")

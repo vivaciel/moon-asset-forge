@@ -18,4 +18,57 @@ pkgtype(kind: "executable")
 
 options(
   "native-stub": [ "preview_native.c" ],
+  // moon install copies a single executable. Reuse the preview sources.
+  "pre-build": [
+    {
+      "input": "../../scripts/preview.py",
+      "output": "embedded_preview.mbt",
+      "command": ":embed --text -i $input -o $output --name embedded_preview",
+    },
+    {
+      "input": "../../scripts/print_shading.py",
+      "output": "embedded_shading.mbt",
+      "command": ":embed --text -i $input -o $output --name embedded_shading",
+    },
+    {
+      "input": "../../scripts/print_profiles.py",
+      "output": "embedded_profiles.mbt",
+      "command": ":embed --text -i $input -o $output --name embedded_profiles",
+    },
+    {
+      "input": "../../scripts/inspector/preview_pack.py",
+      "output": "embedded_viewer.mbt",
+      "command": ":embed --text -i $input -o $output --name embedded_viewer",
+    },
+    {
+      "input": "../../scripts/inspector/inspect.html",
+      "output": "embedded_html.mbt",
+      "command": ":embed --text -i $input -o $output --name embedded_html",
+    },
+    {
+      "input": "../../scripts/inspector/inspect.mjs",
+      "output": "embedded_inspect.mbt",
+      "command": ":embed --text -i $input -o $output --name embedded_inspect",
+    },
+    {
+      "input": "../../scripts/inspector/print_look.mjs",
+      "output": "embedded_look.mbt",
+      "command": ":embed --text -i $input -o $output --name embedded_look",
+    },
+    {
+      "input": "../../render/flat@1.json",
+      "output": "embedded_flat.mbt",
+      "command": ":embed --text -i $input -o $output --name embedded_flat",
+    },
+    {
+      "input": "../../render/ink@1.json",
+      "output": "embedded_ink.mbt",
+      "command": ":embed --text -i $input -o $output --name embedded_ink",
+    },
+    {
+      "input": "../../render/relief@1.json",
+      "output": "embedded_relief.mbt",
+      "command": ":embed --text -i $input -o $output --name embedded_relief",
+    },
+  ],
 )

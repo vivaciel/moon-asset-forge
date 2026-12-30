@@ -1,12 +1,14 @@
 """Read a short guide, follow actual choices and check untouched outputs."""
 import argparse
+import os
+from shutil import copy2
 from pathlib import Path
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
 
 from entry_test import call, first, search
-from focus import ROOT, obj, read, rows, run, save
+from focus import CLI, ROOT, obj, read, rows, run, save
 
 
 def scoped(kind, *args, **kw):
@@ -213,6 +215,18 @@ def images(d):
     call("build", d / "cup.json", d / "cup")
     source = d / "cup/scene.obj"
     base = source.read_bytes()
+    # moon install copies just the executable. Even with an adjacent
+    # moon.mod, an unrelated project's scripts must never be executed.
+    exe = copy2(CLI, d / "forge")
+    copy2(ROOT / "moon.mod", d)
+    (d / "scripts").mkdir()
+    (d / "scripts/preview.py").write_text("raise SystemExit(91)")
+    env = dict(os.environ, FORGE_PYTHON=sys.executable)
+    for tool, dest in [(CLI, "source"), (exe, "installed")]:
+        subprocess.run([tool, "build", "cup", dest, "--render", "relief@1"], cwd=d,
+                       env=env, check=True, capture_output=True, timeout=60)
+    for file in ("preview.png", "preview.json"):
+        assert (d / "source" / file).read_bytes() == (d / "installed" / file).read_bytes()
 
     def draw(name, flags, error=None):
         target = d / (name + ".png")

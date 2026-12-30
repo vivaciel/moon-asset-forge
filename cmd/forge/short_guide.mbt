@@ -7,6 +7,19 @@ fn creation_hint() -> String {
 /// Recognize the input only. Never discover libraries, sample a rule or
 /// reconstruct scenes to offer a next step.
 fn guide_short(file : String?) -> Json raise {
+  let card = guide_input(file)
+  if card is Object(m) &&
+    m.get("more") is Some(String(path)) &&
+    bundled_path(path, "") == "" {
+    m["more"] = Json::string(
+      "https://github.com/vivaciel/moon-asset-forge/blob/main/" + path,
+    )
+  }
+  card
+}
+
+///|
+fn guide_input(file : String?) -> Json raise {
   guard file is Some(path) else {
     return {
       "kind": "project",
@@ -23,6 +36,9 @@ fn guide_short(file : String?) -> Json raise {
     }
   }
   let path = render_path(path)
+  if stock_light(path) is Some(data) {
+    return guide_creator(path, @json.parse(data, reject_duplicate_keys=true))
+  }
   guard @fs.path_exists(path) else {
     raise @core.Invalid(path + ": missing guide input")
   }
@@ -250,27 +266,16 @@ fn recipe_steps(
 }
 
 ///|
-/// Reuse the same optional preview on export and on re-entry. A profile
-/// may use the short relative name only when it points to the tool's script.
-fn preview_script(
-  provide : @core.Params,
-  viewer~ : Bool,
-  relative~ : Bool = false,
-) -> String {
-  let (path, key) = if viewer {
-    ("scripts/inspector/preview_pack.py", "VIEWER_PY")
-  } else {
-    ("scripts/preview.py", "PREVIEW_PY")
-  }
+/// The optional Node branch workflow uses the standalone viewer script.
+fn branch_viewer(provide : @core.Params) -> String {
+  let path = "scripts/inspector/preview_pack.py"
+  let key = "VIEWER_PY"
   let script = bundled_path(path, key)
   if script == key {
     provide[key] = Json::string("工具仓库内 " + path + " 的路径")
   }
-  if relative &&
-    (
-      script == "./" + path ||
-      (@env.current_dir() is Some(cwd) && script == cwd + "/" + path)
-    ) {
+  if script == "./" + path ||
+    (@env.current_dir() is Some(cwd) && script == cwd + "/" + path) {
     return path
   }
   script
@@ -653,20 +658,9 @@ fn bundled_path(
   }
   match built {
     Some(root) if present(root.to_owned() + path) => root.to_owned() + path
-    // A consumer may put the binary beside the supplied scripts.
-    // Only inspect the executable's own directory, never guess from a
-    // separate project that happens to have a similarly named file.
-    _ =>
-      if @env.args()[0].rev_before("/") is Some(parent) {
-        let base = parent.to_owned() + "/"
-        if @fs.path_exists(base + "moon.mod") && present(base + path) {
-          base + path
-        } else {
-          fallback
-        }
-      } else {
-        fallback
-      }
+    // moon install may put forge inside an arbitrary project. Never
+    // run a neighbouring script or interpreter based on moon.mod alone.
+    _ => fallback
   }
 }
 

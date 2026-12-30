@@ -53,6 +53,11 @@ fn creator_profiles(
     }
     let base = if dir == "render" { render_dir() } else { dir }
     if !@fs.path_exists(base) {
+      if dir == "render" {
+        for _, data in stock_lights {
+          docs.push(@json.parse(data, reject_duplicate_keys=true))
+        }
+      }
       continue
     }
     if @fs.kind(base, follow_symlink=false) != @fs.Directory {
@@ -106,7 +111,7 @@ fn guide_creator(path : String, doc : Json) -> Json raise {
       "THREE": "three-0.174.0.tgz",
       "NEW.html": "新网页",
     }
-    let viewer = preview_script(provide, viewer=true, relative=true)
+    let viewer = branch_viewer(provide)
     return {
       "kind": "tool",
       "currentInput": path,
