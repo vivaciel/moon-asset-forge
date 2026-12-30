@@ -84,7 +84,7 @@ fn guide_creator(path : String, doc : Json) -> Json raise {
     guard indexed_file(file, "scene") else {
       raise @core.Invalid(file + ": missing recipe")
     }
-    guard read(file) is Object(source) &&
+    guard @recipe.recipe_source(read(file)) is Object(source) &&
       source.get("scene") is Some(Array(_)) &&
       source.get("assets") is Some(Array(_)) &&
       !source.contains("zones") else {
@@ -101,33 +101,19 @@ fn guide_creator(path : String, doc : Json) -> Json raise {
     return Json::object(card)
   }
   let art = info["kind"] == "art"
-  let provide : @core.Params = {
-    "OBJ": "scene.obj",
-    "NEW.png": "新图片",
-    "PACK": "pack.json",
-    "THREE": "three-0.174.0.tgz",
-    "NEW.html": "新网页",
-  }
-  let preview = preview_script(provide, viewer=false, relative=true)
-  let viewer = preview_script(provide, viewer=true, relative=true)
   let flag = if art { "--art" } else { "--render" }
   let card : @core.Params = {
     "kind": info["kind"],
     "currentInput": path,
     "scope": "profile only",
-    "unchecked": ["Python packages", "OBJ", "settings"],
-    "next": ["python3", preview, "OBJ", flag, path, "--output", "NEW.png"],
-    "hint": if art {
-      "可直接给 build 或 pack 加 --art 和该卡 ID。先看 shape 和 focus。用 pack 时可加 --keep ID 保底色。"
-    } else {
-      "可直接给 build 或 pack 加 --render 和该卡 ID。已有 OBJ 用 build 旧目录 新目录 --compare 旧目录 --render ID 对照画法。"
+    "unchecked": ["model", "settings", "preview dependencies"],
+    "next": ["build", "输入", "NEW", flag, path],
+    "provide": {
+      "输入": "草稿、配方或已有模型",
+      "NEW": "新目录",
     },
     "more": "docs/look.md",
   }
-  card["viewer"] = [
-    "python3", viewer, "PACK", "--three", "THREE", flag, path, "-o", "NEW.html",
-  ]
-  card["provide"] = Json::object(provide)
   if art {
     card["shape"] = m["shape"]
     card["focus"] = m["focus"]

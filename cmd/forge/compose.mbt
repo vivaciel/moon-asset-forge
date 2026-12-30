@@ -9,14 +9,12 @@ fn read_piece(
   picks : Array[String],
   standalone~ : Bool = false,
 ) -> Json raise {
-  let raw = read_recipe_piece(path)
-  let sketch = raw is Object(m) && m.contains("parts") && !m.contains("assets")
-  let source = if sketch { index.sketch(raw, book) } else { raw }
+  let source = @recipe.recipe_source(read_recipe_piece(path))
   if group is Some(name) {
     index.group_piece(source, name, book, ids=picks)
   } else {
     // Only an untouched recipe lacks a validation step of its own.
-    if standalone && !sketch && source is Object(doc) && doc.contains("scene") {
+    if standalone && source is Object(doc) && doc.contains("scene") {
       ignore(@recipe.build(index.expand(source), book))
     }
     source
@@ -152,7 +150,7 @@ fn show_recipe(
     check_destination(file)
   }
   let target = match into {
-    Some(file) => Some(read(file))
+    Some(file) => Some(@recipe.recipe_source(read(file)))
     None => None
   }
   // Plain compiled samples still work without reading project catalogs.

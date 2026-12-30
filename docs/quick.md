@@ -2,37 +2,30 @@
 
 [首次安装](../README.md#第一次运行) · [设置 forge 路径](../SKILL.md#先拿下一步) · [按需查用法](agent-reference.md)
 
-- **从零开始**　搜 `forge search 自由起形` 或 `forge search 松树 林地`。有单件就借摆法，如 `forge search 砌墙 --with paving:blue@1`。只想找一类看[短检索](search.md)。
-- **已有稿**　用 `forge guide --short 路径`，可以给配方、Forge OBJ、pack.json 或输出目录。想先试画面直接用现有输出。改造型回可编辑源。
-- **拿不准改哪里**　试 `forge search 提高完成度`。先在主视角缩小看。贴在一起先拉开空隙，转过来会穿帮再补实体。复查要保留的部位，够用就停。
-
-从 `hits` 选一项，按 `provide` 替换 `next` 中用到的值。将数组逐项传给 forge，以 `python3` 开头时直接运行。路径含空格也保留为一个参数。配方存为 FILE，`layout FILE DIR` 只出布局，`build FILE DIR` 同时出 OBJ。每稿用不同目录。`build` 和 `pack` 成功后的 `next` 可直接拿去预览。只要模型就到这里，导出本身无需 Python。
+已有草稿、配方、OBJ、包或输出目录时，`forge guide --short 路径` 给出下一步。只想借一棵树、一种摆法或画风，可以直接[按需搜](search.md)。
 
 ## 从几笔轮廓到局部细化
 
-本地新增，以下示意待实跑。把 `search 连续起形` 里的 `example` 存成 `card.json`。例如门板正面只提一条暖色亮边。
+本地示意，待实跑。`forge search 自由起形` 返回 `example`。把它存成 `灯.json`，也可以自己写。下面的弯线和旋转剖面共用一份稿，灯罩顶部接在灯杆末端。
 
 ```json
 {"parts":{
-  "门板":{"size":[1,1.6,0.12],"color":[96,120,149]},
-  "亮边":{"size":[1,0.025,0.008],"at":"门板.frontTop","fit":0.76,"color":[255,234,182]}
+  "灯杆":{"path":[[0,0],[0,1],[0.55,1.3],[0.7,1]],"bezier":true,"width":0.05,"color":[71,88,113]},
+  "灯罩":{"at":"灯杆.end","pin":"top","profile":[[0,1],[1,0.35]],"radius":0.26,"height":0.22,"color":[255,211,127]}
 }}
 ```
 
-```sh
-forge show @card.json --out rough.json --render relief@1
-forge locate rough.json --id 门板 --params '{"size":[1.2,1.6,0.12]}' --out fine.json --compare rough
-```
+1. `forge build 灯.json 初稿 --preview`，看 `初稿/preview.png`。只要模型就去掉 `--preview`。
+2. 复制成 `二稿.json`。例如把灯杆末点从 `[0.7,1]` 改到 `[0.85,0.95]`，保留灯罩和颜色。
+3. `forge build 二稿.json 复看 --compare 初稿`，同一机位左旧右新。以后继续改这份 JSON 即可。
 
-第一行保留普通配方，静帧在 `rough/preview.png`。第二行只改宽度。亮边仍占门板宽度的 76%，`fine/preview.png` 左右对照两稿。只留配方就省去渲染选项。想换画法也可直接用 `forge build fine looks --compare fine --render flat@1`。
-
-自己画曲线或剪影见[用点起形](agent-reference.md#用点起形和局部改稿)。要给白盒倒角，可把上例改形参数换成 `{"bevel":0.02}`。要整件复用，可用 `forge show @fine.json --group sign --out sign.json`。这些步骤按需取用。
+可以只留灯杆，或另画几笔。搜 `剪影` 看轮廓拉厚，搜 `相对摆放` 看怎样给门板添一条随宽度变化的亮边。只要一处精修，也可用 `forge locate 灯.json --id 灯罩 --params '{"radius":0.3}' --out 调整.json --compare 初稿`，得到的副本仍可改点。[点与摆位](agent-reference.md#用点起形和局部改稿) · [只换画法](look.md#出图和复用机位)
 
 ## 把自己的物件加进现有场景
 
 本地新增，以下示意待实跑。每稿用新路径。
 
-- [把一棵树种进已有场景](reuse.md#把自己的物件加进现有场景)　`forge show forge/field@1 --with @tree.json --into room.json --out garden.json`。多件稿加 `--asset 定义名`，整组平移用 `--at X Y Z`。
+- [把一棵树种进已有场景](reuse.md#把自己的物件加进现有场景)　`forge show forge/field@1 --with @tree.json --into room.json --out garden.json`。多件稿想整件重复用 `--group 名称`，只取某个定义用 `--asset 定义名`。
 - [出图和复用机位](look.md#出图和复用机位)　`forge build garden.json rough --art dusk@1 --render ink@1`。改稿后加 `--compare rough` 同机位对照。只换画面用 `forge build rough/scene.obj other --like rough --render flat@1`。
 
 ## 先占位再换成选好的物件
@@ -47,7 +40,7 @@ forge build suitcase.json fine
 forge locate suitcase.json 锁扣中心
 ```
 
-普通配方只命中一件时，`locate` 的 `edits` 给出带已有覆盖的模板。可用上面的 `--params` 直接写副本，也可手动在副本中按 ID 更新或追加，保留其他条目。有多个颜色字段时，`colorHelp` 提示各自用途。例如这颗锁扣的 profile 中辅色权重全是零，只改 color 即可。用 `guide --short fine` 可取预览命令，改形仍用配方。正交预览的 `--eye 0.15 0.45 2` 指从物件朝向相机的方向，Y 向上，三个数只取比例。
+普通配方只命中一件时，`locate` 的 `edits` 给出带已有覆盖的模板。可用 `--params` 直接写副本，也可手动在副本中按 ID 更新或追加，保留其他条目。有多个颜色字段时，`colorHelp` 提示各自用途。例如这颗锁扣的 profile 中辅色权重全是零，只改 color 即可。用 `guide --short fine` 可取预览命令，改形仍用配方。正交预览的 `--eye 0.15 0.45 2` 指从物件朝向相机的方向，Y 向上，三个数只取比例。
 
 改 `scene` 中的 `position`（米）和 `yaw`（绕 Y 轴的角度）。两稿同源，`refine` 是占位与实物的替换表。要做街角可用 `forge show cafe:table@1 cafe:table@1 harbor:boulevard@1 --draft`，两组桌椅共用一套定义。起始沿 X 轴依次放置，相邻留 0.25 米。改过摆位请自行检查物件间距。
 
@@ -55,33 +48,16 @@ forge locate suitcase.json 锁扣中心
 
 ## 同一份稿的四个选择
 
-随时可以从其中一项开始。
+- **借画风**　`forge search --in 画风` 看项目的视觉方向。`--art` 在预览里试配色，构图和造型由作者决定。
+- **借场景**　`forge search --in 资产 咖啡馆`。想自己画时，直接从[草稿](#从几笔轮廓到局部细化)开始。
+- **试光**　`forge search --in 渲染 描边`。用 `--render` 选光影，已有 OBJ 可直接看图。
+- **挑一处细化**　先看大色块，贴在一起先拉开空隙。正面可画亮边或暗缝，转过来穿帮再补实体。已有占位和换件表时可用 [refine](refinement.md)。
 
-- **借画风**　`forge search --in 画风` 只看项目的视觉方向。起稿前就能用 `forge guide --short art/dusk@1.json` 看形状取舍和重点。原有 `style` 调整材质和外观，用 `forge search --in 资产 外观` 查。
-- **起形**　搜 `forge search --in 资产 咖啡馆`，用 `forge guide --short scenes/cafe@1.json` 取场景。复制 `currentInput` 指向的配方。窗户和后墙已有细节，吧台、桌椅等先看占位。自己起形可搜 `forge search 起形`。
-- **试光**　`forge search --in 渲染 描边`，从首项的 `next` 取预览命令。粗稿就能试，配色和光影可任选其一。只想出图可用已有 OBJ。要按 ID 保色或转镜头，直接给 `guide --short` 一份 pack.json，见[交互稿](look.md)。
-- **挑一处细化**　`forge guide --short examples/cafe.json` 给出 `draft` 与 `build`，也会指出首条 `edits`。在副本改摆位，按需用 [refine](refinement.md) 把占位换成已选实物。没有替换关系的配方不会自动长出细节。
-
-以下为仓库根的复现命令。两次构建可用作者的配方副本。最后一行可选，使用安装有 NumPy、trimesh、Pillow 的 Python 环境，依赖与[首页对照图](verification.md#重建首页图片)相同。
-
-```sh
-forge build examples/cafe.json out/rough --draft
-forge build examples/cafe.json out/fine
-python3 scripts/preview.py out/fine/scene.obj --art art/dusk@1.json --render render/ink@1.json --eye 0.52 0.78 1 --output out/dusk.png
-```
-
-给预览加 `--compare out/fine/scene.obj`，同一机位左侧原色，右侧应用选项。对照草稿和细稿时把第一个 OBJ 换成草稿。静帧工具按顶点 RGB 的色系分配有限颜色，保留相近明度差。不会自动执行文字里的构图和改形要求，也无法按 ID 锁某个显色。光照分档、轮廓和网点只写入新 PNG。需要转动镜头或按 ID 保色见[交互稿](look.md)。在其他项目目录工作时，短入口沿用工具仓库的脚本路径，画风和渲染定义从当前项目读取。若只搬走可执行文件，按 `provide` 补脚本路径。
-
-**分开出图也要对齐**　相同的 `--eye` 只固定方向。若要在草稿、细稿间来回切换，可给两次命令传同一组 `--frame-with` 文件和方向。当前稿、对比稿和这些 OBJ 共同确定取景与阴影范围。作为取景参考的文件不会被画进去。三稿比较就把三份文件都列上。用新的 PNG 路径。
-
-```sh
-python3 scripts/preview.py out/rough/scene.obj --frame-with out/rough/scene.obj out/fine/scene.obj --eye 0.52 0.78 1 --output out/rough-fixed.png
-python3 scripts/preview.py out/fine/scene.obj --frame-with out/rough/scene.obj out/fine/scene.obj --eye 0.52 0.78 1 --output out/fine-fixed.png
-```
+[同机位预览与转动查看](look.md#出图和复用机位) · [独立脚本与取景](verification.md#独立读取与预览)
 
 ## 接手哪份稿
 
-- **从零开始**　在空项目可将 `forge mount --example` 或 `forge land --example` 的标准输出存为 JSON，交给短入口。普通配方默认查三项，纯体块直接出当前造型，有换件表时提示占位，已有单件修改时可按首条 ID 核对。`firstEdit` 只摘录第一条的 ID 和显式三通道 `params.color`（若有），不代表全部修改或作者指定的保护项。手工世界先查首区三项，全局计划推荐 `land PLAN --preflight`。预检在执行下一步时才发生。
+- **现成配方或地图**　在空项目可将 `forge mount --example` 或 `forge land --example` 的标准输出存为 JSON，交给短入口。普通配方默认查三项，纯体块直接出当前造型，有换件表时提示占位，已有单件修改时可按首条 ID 核对。`firstEdit` 只摘录第一条的 ID 和显式三通道 `params.color`（若有），不代表全部修改或作者指定的保护项。手工世界先查首区三项，全局计划推荐 `land PLAN --preflight`。预检在执行下一步时才发生。
 - **试改目录**　先改 edit.json 和复看预览。带预览的参数试稿按提示给原包并采用。手工世界或换件走副本与核包。
 - **风格和精度**　带 `format` 的[风格卡和精度策略](creator-upgrades.md)可直接交给短入口。换风格后的目录会同时指向原稿副本与当前结果，`restyle` 用原稿另试一张卡，出包时自动带上邻近的材质表。世界目录先选区，区内单独出包使用局部坐标。保留世界变换用 `world-pack`。
 - **采用目录或记录**　`currentInput` 指记录中仍能打开的当前路径。普通配方用 result.json，计划用 plan.json。仅有记录、输入路径已失效时返回 null，可给 `rebuild` 新输入。路径相同不保证内容相同。只在 `ok`、`complete` 同为 true 且有 `record` 时续接。

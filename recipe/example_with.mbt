@@ -77,6 +77,7 @@ fn Project::placement_unit(
   selected : String?,
   book : @forge.Catalog,
 ) -> (String, Array[Json], Obj) raise {
+  let source = recipe_source(source)
   let empty : Obj = Map([])
   if source is Object(doc) && (doc.contains("assets") || doc.contains("scene")) {
     if doc.contains("format") && doc.get("format") != Some(1) {

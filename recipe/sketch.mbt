@@ -114,14 +114,11 @@ pub fn shape_params(source : String, input : Json) -> Json raise {
 }
 
 ///|
-/// Give each stroke one stable name for both its definition and placement.
-/// No separate shape registry: explicit source/ref and native params still work.
-pub fn Project::sketch(
-  self : Project,
-  input : Json,
-  book : @forge.Catalog,
-) -> Json raise {
-  let raw = obj(copy_example(input), "sketch", "parts seed")
+/// Lower a drawing only in memory. The caller keeps the original for edits.
+/// Ordinary recipes pass through untouched, including unresolved project refs.
+pub fn recipe_source(input : Json) -> Json raise {
+  guard input is Object(doc) && doc.contains("parts") else { return input }
+  let raw = obj(copy_example(input), "sketch", "parts seed edits")
   let parts = params(raw, "parts", "sketch")
   if parts.is_empty() {
     raise @forge.Invalid("parts 需要至少一个命名部件")
@@ -224,12 +221,92 @@ pub fn Project::sketch(
     assets.push(Json::object(def))
     rows.push(Json::object(call))
   }
-  let result : Json = {
+  let result : Obj = {
     "format": 1,
     "seed": raw.get_or_default("seed", 42),
     "assets": assets,
     "scene": rows,
   }
+  // Generated children (e.g. rim on a sweep) keep their normal sparse edits.
+  if raw.get("edits") is Some(edits) {
+    result["edits"] = edits
+  }
+  Json::object(result)
+}
+
+///|
+/// Explicit conversion remains available for callers which need a full recipe.
+pub fn Project::sketch(
+  self : Project,
+  input : Json,
+  book : @forge.Catalog,
+) -> Json raise {
+  guard input is Object(m) && m.contains("parts") else {
+    raise @forge.Invalid("parts 需要至少一个命名部件")
+  }
+  let result = recipe_source(input)
   ignore(build(self.expand(result), book))
   result
+}
+
+///|
+/// Preserve the original point arrays, names and coordinate convention.
+/// Only the named field changes. Generated children use ordinary edits.
+fn Scene::edit_drawing(
+  self : Scene,
+  doc : Obj,
+  root : Node,
+  source : String,
+  delta : Obj,
+) -> Json raise {
+  let id = root.id
+  let out = doc.copy()
+  let parts = params(doc, "parts", "sketch").copy()
+  let item = params(parts, id, "parts")
+  let part = item.copy()
+  let nested = params(item, "params", id).copy()
+  let edits = self.overrides.get_or_default(id, Map([]))
+  for key, value in delta {
+    if ["ref", "source", "params"].contains(key) {
+      raise @forge.Invalid(
+        id + ": 更换定义请直接编辑草稿中的同名部件",
+      )
+    }
+    if edits.contains(key) {
+      raise @forge.Invalid(
+        id + "." + key + ": 已有实例覆盖，请改草稿的 edits",
+      )
+    }
+    if nested.contains(key) {
+      nested[key] = value
+    } else if key == "position" &&
+      item.get("at") is Some(Array(_)) &&
+      !delta.contains("at") {
+      part["at"] = value
+    } else {
+      part[key] = value
+    }
+  }
+  if !nested.is_empty() {
+    part["params"] = Json::object(nested)
+  }
+  if delta.contains("position") &&
+    !part.contains("at") &&
+    !part.contains("align") &&
+    self.alignments.get(id) is Some((mode, _)) {
+    part["align"] = Json::string(mode)
+  }
+  if source == "forge/block@1" && delta.contains("bevel") {
+    if part.contains("source") {
+      part["source"] = "forge/rounded-box@1"
+    }
+    for key in ["size", "color"] {
+      if !part.contains(key) && !nested.contains(key) {
+        part[key] = root.config[key]
+      }
+    }
+  }
+  parts[id] = Json::object(part)
+  out["parts"] = Json::object(parts)
+  Json::object(out)
 }

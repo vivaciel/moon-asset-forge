@@ -27,7 +27,7 @@ fn select_instance(
   }
   let template = match z {
     Some(z) => read(folder(file) + z.file)
-    None => source
+    None => @recipe.recipe_source(source)
   }
   let expanded = expand_recipe(template)
   let scene = match z {

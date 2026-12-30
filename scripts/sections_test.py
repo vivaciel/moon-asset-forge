@@ -179,8 +179,8 @@ def viewer(d):
     from inspector.preview_pack import bundle
     from print_profiles import palette, settings
     art = call(*first("暮蓝"))
-    assert "viewer" in art and art["viewer"][5:7] == ["--art", "art/dusk@1.json"]
-    opts = {"prints": {"art": [{"name": "蓝", "value": palette(ROOT / art["viewer"][6])}],
+    assert art["next"] == ["build", "输入", "NEW", "--art", "art/dusk@1.json"]
+    opts = {"prints": {"art": [{"name": "蓝", "value": palette(ROOT / art["next"][4])}],
                        "render": [{"name": "线", "value": settings(ROOT / "render/ink@1.json")}],
                        "keep": ["p1/boss"]}}
     path = d / "view.json"
@@ -208,7 +208,7 @@ def images(d):
     def guide(section, query):
         return call(*scoped(section, query)["hits"][0]["next"])["next"]
     art, render = guide("画风", "暮蓝"), guide("渲染", "描边")
-    assert art[:3] == render[:3] == ["python3", "scripts/preview.py", "OBJ"]
+    assert art[:3] == render[:3] == ["build", "输入", "NEW"]
     save(d / "cup.json", call(*first("咖啡杯")))
     call("build", d / "cup.json", d / "cup")
     source = d / "cup/scene.obj"
@@ -216,7 +216,7 @@ def images(d):
 
     def draw(name, flags, error=None):
         target = d / (name + ".png")
-        r = subprocess.run([sys.executable, "-W", "error", art[1], source, *flags, "--output", target],
+        r = subprocess.run([sys.executable, "-W", "error", "scripts/preview.py", source, *flags, "--output", target],
                            capture_output=True, cwd=ROOT, timeout=60)
         if error:
             assert r.returncode != 0 and error in r.stderr, r

@@ -137,7 +137,7 @@ fn dispatch(args : Array[String], details : ReplyFile?) -> Unit raise {
     [_, "--help"] => {
       println(creation_hint())
       println(
-        "forge search 关键词 [做法]　如 search 松树 林地、search 提高完成度。",
+        "forge search 自由起形 取草稿，forge build 草稿.json 新目录 --preview 看图。",
       )
       println(
         "forge search --in 工具|资产|画风|渲染 [关键词]　只查一类。",
@@ -155,11 +155,11 @@ fn dispatch(args : Array[String], details : ReplyFile?) -> Unit raise {
       ) => short_search(book, text, flags)
     [_, "search", "--help"] | [_, "search", "--short", "--help"] =>
       println(
-        "search 关键词 [做法]，也可搜 自由起形、连续起形、成组、太平、太碎。限定一类用 search --in 工具|资产|画风|渲染 [关键词]。用 --with ID|@FILE 指定排布对象。--offset N 翻页。旧版完整目录用 search --full 关键词。",
+        "search 关键词 [做法]，也可搜 自由起形、成组、太平、太碎。限定一类用 search --in 工具|资产|画风|渲染 [关键词]。用 --with ID|@FILE 指定排布对象。--offset N 翻页。旧版完整目录用 search --full 关键词。",
       )
     [_, "show", "--help"] =>
       println(
-        "show ID --brief 看说明，--example 取配方。--params JSON [--id 名称] 自定单件，show @草稿.json 画多件。加 --into 原稿 --at X Y Z 或 --at 部件.top 拼入。--out 新稿.json [--preview] 保存。多件复用加 --group 名称。规则用 --with ID|@文件 [--asset 定义名] [--size 宽 深]。占位用 show ID [ID ...] --draft。",
+        "show ID --brief 看说明，--example 取配方。--params JSON [--id 名称] 自定单件，show @草稿.json 展开完整配方。加 --into 原稿 --at X Y Z 或 --at 部件.top 拼入。--out 新稿.json [--preview] 保存。多件复用加 --group 名称。规则用 --with ID|@文件 [--asset 定义名] [--size 宽 深]。占位用 show ID [ID ...] --draft。",
       )
     [_, "pack", "--help"] =>
       println(

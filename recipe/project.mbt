@@ -35,7 +35,7 @@ pub fn Project::add(
   default_name : String,
   origin : String,
 ) -> Unit raise {
-  let doc = obj(data, origin, "")
+  let doc = obj(recipe_source(data), origin, "")
   let scope = part(
     if doc.contains("namespace") {
       str(doc, "namespace", origin)
@@ -299,7 +299,7 @@ pub fn Project::collect(
   if names.is_empty() {
     raise @forge.Invalid("collect FILE NAMESPACE ASSET [ASSET ...]")
   }
-  let doc = obj(data, "recipe", "")
+  let doc = obj(recipe_source(data), "recipe", "")
   if doc.get("format") is Some(format) {
     ignore(@forge.number(format, "recipe.format", 1, 1))
   }
@@ -332,7 +332,7 @@ pub fn Project::collect(
 ///|
 /// Expand only transitive dependencies. Preserve local IDs on public imports.
 pub fn Project::expand(self : Project, data : Json) -> Json raise {
-  let doc = obj(data, "recipe", "").copy()
+  let doc = obj(recipe_source(data), "recipe", "").copy()
   let output : Array[Json] = []
   let loaded : Map[String, Obj] = Map([])
   for i, item in arr(doc, "assets", "recipe") {

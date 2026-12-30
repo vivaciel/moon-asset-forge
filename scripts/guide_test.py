@@ -181,27 +181,34 @@ def short_entries(d):
     start = short("project")
     assert not list(d.iterdir()) and start["currentInput"] is None
     assert follow(start, 关键词="挂接")["total"]
-    save(d / "零件 a.json", get(*start["model"], cwd=d))
-    save(d / "land.json", get(*start["plan"], cwd=d))
+    assert "model" not in start and "plan" not in start
+    save(d / "零件 a.json", get("mount", "--example", cwd=d))
+    save(d / "land.json", get("land", "--example", cwd=d))
     assert follow(short("recipe", "零件 a.json"))["hits"]
     run("build", "零件 a.json", "模型 a", cwd=d)
     out = d / "模型 a"
     export = short("build", out.name)
     assert export["currentInput"] is None and "配方" in export["hint"]
-    assert export["next"] == ["python3", str(ROOT / "scripts/preview.py"), "模型 a/scene.obj", "--output", "NEW.png"]
-    assert list(export["provide"]) == ["NEW.png"]
-    # A relocated executable should find only its adjacent preview script.
+    assert export["next"] == ["build", "模型 a/scene.obj", "NEW", "--preview"]
+    assert list(export["provide"]) == ["NEW"]
+    # Only the preview command resolves the tool script now. Stop at the
+    # existing output guard after resolution, before starting Python.
     moved = d / "独立工具"
     moved.mkdir()
     exe = copy2(CLI, moved / "forge")
+    (d / "NEW").mkdir()
+    (d / "NEW/preview.png").touch()
     def exported():
-        return json.loads(subprocess.check_output([exe, "guide", "--short", out.name], cwd=d))
-    assert exported()["next"][1] == "PREVIEW_PY"
+        card = json.loads(subprocess.check_output([exe, "guide", "--short", out.name], cwd=d))
+        assert card == export
+        result = subprocess.run([exe, *card["next"]], cwd=d, capture_output=True, text=True)
+        assert result.returncode == 1
+        return result.stdout
+    assert "未找到随工具提供的预览脚本" in exported()
     copy2(ROOT / "moon.mod", moved)
     (moved / "scripts").mkdir()
-    same = copy2(ROOT / "scripts/preview.py", moved / "scripts")
-    located = exported()
-    assert located["next"][1] == str(same) and "PREVIEW_PY" not in located["provide"]
+    copy2(ROOT / "scripts/preview.py", moved / "scripts")
+    assert "NEW/preview.png: already exists" in exported()
     # Recognition is metadata-only. Either missing half must fail.
     for name in ("scene.obj", "layout.json"):
         (out / name).unlink()

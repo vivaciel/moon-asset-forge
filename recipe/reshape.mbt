@@ -9,6 +9,7 @@ pub fn Scene::reshape(
   id : String,
   input : Json,
   book : @forge.Catalog,
+  expand~ : (Json) -> Json raise = recipe_source,
 ) -> (Json, Array[String])? raise {
   let root = self.node(id)
   guard root.parent is None &&
@@ -19,6 +20,16 @@ pub fn Scene::reshape(
     book.get(self.node_source(root)) is Some(entry) else {
     return None
   }
+  let base = obj(raw, "recipe", "")
+  if base.get("parts") is Some(Object(parts)) {
+    guard parts.get(id) is Some(Object(part)) && !part.contains("ref") else {
+      return None
+    }
+    let result = self.edit_drawing(base, root, entry.id, obj(input, id, ""))
+    let next = build(expand(result), book)
+    return Some((result, self.check_reshape(next, id)))
+  }
+  let input = shape_params(entry.id, input)
   let shape : Obj = Map([])
   let pose : Obj = Map([])
   let appearance : Obj = Map([])
@@ -42,7 +53,6 @@ pub fn Scene::reshape(
   if shape.is_empty() && pose.is_empty() {
     return None
   }
-  let base = obj(raw, "recipe", "")
   let asset = root.asset
   let mut owned = false
   for item in arr(base, "assets", "recipe") {
@@ -110,6 +120,16 @@ pub fn Scene::reshape(
     ])
   }
   let next = build(update(expanded), book)
+  Some((update(raw), self.check_reshape(next, id)))
+}
+
+///|
+/// A compact drawing and a full recipe share the same scope check.
+fn Scene::check_reshape(
+  self : Scene,
+  next : Scene,
+  id : String,
+) -> Array[String] raise {
   // Only explicitly attached siblings may follow the changed shape. Resolve
   // the chain in assembly order. Moving a follower never permits rebinding it.
   let allowed : Map[String, Bool] = Map([])
@@ -156,5 +176,5 @@ pub fn Scene::reshape(
   if !rest.is_empty() {
     raise @forge.Invalid("改形会移除其他部件，未写副本")
   }
-  Some((update(raw), moved))
+  moved
 }

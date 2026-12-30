@@ -1,6 +1,6 @@
 # 先选画风，再按需要选渲染
 
-搜 `search --in 画风` 读形、明暗、颜色怎么取舍。搜 `search --in 渲染` 选实际光影。用 `guide --short art/dusk@1.json` 拿静帧命令 `next` 和交互命令 `viewer`。原来的 `style` 对资产参数和材质的改变留在配方副本里。
+搜 `search --in 画风` 读形、明暗、颜色怎么取舍。搜 `search --in 渲染` 选实际光影。用 `guide --short art/dusk@1.json` 看视觉重点和静帧命令。转动查看时可给 `pack` 传同一张画风卡。原来的 `style` 对资产参数和材质的改变留在配方副本里。
 
 - **只想出图**　[从同一份 OBJ 预览](quick.md#同一份稿的四个选择)。OBJ 缺少实例身份，不能按 ID 保色。
 - **要转镜头或保护某件物品**　用下面的 pack 路线。给原有检查器传同样的文件，不用改配方。没有卡片时检查器沿用原显示。两个预览器取相同的颜色角色，机位、光源和边缘采样有别，不能用来逐像素对齐。
@@ -68,7 +68,7 @@ forge build fine/scene.obj another --like rough --render flat@1
 
 `settings.relief` 是可选的 0 到 1 强度，省略为零。它跟随画面方向，转动时亮边会移动。静帧借深度和面法线，交互预览借深度差。贴得很近的面或很薄的小件可能漏边。既有画风与光影可独立选择。
 
-只对比画法可用 `forge build rough looks --compare rough --render flat@1`。两边指向同一份 OBJ，左边用旧预览的画法，右边试新画法。换配色也可用 `--art`。`show` 或 `locate` 写 `--out rough.json` 时同样能加静帧参数，输出到同名新目录 `rough/`。以上为本地新增示意，待实跑。
+只对比画法可用 `forge build rough looks --compare rough --render flat@1`。两边指向同一份 OBJ，左边用旧预览的画法，右边试新画法。选中右图后，下次改稿可直接用 `forge build 二稿.json fine --compare looks`。纯预览目录根据记录复用同级构建目录的 `scene.obj` 或同级 OBJ。跨目录、原件移动或使用符号链接时，显式给 `--compare 原模型.obj --like looks`。换配色也可用 `--art`。`show` 或 `locate` 写 `--out rough.json` 时同样能加静帧参数，输出到同名新目录 `rough/`。以上为本地新增示意，待实跑。
 
 静帧写 `preview.png` 和 `preview.json`。`guide --short rough` 可提示模型和源配方路径，搬过目录或改过稿时请核对来源。设置快照保存画法数据，不用回读旧画风文件。光影范围不足时两侧共同扩大投影范围。只换画面直接传原 OBJ，不会重新计算布局。预览失败时已导出的模型可以继续使用。
 

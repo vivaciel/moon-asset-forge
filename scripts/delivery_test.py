@@ -310,7 +310,7 @@ def handoff(d, follow, stats, observe):
 def test(d,repeat,observe):
     stats = {}
     intro = run("guide","--short",cwd=d)
-    assert json.loads(intro)["model"] == ["mount","--example"]
+    assert json.loads(intro)["next"] == ["search","--short","关键词"]
     stats["shortBytes"] = {"project":len(intro.encode())}
     named, changed = batch(d, stats)
     follow = revise(d, named, changed)

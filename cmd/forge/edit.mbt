@@ -37,13 +37,13 @@ fn edit_one(
       "NEW": "新目录。已有预览时可把 --preview 换成 --compare 旧目录",
     },
   }
-  let params = @recipe.shape_params(source, patch)
   if original.scene.reshape(
       original.source,
       original.expanded,
       id,
-      params,
+      patch,
       book,
+      expand=expand_recipe,
     )
     is Some((result, followers)) {
     report["hint"] = "已重算独立部件和挂接位置，未检查相互遮挡。"
@@ -88,7 +88,7 @@ fn edit_one(
   let delta : Json = if swap is Some(_) {
     Json::empty_object()
   } else {
-    { ".": params }
+    { ".": @recipe.shape_params(source, patch) }
   }
   let job : Workspace = {
     original: selected,

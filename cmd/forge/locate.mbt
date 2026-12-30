@@ -153,7 +153,7 @@ fn locate_request(
   }
   let raw = match region {
     Some(z) => read(folder(file) + z.file)
-    None => source
+    None => @recipe.recipe_source(source)
   }
   let project = if raw is Object(doc) &&
     doc.get("assets") is Some(Array(assets)) &&
@@ -199,6 +199,18 @@ fn locate_request(
     roles~,
     members~,
   )
+  if !save &&
+    !members &&
+    source is Object(doc) &&
+    doc.get("parts") is Some(Object(parts)) &&
+    result is Object(r) &&
+    r.get("status") == Some("unique") &&
+    r.get("hits") is Some(Array([Object(hit)])) &&
+    hit.get("id") is Some(String(id)) &&
+    parts.get(id) is Some(Object(part)) &&
+    !part.contains("ref") {
+    r["editHint"] = "直接改草稿 parts 里的同名部件，或加 --params JSON --out 新稿.json。"
+  }
   if members {
     if result is Object(r) && r.get("members") is Some(ids) {
       r.remove("members")
@@ -417,6 +429,7 @@ fn locate(
   if !members &&
     details is None &&
     found.result is Object(r) &&
+    !r.contains("editHint") &&
     r.get("zone") is Some(Null) &&
     r.get("status") == Some("unique") &&
     r.get("hits") is Some(Array([Object(hit)])) {

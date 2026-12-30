@@ -9,6 +9,7 @@ pub fn Project::group_piece(
   book : @forge.Catalog,
   ids~ : Array[String] = [],
 ) -> Json raise {
+  let input = recipe_source(input)
   let doc = obj(copy_example(input), "group", "")
   let scene = build(self.expand(input), book)
   if scene.assets.contains(name) {

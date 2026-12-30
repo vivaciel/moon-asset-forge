@@ -9,6 +9,7 @@ fn creation_advice(
   relief : Bool,
 ) -> Json? {
   let choices : Array[Json] = []
+  let examples : Obj = Map([])
   fn offer(id : String, purpose : String, next : Json) -> Unit {
     choices.push({
       "kind": "technique",
@@ -36,6 +37,10 @@ fn creation_advice(
       ["detail", "FILE", "NEW", "--level", "far"],
     )
   }
+  fn drawing(label : String, purpose : String, parts : Obj) -> Unit {
+    examples[label] = { "parts": Json::object(parts) }
+    offer(label, purpose, ["build", "草稿.json", "NEW", "--preview"])
+  }
   fn draw(
     label : String,
     id : String,
@@ -43,12 +48,9 @@ fn creation_advice(
     params : Json,
   ) -> Unit {
     if book.contains(id) {
-      offer(label, purpose, [
-        "show",
-        id,
-        "--params",
-        params.stringify(escape_slash=false),
-      ])
+      let parts : Obj = Map([])
+      parts[label] = params
+      drawing(label, purpose, parts)
     }
   }
   fn outline() -> Unit {
@@ -77,7 +79,7 @@ fn creation_advice(
         { "at": 0.45, "profile": "main" },
         { "at": 1, "profile": "main", "scale": 0.1 },
       ]
-      "手画收尖的色条。可加 --into 原稿.json --at 门板.frontTop 贴在上沿。"
+      "画收尖的色条。可把这笔加到原稿的 parts 里，用 at 指定位置。"
     } else {
       "画一笔弯线。改四个 [x,y] 控制点和线宽，去掉 bezier 可画折线。"
     }
@@ -101,18 +103,56 @@ fn creation_advice(
     }
   }
   match word {
-    "连续起形"
+    "自由起形"
+    | "连续起形"
     | "多件起形"
-    | "相对摆放"
-    | "挂在上面"
-    | "画多笔" => {
+    | "画多笔"
+    | "自由造型"
+    | "原创起形"
+    | "怎么起形"
+    | "自定义造型" =>
+      if book.contains("forge/sweep@1") && book.contains("forge/lathe@1.0.0") {
+        drawing(
+          "自由起形",
+          "改点画弯线，改剖面画灯罩。可只留一件，也可继续加笔。闭合轮廓搜「剪影」。",
+          {
+            "灯杆": {
+              "path": [[0, 0], [0, 1], [0.55, 1.3], [0.7, 1]],
+              "bezier": true,
+              "width": 0.05,
+              "color": [71, 88, 113],
+            },
+            "灯罩": {
+              "at": "灯杆.end",
+              "pin": "top",
+              "profile": [[0, 1], [1, 0.35]],
+              "radius": 0.26,
+              "height": 0.22,
+              "color": [255, 211, 127],
+            },
+          },
+        )
+      } else if book.contains("forge/sweep@1") {
+        outline()
+      } else {
+        turn()
+      }
+    "相对摆放" | "挂在上面" => {
       if !book.contains("forge/block@1") {
         return None
       }
-      offer(
-        "连续起形",
-        "多件共用坐标，at 跟着前一件，fit 按它的宽度等比缩放。",
-        ["show", "@草稿.json", "--out", "NEW.json", "--preview"],
+      drawing(
+        "相对摆放",
+        "at 指定对齐处，fit 按门板宽度等比缩放亮边。",
+        {
+          "门板": { "size": [1, 1.6, 0.12], "color": [96, 120, 149] },
+          "亮边": {
+            "size": [1, 0.025, 0.008],
+            "color": [255, 234, 182],
+            "at": "门板.frontTop",
+            "fit": 0.76,
+          },
+        },
       )
     }
     "成组" | "打组" | "组合复用" | "拼成一件" =>
@@ -121,15 +161,6 @@ fn creation_advice(
         "把整稿变成一件。只取几件可重复加 --id，复用时用 --with @新稿。",
         ["show", "@草稿.json", "--group", "名称", "--out", "NEW.json"],
       )
-    "自由起形"
-    | "自由造型"
-    | "原创起形"
-    | "怎么起形"
-    | "自定义造型" => {
-      outline()
-      stroke(None)
-      turn()
-    }
     "剪影"
     | "画剪影"
     | "轮廓拉厚"
@@ -236,9 +267,9 @@ fn creation_advice(
       )
     }
     "预览" | "出图" | "渲染预览" | "怎么渲染" | "试光" => {
-      inspect(
-        "已有 OBJ 或 pack.json 可直接接预览。只有配方时先用返回的 build。",
-      )
+      offer("看图", "草稿、配方或 OBJ 直接看图。", [
+        "build", "输入", "NEW", "--preview",
+      ])
       light("想先选光影或描边，再带到粗稿上。")
     }
     "减面" | "省面" | "面太多" | "性能优化" => far()
@@ -259,20 +290,10 @@ fn creation_advice(
   for hit in hits {
     guard hit is Object(row) else { continue }
     match row.get("id") {
-      Some(String("连续起形")) => {
-        provide["@草稿.json"] = "将 example 存为草稿文件，保留 @"
-        provide["NEW.json"] = "新配方，预览在同名新目录"
-        out["example"] = {
-          "parts": {
-            "门板": { "size": [1, 1.6, 0.12], "color": [96, 120, 149] },
-            "亮边": {
-              "size": [1, 0.025, 0.008],
-              "color": [255, 234, 182],
-              "at": "门板.frontTop",
-              "fit": 0.76,
-            },
-          },
-        }
+      Some(String(id)) if examples.contains(id) => {
+        out["example"] = examples[id]
+        provide["草稿.json"] = "将 example 存成草稿，直接改里面的点和颜色"
+        provide["NEW"] = "新目录。下次把 --preview 换成 --compare 旧目录"
       }
       Some(String("成组")) => {
         provide["@草稿.json"] = "带 @ 的源配方路径"
@@ -285,8 +306,8 @@ fn creation_advice(
         provide["FILE"] = "源配方"
         provide["部位"] = "物件或零件名"
       }
-      Some(String("亮暗边")) => {
-        provide["输入"] = "配方或已有 Forge OBJ"
+      Some(String("亮暗边" | "看图")) => {
+        provide["输入"] = "草稿、配方或已有 Forge OBJ"
         provide["NEW"] = "新目录"
       }
       Some(String("detail")) => {
@@ -295,12 +316,6 @@ fn creation_advice(
       }
       _ => ()
     }
-  }
-  if hits.any(hit => {
-      hit is Object(m) &&
-      m.get("next") is Some(Array([String("show"), _, String("--params"), ..]))
-    }) {
-    out["hint"] = "加 --out 新稿.json 保存，想看图再加 --preview。拼入旧稿用 --into 原稿.json --at X Y Z。画多件搜「连续起形」。"
   }
   if !provide.is_empty() {
     out["provide"] = Json::object(provide)

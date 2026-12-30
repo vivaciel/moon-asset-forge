@@ -34,7 +34,7 @@ pub fn Scene::explain(
     Some(b) => b
     None => call.reserve.unwrap_or(proxy.bounds)
   }
-  let doc = obj(raw, "recipe", "")
+  let doc = obj(recipe_source(raw), "recipe", "")
   let refs : Obj = Map([])
   for item in arr(doc, "assets", "recipe") {
     if item is Object(m) &&

@@ -188,7 +188,7 @@ pub fn build(
   book : @forge.Catalog,
   draft~ : Bool = false,
 ) -> Scene raise {
-  build_scene(data, book, draft, _ => ())
+  build_scene(recipe_source(data), book, draft, _ => ())
 }
 
 ///|

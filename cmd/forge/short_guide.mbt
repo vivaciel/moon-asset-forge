@@ -1,6 +1,6 @@
 ///|
 fn creation_hint() -> String {
-  "按需跳步。先看主体、主视角和要保留的地方。起形抓轮廓和空隙，粗稿可试画风与光影。挑重点细化，同机位复看。"
+  "先看轮廓和空隙，粗稿就能试光。挑重点细化，按需跳步。"
 }
 
 ///|
@@ -17,10 +17,8 @@ fn guide_short(file : String?) -> Json raise {
       "unchecked": ["project files", "dependencies"],
       "next": ["search", "--short", "关键词"],
       "provide": {
-        "关键词": "如 自由起形、连续起形、松树 林地、提高完成度。只查一类用 search --in 工具|资产|画风|渲染",
+        "关键词": "自由起形、松树 林地 或 提高完成度",
       },
-      "model": ["mount", "--example"],
-      "plan": ["land", "--example"],
       "more": "docs/quick.md",
     }
   }
@@ -71,9 +69,9 @@ fn guide_short(file : String?) -> Json raise {
       "currentInput": path,
       "scope": "named parts only",
       "unchecked": ["parameters", "links", "layout", "geometry"],
-      "next": ["show", "@" + path, "--out", "NEW.json", "--preview"],
-      "provide": { "NEW.json": "新配方，预览写入同名新目录" },
-      "hint": "去掉 --preview 只留配方。要当成一件复用可加 --group 名称。",
+      "next": ["build", path, "NEW", "--preview"],
+      "provide": { "NEW": "新目录" },
+      "hint": "直接改 parts。下一稿把 --preview 换成 --compare 旧目录。",
       "more": "docs/quick.md",
     }
   }
@@ -213,13 +211,15 @@ fn recipe_steps(
         a is Object(asset) && asset.get("source") == Some("forge/block@1")
       })
     if scene || blocks {
-      card["next"] = build
+      card["next"] = ["build", path, "NEW", "--preview"]
       card["provide"] = { "NEW": "新目录" }
     }
     card["hint"] = if blocks {
-      "没有换件表。改 size、position 和 yaw（度）看比例。试亮暗搜「提高完成度」，局部倒角用 locate 配方 部位。"
+      "改 size、position 和 yaw（度）看比例。需要细化再搜「提高完成度」。"
+    } else if scene {
+      "先看轮廓和留白，按需改配方副本。"
     } else {
-      "没有换件表。build 直接出当前造型，NEW 用新目录。只改一处用 locate 配方 部位，想试画法可搜 提高完成度。"
+      "next 找部件。build 加 --preview 看图，NEW 用新目录。"
     }
   }
   if m.get("edits") is Some(Array(edits)) &&
@@ -277,10 +277,8 @@ fn preview_script(
 
 ///|
 fn obj_preview(card : @core.Params, obj : String) -> Unit {
-  let provide : @core.Params = { "NEW.png": "新图片路径" }
-  let script = preview_script(provide, viewer=false)
-  card["next"] = ["python3", script, obj, "--output", "NEW.png"]
-  card["provide"] = Json::object(provide)
+  card["next"] = ["build", obj, "NEW", "--preview"]
+  card["provide"] = { "NEW": "新目录" }
 }
 
 ///|
@@ -295,7 +293,7 @@ fn short_obj(obj : String, paired~ : Bool) -> Json {
       "OBJ path only"
     },
     "unchecked": ["layout", "geometry", "Python packages"],
-    "hint": "直接用 build OBJ 新目录 --preview，试光加 --render ID。改形回配方。下方脚本也可单独用。",
+    "hint": "只换画面可沿用模型，改形请回草稿或配方。",
     "more": "docs/quick.md",
   }
   obj_preview(card, obj)
@@ -304,14 +302,9 @@ fn short_obj(obj : String, paired~ : Bool) -> Json {
 
 ///|
 fn pack_preview(card : @core.Params, path : String) -> Unit {
-  let provide : @core.Params = {
-    "THREE": "three-0.174.0.tgz 路径",
-    "NEW.html": "新网页路径",
-  }
-  let script = preview_script(provide, viewer=true)
-  card["next"] = ["python3", script, path, "--three", "THREE", "-o", "NEW.html"]
-  card["provide"] = Json::object(provide)
-  card["hint"] = "直接用 pack 清单 新目录 --preview --three 归档。加 --art 画风 时可用 --keep ID 保留底色。"
+  card["next"] = ["pack", path, "NEW", "--preview", "--three", "THREE"]
+  card["provide"] = { "NEW": "新目录", "THREE": "three-0.174.0.tgz 路径" }
+  card["hint"] = "打开交互预览，可选画风和渲染。"
 }
 
 ///|
@@ -343,24 +336,38 @@ fn saved_preview_guide(
   model : String?,
   doc? : Json,
 ) -> Json raise {
-  let provide : @core.Params = { "NEW": "新目录" }
-  if model is None {
-    provide["FILE"] = "配方或已有 OBJ"
-  }
   let meta = if doc is Some(data) { data } else { read(path) }
+  let base = folder(path)
+  let compare = model is Some(_) ||
+    (
+      path.rev_after("/").map(s => s.to_owned()).unwrap_or(path) ==
+      "preview.json" &&
+      (
+        nearby_model(meta) is Some(_) ||
+        (meta is Object(m) && m.get("model") == Some("scene.obj"))
+      )
+    )
   let card : @core.Params = {
     "kind": "preview",
     "status": "output",
     "currentInput": null,
     "scope": "preview paths only",
     "unchecked": ["camera", "profiles", "model", "source"],
-    "next": ["build", model.unwrap_or("FILE"), "NEW", "--like", path],
-    "provide": Json::object(provide),
-    "hint": "沿用机位和画法。改形回配方，改画面用 OBJ。来源路径只供核对。",
+    "next": if compare {
+      ["build", "FILE", "NEW", "--compare", base]
+    } else {
+      ["build", "FILE", "NEW", "--like", path]
+    },
+    "provide": { "FILE": "新稿或已有 OBJ", "NEW": "新目录" },
+    "hint": if compare {
+      "改完源稿再对照。只试画法可用当前目录作输入，加 --render 或 --art。"
+    } else {
+      "沿用机位和画法，模型路径请自行核对。"
+    },
     "more": "docs/quick.md",
   }
   if meta is Object(m) && m.get("format") == Some("forge-preview@1") {
-    // Do not open historical paths or turn them into executable next steps.
+    // The guide only names the selected directory. It opens neither hint.
     for key in ["recipe", "model"] {
       if m.get(key) is Some(String(name)) &&
         !name.has_prefix("/") &&

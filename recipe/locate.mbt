@@ -14,7 +14,7 @@ fn Project::scene_terms(
   scene : Scene,
   book : @forge.Catalog,
 ) -> Map[String, Terms] raise {
-  let doc = obj(raw, "recipe", "")
+  let doc = obj(recipe_source(raw), "recipe", "")
   let about = params(doc, "about", "recipe")
   let declared : Map[String, Obj] = Map([])
   for item in arr(doc, "assets", "recipe") {

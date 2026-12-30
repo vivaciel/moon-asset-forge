@@ -28,9 +28,53 @@ fn preview_exists(path : String) -> Bool {
 }
 
 ///|
+/// A look-only preview may refer back to the neighbouring build or an OBJ
+/// in its parent. Never follow arbitrary paths or recipe metadata.
+fn nearby_model(meta : Json) -> String? {
+  guard meta is Object(m) &&
+    m.get("format") == Some("forge-preview@1") &&
+    m.get("model") is Some(String(name)) &&
+    !name.contains_any(chars=":\\\u0000") &&
+    name.to_lower().has_suffix(".obj") else {
+    return None
+  }
+  match name.split("/").map(s => s.to_owned()).collect() {
+    ["..", file] if file != "" => Some(name)
+    ["..", dir, "scene.obj"] if !["", ".", ".."].contains(dir) => Some(name)
+    _ => None
+  }
+}
+
+///|
+fn prior_model(dir : String) -> String raise {
+  let view = dir + "/preview.json"
+  if preview_exists(view) &&
+    preview_exists(dir + "/preview.png") &&
+    !@fs.path_exists(dir + "/layout.json") &&
+    @fs.kind(view, follow_symlink=false) == @fs.Regular &&
+    nearby_model(read(view)) is Some(name) {
+    let path = dir + "/" + name
+    if preview_exists(path) &&
+      @fs.kind(path.rev_before("/").unwrap().to_owned(), follow_symlink=false) ==
+      @fs.Directory &&
+      @fs.kind(path, follow_symlink=false) == @fs.Regular {
+      return path
+    }
+  }
+  raise @core.Invalid(
+    dir +
+    ": 找不到原模型。请直接传原 OBJ，用 --like 预览目录 沿用画法。",
+  )
+}
+
+///|
 fn preview_file(path : String, file : String) -> String raise {
   let resolved = if @fs.path_exists(path) && @fs.is_dir(path) {
-    path + "/" + file
+    let candidate = path + "/" + file
+    if file == "scene.obj" && !@fs.path_exists(candidate) {
+      return prior_model(path)
+    }
+    candidate
   } else {
     path
   }
@@ -133,6 +177,16 @@ fn preview_options(
         )
     }
   }
+  // A look-only directory is itself the requested view. Raw builds keep
+  // the existing default of showing original colours.
+  let input = args[2]
+  if !viewer &&
+    !seen.contains("--compare") &&
+    !seen.contains("--like") &&
+    preview_exists(input + "/preview.json") &&
+    !@fs.path_exists(input + "/scene.obj") {
+    previous = Some(input + "/preview.json")
+  }
   if previous is Some(path) && !seen.contains("--like") {
     flags.push("--like=" + path)
   }
@@ -207,7 +261,9 @@ fn Preview::render(
   report["preview"] = Json::string(output)
   if !self.viewer {
     report["view"] = Json::string(dir + "/preview.json")
-    report["hint"] = "改稿用 --compare 旧目录。只换画法用 build 旧目录 新目录 --compare 旧目录 --render ID。"
+    report["hint"] = Json::string(
+      "下一稿加 --compare " + dir + " 同机位对照。",
+    )
   }
 }
 
@@ -362,7 +418,7 @@ fn export_recipe(
       if preview is None {
         obj_preview(report, path)
       }
-      report["hint"] = "预览可选。加 --compare 另一稿.obj 同机位对照，或用 search --in 渲染 试光。"
+      report["hint"] = "已导出模型。按需用 next 看图。"
       if draft {
         if data is Object(m) && m.get("refine") is Some(Array([_, ..])) {
           report["refine"] = ["build", file, "NEW"]
