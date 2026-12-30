@@ -2,11 +2,11 @@
 
 [首次安装](../README.md#第一次运行) · [设置 forge 路径](../SKILL.md#先拿下一步) · [按需查用法](agent-reference.md)
 
-已有草稿、配方、OBJ、包或输出目录时，`forge guide --short 路径` 给出下一步。只想借一棵树、一种摆法或画风，可以直接[按需搜](search.md)。
+文中的 `forge` 指[短入口](../SKILL.md#先拿下一步)设置的 `"$forge"`。在自己的项目目录工作，每次用新输出名。已有草稿、配方、OBJ 或输出目录，先用 `forge guide --short 路径`。
 
 ## 从几笔轮廓到局部细化
 
-本地示意，待实跑。`forge search 自由起形` 返回 `example`。把它存成 `灯.json`，也可以自己写。下面的弯线和旋转剖面共用一份稿，灯罩顶部接在灯杆末端。
+`forge search 自由起形` 返回一份示例。只把 `example` 的值保存为 `灯.json`，也可以直接写下面这份。灯杆末点决定灯罩的位置。
 
 ```json
 {"parts":{
@@ -15,20 +15,22 @@
 }}
 ```
 
-1. `forge build 灯.json 初稿 --preview`，看 `初稿/preview.png`。只要模型就去掉 `--preview`。
-2. 复制成 `二稿.json`。例如把灯杆末点从 `[0.7,1]` 改到 `[0.85,0.95]`，保留灯罩和颜色。
-3. `forge build 二稿.json 复看 --compare 初稿`，同一机位左旧右新。以后继续改这份 JSON 即可。
+1. **看粗稿**　`"$forge" build 灯.json 初稿 --preview`。看 `初稿/preview.png`，检查轮廓、空隙和色块。
+2. **改一处**　复制为 `二稿.json`，把灯杆末点从 `[0.7,1]` 改到 `[0.85,0.95]`。灯罩跟着走。只想画线也可以删掉灯罩。
+3. **看差别**　`"$forge" build 二稿.json 复看 --compare 初稿`。`复看/preview.png` 左旧右新。继续改 JSON，模型和图片都能重出。
 
-只画一笔就留下灯杆。去掉 `smooth` 画折线，想让线条两头细就把 `width` 换成 `[0.01,0.05,0.01]`。闭合形搜 `剪影`。[点与摆位](agent-reference.md#用点起形和局部改稿)
+**只想先试光**　`"$forge" build 初稿 试光 --compare 初稿 --render relief@1`。两处都填 `初稿`，沿用同一模型和机位。喜欢右图，下次改稿用 `--compare 试光`。在同一父目录保留初稿和试光目录。[画风与渲染](look.md#出图和复用机位)
 
-**粗模已经有了**　只试光影用 `forge build 初稿 试光 --compare 初稿 --render relief@1`，同一模型左旧右新。要改局部，搜 `亮边` 或 `暗缝`，只取示例里的那一笔。[同机位看图](look.md#出图和复用机位)
+**只想补一笔**　去掉 `smooth` 画折线，把 `width` 换成 `[0.01,0.05,0.01]` 让两端收细。闭合形搜 `剪影`，只改侧色用 `rim`。搜 `亮边` 或 `暗缝` 可单独取一笔。[点与摆位](agent-reference.md#用点起形和局部改稿)
+
+## 预览环境
+
+只要布局和 OBJ，去掉 `--preview` 即可。静帧需要 NumPy、Pillow 和 trimesh。已有环境可把 `FORGE_PYTHON` 设为该环境的 Python 可执行文件绝对路径。也可按[预览安装步骤](verification.md#独立读取与预览)准备工具仓库的 `out/viewer`。若出图失败但已生成 OBJ，装好依赖后直接用 `forge build 初稿/scene.obj 重看 --preview`。
 
 ## 把自己的物件加进现有场景
 
-本地新增，以下示意待实跑。每稿用新路径。
-
-- [把一棵树种进已有场景](reuse.md#把自己的物件加进现有场景)　`forge show forge/field@1 --with @tree.json --into room.json --out garden.json`。多件稿想整件重复用 `--group 名称`，只取某个定义用 `--asset 定义名`。
-- [出图和复用机位](look.md#出图和复用机位)　`forge build garden.json rough --art dusk@1 --render ink@1`。改稿后加 `--compare rough` 同机位对照。只换画面用 `forge build rough/scene.obj other --like rough --render flat@1`。
+- **反复摆同一盏灯**　`forge show forge/field@1 --with @灯.json --group 路灯 --size 24 24 --out 灯阵.json`。`forge build 灯阵.json 灯阵` 生成布局和模型。多件稿只取一个定义用 `--asset 定义名`。
+- **把树铺进旧场景**　[用一棵树排出林地](reuse.md#把自己的物件加进现有场景)。项目资产和画风按当前目录查找。想用仓库的松树、蓝砖或咖啡馆示例，先回工具仓库根目录。
 
 ## 先占位再换成选好的物件
 

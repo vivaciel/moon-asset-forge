@@ -46,7 +46,7 @@ look.set(art, render)
 
 ## 出图和复用机位
 
-本地源码新增，已编译，未运行示例或回归测试。在工具仓库根使用 [forge](../SKILL.md)，每次输出到新目录。
+在工具仓库根使用 [forge](../SKILL.md)，每次输出到新目录。
 
 ```sh
 forge build examples/cafe.json rough --draft --art dusk@1 --render ink@1
@@ -54,7 +54,7 @@ forge build examples/cafe.json fine --compare rough
 forge build fine/scene.obj another --like rough --render flat@1
 ```
 
-第一行选择画风和渲染，第二行左边旧稿、右边新稿，第三行沿用相机和配色，只换渲染。也可跳过占位，直接从第二行的配方或已有 OBJ 开始，用 `--preview` 试原色。传入画风、渲染或机位选项即请求预览。无预览选项时，原有导出无需 Python。
+第一行看占位，第二行左边旧稿、右边实物，第三行沿用相机和配色，只换渲染。咖啡馆已有 `refine` 换件表。自己的白盒若没有指定替换件，去掉 `--draft` 不会自动长出细节。也可跳过占位，直接从第二行的配方或已有 OBJ 开始，用 `--preview` 试原色。传入画风、渲染或机位选项即请求预览。无预览选项时，原有导出无需 Python。
 
 | 目的 | 给 `build 输入 新目录` 追加 |
 | --- | --- |
@@ -64,13 +64,13 @@ forge build fine/scene.obj another --like rough --render flat@1
 | 同机位对照 | `--compare 旧构建目录` 沿用旧预览设置。对比两份模型时两边用同一套画法。直接给旧 OBJ 则联合取景。显式 `--like` 优先 |
 | 重新构图 | `--eye 0.52 0.78 1` 重定方向并重新取景。固定机位时新加的内容可能在画外 |
 
-**想让粗模读出厚度**　新增的 [relief@1](../render/relief@1.json) 待实跑。已有粗模可试 `forge build rough light --compare rough --render relief@1`，两边使用同一份模型。保持两档明暗，在可见轮廓与明显转折处提亮左上侧、压暗右下侧，不改网格。只有 OBJ 时两处 `rough` 都换成同一个 OBJ 路径。希望边缘更干净可换 `flat@1`。手画局部亮边或需要真实圆角，见[局部细化](quick.md#从几笔轮廓到局部细化)。
+**想让粗模读出厚度**　用 [relief@1](../render/relief@1.json) 看同一粗模的转折。可试 `forge build rough light --compare rough --render relief@1`，画面保持两档明暗，在可见轮廓与明显转折处提亮左上侧、压暗右下侧，不改网格。只有 OBJ 时两处 `rough` 都换成同一个 OBJ 路径。希望边缘更干净可换 `flat@1`。手画局部亮边或需要真实圆角，见[局部细化](quick.md#从几笔轮廓到局部细化)。
 
 项目有 `render/` 时，检索和 `--render ID` 只用这个目录，即使它是空的。项目没有该目录时，源码构建的 CLI 可直接借用工具仓库的渲染卡，无需复制。也可显式传 JSON 文件。画风卡仍只读项目所选的内容。
 
 `settings.relief` 是可选的 0 到 1 强度，省略为零。它跟随画面方向，转动时亮边会移动。静帧借深度和面法线，交互预览借深度差。贴得很近的面或很薄的小件可能漏边。既有画风与光影可独立选择。
 
-只对比画法可用 `forge build rough looks --compare rough --render flat@1`。两边指向同一份 OBJ，左边用旧预览的画法，右边试新画法。选中右图后，下次改稿可直接用 `forge build 二稿.json fine --compare looks`。纯预览目录根据记录复用同级构建目录的 `scene.obj` 或同级 OBJ。跨目录、原件移动或使用符号链接时，显式给 `--compare 原模型.obj --like looks`。换配色也可用 `--art`。`show` 或 `locate` 写 `--out rough.json` 时同样能加静帧参数，输出到同名新目录 `rough/`。以上为本地新增示意，待实跑。
+只对比画法可用 `forge build rough looks --compare rough --render flat@1`。两边指向同一份 OBJ，左边用旧预览的画法，右边试新画法。选中右图后，下次改稿可直接用 `forge build 二稿.json fine --compare looks`。纯预览目录根据记录复用同级构建目录的 `scene.obj` 或同级 OBJ。跨目录、原件移动或使用符号链接时，显式给 `--compare 原模型.obj --like looks`。换配色也可用 `--art`。`show` 或 `locate` 写 `--out rough.json` 时同样能加静帧参数，输出到同名新目录 `rough/`。
 
 静帧写 `preview.png` 和 `preview.json`。`guide --short rough` 可提示模型和源配方路径，搬过目录或改过稿时请核对来源。设置快照保存画法数据，不用回读旧画风文件。光影范围不足时两侧共同扩大投影范围。只换画面直接传原 OBJ，不会重新计算布局。预览失败时已导出的模型可以继续使用。
 

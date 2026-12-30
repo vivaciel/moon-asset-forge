@@ -84,7 +84,7 @@ g="$d/leaf/result.json"
 
 ## 把自己的物件加进现有场景
 
-本地源码新增，已编译，未运行示例或回归测试。`forge` 代表[短入口](../SKILL.md)中的可执行文件。以下例子从工具仓库根运行，文件和目录用新名字。
+`forge` 代表[短入口](../SKILL.md)中的可执行文件。以下例子从工具仓库根运行，文件和目录用新名字。
 
 ```sh
 forge show forge/tree@1.0.0 --out tree.json

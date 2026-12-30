@@ -2,7 +2,7 @@
 
 给 **Coding Agent 和游戏开发者** 用的 MoonBit 三维建造库与命令行工具。用 JSON 写下部件、摆放规则和种子，生成带顶点色的 OBJ 与可查询的实例布局。改院宽可以重排围墙，改门口那棵树只需指定它的 ID。两次修改都能留下可重建的配方。
 
-**从这里开始创作**　`moon run cmd/forge --target native -- search 自由起形` 取一份草稿。直接改点、看图、再改。已有作品用 `guide --short 路径`。[短入口](SKILL.md) · [起稿和同机位复看，待实跑](docs/quick.md#从几笔轮廓到局部细化) · [按类查找](docs/search.md)
+**从这里开始创作**　`moon run cmd/forge --target native -- search 自由起形` 取一份草稿。直接改点、看图、再改。已有作品用 `guide --short 路径`。[短入口](SKILL.md) · [起稿和同机位复看](docs/quick.md#从几笔轮廓到局部细化) · [按类查找](docs/search.md)
 
 ![同一机位看院宽从 6.24 米变为 7.20 米，围墙随地基延长，入口仍接着路面](docs/yard-width.png)
 

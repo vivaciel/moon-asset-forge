@@ -107,7 +107,7 @@ forge=_build/native/debug/build/cmd/forge/forge.exe
 
 ## 用点起形和局部改稿
 
-本地新增，[示意待实跑](quick.md#从几笔轮廓到局部细化)。`show 单件ID --params JSON` 接受普通参数对象或 `@参数文件`，可直接接 `--into 原稿 --at X Y Z --out 新稿.json`。项目预设保留 `ref`。尺寸用米。`show` 输出完整配方，直接编辑 `parts` 则能保留原笔画。
+[草稿示例](quick.md#从几笔轮廓到局部细化)可直接改。`show 单件ID --params JSON` 接受普通参数对象或 `@参数文件`，可直接接 `--into 原稿 --at X Y Z --out 新稿.json`。项目预设保留 `ref`。尺寸用米。`show` 输出完整配方，直接编辑 `parts` 则能保留原笔画。
 
 | 想画什么 | 给 `--params` 的内容 | 放在哪里改 |
 | --- | --- | --- |
