@@ -30,7 +30,7 @@ fn guide_input(file : String?) -> Json raise {
       "unchecked": ["project files", "dependencies"],
       "next": ["search", "--short", "关键词"],
       "provide": {
-        "关键词": "自由起形、松树 林地 或 提高完成度",
+        "关键词": "自由起形、树 林地 或 提高完成度",
       },
       "more": "docs/quick.md",
     }

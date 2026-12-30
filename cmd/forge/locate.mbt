@@ -1,7 +1,7 @@
 ///|
 fn locate_help() -> Unit {
   println(
-    "从物件到做法用 search \"松树 林地\"。已有资产用 search 做法 --with ID|@FILE，跟随 next 取配方。",
+    "从物件到做法用 search \"树 林地\"。已有资产用 search 做法 --with ID|@FILE，跟随 next 取配方。",
   )
   println(
     "曲面装配 surface，造型和材质 style，远近细节 detail。各命令用 --help 查参数、--example 取示例。",

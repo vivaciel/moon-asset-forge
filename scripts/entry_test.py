@@ -24,7 +24,13 @@ def first(*args, cwd=ROOT):
 def discovery(d):
     entry = call("guide", "--short", cwd=d)
     assert entry["next"] == ["search", "--short", "关键词"]
-    assert first("树", "林地", cwd=d)[-1] == "forge/tree@1.0.0"
+    # Every suggested first search must work without the project catalog.
+    for keyword in entry["provide"]["关键词"].replace(" 或 ", "、").split("、"):
+        assert search(keyword, cwd=d)["hits"], keyword
+    trees = first("树", "林地", cwd=d)
+    assert trees[-1] == "forge/tree@1.0.0"
+    save(d / "trees.json", call(*trees, cwd=d))
+    assert call("build", "trees.json", "trees", cwd=d)["instances"] == 41
     assert first("树", "种子") == ["show", "forge/tree@1.1.0", "--example"]
     assert first("沿路 等距") == ["show", "studio/along@1", "--example"]
     assert first("给树林换个颜色") == ["style", "autumn@1"]
