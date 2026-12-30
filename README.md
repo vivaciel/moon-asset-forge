@@ -2,7 +2,7 @@
 
 给 **Coding Agent 和游戏开发者** 用的 MoonBit 三维建造库与命令行工具。用 JSON 写下部件、摆放规则和种子，生成带顶点色的 OBJ 与可查询的实例布局。改院宽可以重排围墙，改门口那棵树只需指定它的 ID。两次修改都能留下可重建的配方。
 
-**[下载轻量包 ZIP](https://github.com/vivaciel/moon-asset-forge/releases/download/portable-20261231-2/MoonAssetForge-portable.zip)** · [只下载 forge.mjs](https://github.com/vivaciel/moon-asset-forge/releases/download/portable-20261231-2/forge.mjs) · [预发布说明与校验值](https://github.com/vivaciel/moon-asset-forge/releases/tag/portable-20261231-2)
+**[下载轻量包 ZIP](https://github.com/vivaciel/moon-asset-forge/releases/download/v0.2.2/MoonAssetForge-portable.zip)** · [只下载 forge.mjs](https://github.com/vivaciel/moon-asset-forge/releases/download/v0.2.2/forge.mjs) · [发布说明与校验值](https://github.com/vivaciel/moon-asset-forge/releases/tag/v0.2.2)
 
 轻量版只需 Node.js 22 或更新版本。在 `forge.mjs` 所在目录用 `node forge.mjs search` 随手逛逛，或用 `node forge.mjs search 自由起形 --out 灯.json --preview` 直接看 `灯/preview.png`。内置造型可离线使用，素材和画风按需下载。共用轮廓搜 `包边`，正反面搜 `双面`，重生成后搜 `保留精修`。[轻量包用法](scripts/portable/README.md) · [本地打包与验证](#验证)
 
@@ -10,25 +10,25 @@
 
 ## 只安装已发布的 CLI
 
-Mooncakes 仍为 0.2.1。需要最新的短稿用法，请用上方轻量包或源码。安装此版需要 [MoonBit 工具链](https://www.moonbitlang.com/download) 和 C 编译器。在 macOS 或 Linux 的空目录执行。
+Mooncakes 0.2.2 包含同版的短稿、双面和精修命令。安装需要 [MoonBit 工具链](https://www.moonbitlang.com/download) 和 C 编译器。在 macOS 或 Linux 的空目录执行。
 
 ```sh
 export PATH="$HOME/.moon/bin:$PATH"
 moon update
-moon install vivaciel/moon_asset_forge/cmd/forge@0.2.1 --bin "$PWD/bin"
+moon install vivaciel/moon_asset_forge/cmd/forge@0.2.2 --bin "$PWD/bin"
 forge="$PWD/bin/forge"
-"$forge" search 自由起形
+"$forge" search 自由起形 --out 灯.json
 ```
 
-把返回的 `example` 存成 `灯.json`。运行 `"$forge" build 灯.json 初稿` 就能得到 OBJ 和布局。已装[预览依赖](https://github.com/vivaciel/moon-asset-forge/blob/main/docs/quick.md#预览环境)时，初次构建加 `--preview`，改稿后用 `"$forge" build 二稿.json 复看 --compare 初稿` 同机位对照。
+运行 `"$forge" build 灯.json 初稿` 就能得到 OBJ 和布局。已装[预览依赖](https://github.com/vivaciel/moon-asset-forge/blob/main/docs/quick.md#预览环境)时，初次构建加 `--preview`，改稿后用 `"$forge" build 二稿.json 复看 --compare 初稿` 同机位对照。
 
 **从草稿到细化**　`search 剪影` 和 `search 弯线` 的笔画参数可直接写进完整配方中 `forge/sweep@1` 的 `params`。装饰贴斜面用 `search 贴在上面`。用配方出图时，`occlusion` 会提示当前机位完全被遮住的部件，保留哪些细节由你决定。
 
-**[0.2.1](https://mooncakes.io/docs/vivaciel/moon_asset_forge@0.2.1)**　用 `search --in 工具`、`资产`、`画风` 或 `渲染` [分开查找](docs/search.md)。默认最多三组，旧脚本用 `search --full 关键词`。独立 CLI 随带预览脚本和三种渲染。画风和项目素材随工作目录切换。需要松树、蓝砖、画风示例和完整文档时，用下方完整项目。在 MoonBit 模块里用库可执行 `moon add vivaciel/moon_asset_forge@0.2.1`，见 [SDK 入口](docs/guide.md#从-moonbit-调用)。
+**[0.2.2](https://mooncakes.io/docs/vivaciel/moon_asset_forge@0.2.2)**　用 `search --in 工具`、`资产`、`画风` 或 `渲染` [分开查找](docs/search.md)。默认最多三组，旧脚本用 `search --full 关键词`。独立 CLI 随带预览脚本和三种渲染。画风和项目素材随工作目录切换。需要松树、蓝砖、画风示例和完整文档时，用下方完整项目。在 MoonBit 模块里用库可执行 `moon add vivaciel/moon_asset_forge@0.2.2`，见 [SDK 入口](docs/guide.md#从-moonbit-调用)。
 
 ![同一机位看院宽从 6.24 米变为 7.20 米，围墙随地基延长，入口仍接着路面](docs/yard-width.png)
 
-左图 **6.24 米**，右图 **7.20 米**。两张图均从下方命令导出的 OBJ 重建。北墙首排从 26 块变为 30 块，瓦棚仍是同一套部件。[重建对照图](docs/verification.md#重建首页图片) · [申报验收表](docs/release-plan.md) · [Agent 入口](SKILL.md)
+左图 **6.24 米**，右图 **7.20 米**。两张图均从下方命令导出的 OBJ 重建。北墙首排从 26 块变为 30 块，瓦棚仍是同一套部件。[重建对照图](docs/verification.md#重建首页图片) · [成果说明与三分钟演示](docs/owner-guide.md) · [申报验收表](docs/release-plan.md) · [Agent 入口](SKILL.md)
 
 ## 第一次运行
 
@@ -63,7 +63,7 @@ moon run cmd/forge --target native -- build out/wider.json out/wide
 
 - **看模型**　用 OBJ 查看器打开两个目录中的 `scene.obj`。仅看到灰色时，检查查看器是否支持顶点 RGB，或按[预览步骤](docs/verification.md#重建首页图片)生成 PNG。OBJ 不含贴图、MTL 和显式法线。
 - **看数据**　`layout.json` 保留父子关系、局部变换、种子和参数。打开 [原配方](examples/courtyard.json) 与 `out/wider.json` 看布局如何变化。重复运行会覆盖同名输出，保留改稿时请换新目录。
-- **只改一棵树**　搜索 `out/wider.json` 末尾的 `edits`，将 `gateTree` 的 `crownColor` 改为 `[45,120,90]`，重跑第三条。重新执行第二条会重新生成配方。
+- **只改一棵树**　用 `"$forge" locate out/wider.json --id gateTree --params '{"crownColor":[45,120,90]}' --out out/green.json` 另存，再运行 `"$forge" build out/green.json out/green`。对照[同机位结果](docs/yard-tree.png)。
 
 ### 试用缺角和种子变化
 
@@ -93,7 +93,7 @@ moon check --target native --deny-warn
 moon test --target native
 ```
 
-`sh scripts/verify.sh core` 还会执行默认后端测试、最小配方和树的两版重放，无需 Python。用 Python 3.9+ 标准库运行 `sh scripts/verify.sh` 可再独立读取 OBJ、检查实例和回放场景。后者会更新 `out/` 下的研究样例，建议在新克隆中执行。CLI 推荐 native。0.2.1 的 wasm-gc 仅支持库，原因及其他目标见[验证记录](docs/verification.md#后端与文件系统)。
+`sh scripts/verify.sh core` 还会执行默认后端测试、最小配方和树的两版重放，无需 Python。用 Python 3.9+ 标准库运行 `sh scripts/verify.sh` 可再独立读取 OBJ、检查实例和回放场景。后者会更新 `out/` 下的研究样例，建议在新克隆中执行。CLI 推荐 native。0.2.2 的 wasm-gc 仅支持库，原因及其他目标见[验证记录](docs/verification.md#后端与文件系统)。
 
 维护者在仓库根运行 `python3 scripts/portable/build.py`，产物为 `out/portable/MoonAssetForge-portable.zip`。运行 `python3 scripts/portable/test.py` 从解压包复验。维护时需要 MoonBit、Python 3.9+ 与 Node，使用者只需 Node。详见[轻量包的范围与数据来源](docs/verification.md#轻量包)。
 

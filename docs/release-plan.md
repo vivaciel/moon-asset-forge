@@ -4,15 +4,19 @@
 
 ## 当前交付状态
 
-0.2.1 的[安装与使用](../README.md)和[分类检索](search.md)沿用旧版模型与布局。下表保留申报时的版本和实测数据。
+**0.2.2**　先看[成果说明与可复现演示](owner-guide.md)，再查[版本验证](verification.md)和下方的原始申报项。原配方仍锁定旧版生成器。2026-12-31 在 macOS 重新导出两版小院，宽度从 6.24 米改到 7.20 米，实例从 1,866 增至 1,970。再单改门口树冠，另 1,969 条实例记录完全相同，OBJ 只改了 18 个顶点的颜色。另一个[包边示例](curve-edit.png)展示同一套编辑命令如何用于自由造型。
 
-2026-12-27 对 0.1.0 的独立预检中，九项要求有八项通过，第 3 项的缺角、单件种子变化和树升级演示待核实。0.1.1 补齐了这三项工程用例。下表沿用开发前的八项分类，申报原文及复审状态仍需参赛者本人确认。
+### 首版验收记录
+
+下表和下列历史记录保留当时的版本与数据。
+
+2026-12-27 对 0.1.0 的独立预检中，九项要求有八项通过，第 3 项的缺角、单件种子变化和树升级演示待核实。0.1.1 补齐了这三项工程用例。下表沿用开发前的八项分类，申报范围以原始表单为准。
 
 - [x] [公开快照 41224bf](https://github.com/vivaciel/moon-asset-forge/tree/41224bfbf7a53066300429d89d9a1b013d520aa1) 经匿名克隆复验。共 140 个提交，12 月 24 日 44 个、25 日 96 个。可用 `git log --reverse --oneline 41224bf` 复核。提交日期不能证明各次推送时间。
 - [x] 0.1.0 的 [Ubuntu verify](https://github.com/vivaciel/moon-asset-forge/actions/runs/51808261946/job/160167040361) 成功。独立 macOS 预检从空包缓存重建，native 与默认后端各 95/95。[Mooncakes 0.1.0](https://mooncakes.io/docs/vivaciel/moon_asset_forge@0.1.0) 已发布，386 个包文件与该 Git 快照的对应文件一致。见[匿名安装](../README.md#只安装已发布的-cli)。
 - [x] 0.1.1 的[功能快照 1d6f390](https://github.com/vivaciel/moon-asset-forge/tree/1d6f3907c0408a38f8b06b2606a49fcd45efe8c9) 已通过 [Ubuntu verify](https://github.com/vivaciel/moon-asset-forge/actions/runs/52080581008) 和 macOS 干净归档复验。native 与默认后端各 101/101。见[新旧生成器对照](verification.md#生成器实物对照)。
 - **0.1.1 变更**　新增 `forge/brick@1.2.0`、`forge/tile@1.1.0` 和 `forge/tree@1.1.0`，修正 Node 参数处理。原有精确版本可继续重放。wasm-gc 仅提供库。核对[模块版本](https://mooncakes.io/docs/vivaciel/moon_asset_forge@0.1.1)、[版本提交的 CI](https://github.com/vivaciel/moon-asset-forge/actions/workflows/ci.yml?query=branch%3Amain) 和[安装方式](../README.md#只安装已发布的-cli)。
-- [ ] 参赛者核对报名范围、官方时间、账号及讲解要求。未代填表单或联系赛事方。
+- 最终交验渠道与时间以赛事组当期通知为准。工程验证记录仅说明技术结果。
 
 赛事还关心有效工作和 AI 使用。开发前清单到小院、跨配方、分区和回归均有实际提交。项目归类、是否符合申报起点及本期有效工作量由赛事方认定。原有 Issue、PR 和提交应照实保留。见[原创与依赖](sources.md)、[所有者演示稿](owner-guide.md)。引擎表现、美术与后续目标另看[架构验收](core-v2.md#6-迁移与验收)。
 

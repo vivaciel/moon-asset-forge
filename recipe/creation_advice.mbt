@@ -421,7 +421,11 @@ fn creation_advice(
       draw(
         "弯线",
         "forge/sweep@1",
-        "线穿过各点，去掉 smooth 画折线。加 depth 单独调厚度。想让几层共用一条线搜「包边」。",
+        if word == "原坐标" || word == "线条错位" {
+          "不写摆位时保留原坐标。加 position 平移时，在部件里写 \"align\":\"drawing\"，以绘图原点对齐。"
+        } else {
+          "线穿过各点，去掉 smooth 画折线。加 depth 单独调厚度。想让几层共用一条线搜「包边」。"
+        },
         {
           "path": [[0, 0], [0.4, 0.25], [1, 0]],
           "smooth": true,

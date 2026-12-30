@@ -1,6 +1,20 @@
 # 验收记录
 
-## 0.2.1 安装检查
+## 0.2.2 复验与安装
+
+2026-12-31，macOS 26.6 arm64，moon 0.1.20261218，Node.js 24.24.0，Python 3.9.6。使用独立目录，运行 [CI 同款入口](../.github/workflows/ci.yml)。图像依赖版本见[重建首页图片](#重建首页图片)。
+
+| 本地检查 | 结果 |
+| --- | --- |
+| `sh scripts/verify.sh` | 格式、警告、两种默认测试入口、配方、导出、布局、编辑、分区与场景重放通过 |
+| `sh scripts/verify.sh images` | 预览、机位、可见性、遮挡与候选比较通过 |
+| `python3 -B scripts/portable/test.py` | 解压后用 Node 复验，含离线、按需取用、双面、精修和错误输入。网络用本地数据模拟 |
+| `moon test --target all` 及加 `--release` | 两种模式各自通过 native 116、wasm 116、wasm-gc 115、JS 117。wasm-gc 只测库 |
+| [三分钟演示](owner-guide.md) | 两版小院从 OBJ 重建的对照图与首页逐字节一致。只改门口树后，顶点坐标及三角面索引均未改变 |
+
+首次回归发现 `search 原坐标` 漏掉了 `align:"drawing"` 的提示，修复后按原断言复跑。测试验证几何、数据和操作结果，造型偏好留给作者判断。
+
+### 独立 CLI
 
 从[首页](../README.md#只安装已发布的-cli)安装后，在空目录运行 `"$forge" search 自由起形`，应有带 `parts` 的 `example`。`search --in 渲染` 有三项，`search --in 画风` 在空项目为零。按[起稿步骤](quick.md#从几笔轮廓到局部细化)试光。切到完整项目再搜画风、松树和蓝砖。默认检索和旧脚本的差异见[迁移说明](search.md)。
 

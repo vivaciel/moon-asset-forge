@@ -1,14 +1,26 @@
-# 现场怎么讲 MoonAssetForge
+# MoonAssetForge 0.2.2 · 成果说明与演示
 
-最容易讲清楚的一件事，是当场把院子加宽，再把门口的树单独改绿。先让评委看到变化，接着打开文件解释原因。以下讲稿可以按你实际做过的工作调整。
+**只改一棵树，需要重做整个院子吗？** MoonAssetForge 是用 MoonBit 实现的三维资产库和命令行工具。作者或 AI 写一份可修改的 JSON 配方，生成带顶点色的 OBJ 和可按名称查找的布局。配方分别记录部件、排布规则和单件例外。于是改地基可以重排一面墙，改树冠也能只影响指定的一棵树。
 
-## 一句话
+[三分钟复现](#现场演示) · [原始申报逐项对照](release-plan.md) · [测试记录](verification.md) · [源码与许可](sources.md) · [Mooncakes](https://mooncakes.io/docs/vivaciel/moon_asset_forge@0.2.2)
 
-MoonAssetForge 让 AI 和开发者用一份可修改的配方搭出三维场景，既能一次重排一整面墙，也能只改门口那棵树。
+## 成果一览
 
-## 30 秒版
+| 改动 | 实际导出结果 | 怎样核对 |
+| --- | --- | --- |
+| 小院从 6.24 米拓宽到 7.20 米 | 北墙首排 26 → 30 块砖，场景 1,866 → 1,970 个实例 | 在布局里定位第 30 块砖 `north/r0c29`，X 为 7.08 米 |
+| 门口树冠从橙色改成绿色 | 只变更 `gateTree`，另 1,969 条记录相同 | 比较两份布局与 OBJ，18 个顶点变色，坐标、面索引相同 |
+| 把包边主线的中点从 0.32 抬到 0.55 米 | 一根亮条和三颗圆钉跟着移动 | `locate` 返回 4 个跟随项，草稿中仍只用一条主线 |
 
-我想解决的是反复改模型的成本。比如院子加宽了，围墙得补砖，入口得接上路，但之前选好的树冠颜色还要保留。我用 MoonBit 把部件、摆放规则和单件修改分开记录。改一个宽度就能重新生成，输出既有能直接看的 OBJ，也有能查到每一件物体的布局。下一位开发者或 AI 可以接着改。
+![小院加宽前后，北墙延长，保留入口与道路](yard-width.png)
+
+![同一机位，左图是加宽后的院子，右图只改变门口树冠的颜色](yard-tree.png)
+
+**技术分工**　MoonBit 库和 CLI 共用登记、生成、排布、校验与导出逻辑。配方用精确版本和种子控制重建。Node 轻量包运行同一套 MoonBit 编译出的 JavaScript，内置示例可离线使用。开发中使用 Codex 辅助设计、实现和测试，演示不调用模型服务。外部资产可先排布局，合并导出网格仍需要实际模型。
+
+## 30 秒讲法
+
+我做游戏时希望一块砖能铺满整面墙，又能让门口那棵树单独变色。用 MoonAssetForge，AI 或开发者只要描述部件和规则。看这两次修改，第一次改了院宽，工具自己算出要补多少砖。第二次我指定一棵树，剩下的 1,969 条记录都没变。下一位作者还能拿原配方接着改。
 
 ## 3 分钟版
 
@@ -71,9 +83,10 @@ mkdir -p out/demo
 "$forge" find out/demo/wide.json --id gateTree
 ```
 
-**第 3 分钟，保留第一稿，单独改树。** 把 out/demo/wide.json 另存为 out/demo/green.json，只改末尾 edits 里 gateTree 的 crownColor，从 `[211,109,42]` 改成 `[45,120,90]`。不要全局替换配色。
+**第 3 分钟，保留第一稿，单独改树。** 用 `locate` 指定门口的树，另存一份配方，将树冠颜色从 `[211,109,42]` 改成 `[45,120,90]`。
 
 ```sh
+"$forge" locate out/demo/wide.json --id gateTree --params '{"crownColor":[45,120,90]}' --out out/demo/green.json
 "$forge" build out/demo/green.json out/demo/green
 "$forge" find out/demo/green.json --id gateTree
 "$forge" layout examples/vegetation-external.json out/demo/trees
@@ -90,6 +103,20 @@ out/viewer/bin/python scripts/preview.py out/demo/wide/scene.obj --compare out/d
 ```sh
 "$forge" show forge/brick@latest
 ```
+
+## 加演半分钟，画一条线带动四件装饰
+
+将[轻量包](https://github.com/vivaciel/moon-asset-forge/releases/download/v0.2.2/MoonAssetForge-portable.zip)解压到空目录，在 `forge.mjs` 旁用 Node.js 22 或更新版本运行。已有同名输出时另建目录。
+
+```sh
+node forge.mjs search 包边 --out 带.json --preview
+node forge.mjs locate 带.json --id 主线 --params '{"path":[[-1,0],[0,0.55],[1,0]]}' --out 弯.json
+node forge.mjs build 弯.json 弯 --compare 带
+```
+
+打开 `弯/preview.png`。左边是原稿，右边只抬高了中点。亮条引用主线的一段，圆钉按路径比例摆放，作者仍可独立调整每层颜色和宽度。下图用原生版从同一份配方导出，轻量版的静帧采样略有不同。
+
+![同机位下，亮条和圆钉随主线弯曲](curve-edit.png)
 
 ## 评委可能问的 15 个问题
 
