@@ -5,7 +5,7 @@ export function createPrintLook(T) {
   const fields = ['paper','ink','dark','wood','ground','leaf','red','gold','light','shade'];
   const defaults = {paper:'#f7f5ee', ink:'#271d33', shade:'#373457'};
   const u = {
-    inkArt:{value:false}, inkBands:{value:0}, inkLine:{value:0}, inkRelief:{value:0},
+    inkArt:{value:false}, inkSource:{value:-1}, inkBands:{value:0}, inkLine:{value:0}, inkRelief:{value:0},
     inkShadow:{value:0}, inkDots:{value:0}, inkGrain:{value:0},
     inkColors:{value:fields.map(()=>new T.Vector3())}
   };
@@ -17,7 +17,7 @@ export function createPrintLook(T) {
   const declarations = `
     uniform vec3 inkColors[10];
     uniform bool inkArt;
-    uniform float inkBands,inkShadow,inkDots,inkGrain,inkLine,inkRelief;
+    uniform float inkSource,inkBands,inkShadow,inkDots,inkGrain,inkLine,inkRelief;
     vec3 toPaper(vec3 rgb){return sRGBTransferOETF(vec4(max(rgb,vec3(0.)),1.)).rgb;}
     vec3 toLight(vec3 rgb){return sRGBTransferEOTF(vec4(clamp(rgb,0.,1.),1.)).rgb;}
     float paperNoise(vec2 xy){
@@ -35,7 +35,9 @@ export function createPrintLook(T) {
       if(v<70.&&c.b<96.)p=inkColors[2];
       if(c.r>175.&&c.g>90.&&c.g<130.&&c.b<82.)p=mix(inkColors[3],inkColors[7],.54);
       if(v>211.)p=inkColors[8];
-      return toLight(p*(.89+.13*clamp((v-72.)/90.,-.9,1.))+.05*(c/255.-p));
+      vec3 toned=p*(.89+.13*clamp((v-72.)/90.,-.9,1.));
+      if(inkSource>=0.) return toLight(mix(toned,c/255.,inkSource));
+      return toLight(toned+.05*(c/255.-p));
     }
   `;
   const shade = `
@@ -88,7 +90,7 @@ export function createPrintLook(T) {
     if(active) mesh.material=print;
   }
   function set(art=null, render=null) {
-    const colors=art?.palette ?? art, settings=render?.settings ?? render;
+    const colors=art?.palette ?? art, settings=render?.settings ?? render ?? art?.print?.settings;
     const values=fields.map(k=>colors ? colors[k] : defaults[k] || '#000000');
     if(values.some(v=>typeof v!=='string'||!/^#[0-9a-f]{6}$/i.test(v)))
       throw Error('Expected a complete #RRGGBB palette');
@@ -101,7 +103,8 @@ export function createPrintLook(T) {
       const value=parseInt(c.slice(1),16);
       u.inkColors.value[i].set(value>>16,(value>>8)&255,value&255).multiplyScalar(1/255);
     });
-    u.inkArt.value=!!colors;
+    u.inkSource.value=art?.print?.source??-1;
+    u.inkArt.value=!!colors && u.inkSource.value!==1;
     u.inkBands.value=settings?.bands??0;
     u.inkLine.value=settings?.line??0;
     u.inkRelief.value=settings?.relief??0;

@@ -577,7 +577,7 @@ fn Project::short_page(
     }
   }
   if total > 0 && domain == "画风" {
-    result["hint"] = "用 next 看形状取舍。试配色可给 build 或 pack 加 --art ID，光影另选。"
+    result["hint"] = "试画风用 build 原稿 新目录 --art ID。已有预览可加 --compare 原稿，发同机位对照图给人挑。"
   } else if total > 0 && domain == "渲染" {
     result["hint"] = "给 build 或 pack 加 --render ID。可直接用已有 OBJ 或 pack.json。"
   } else if total > 0 && groups[0].first.kind == "scene" {

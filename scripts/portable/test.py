@@ -124,8 +124,8 @@ globalThis.fetch = async (url, options) => {
     plants = sheet('自然植被',3)
     requests('examples/vegetation.json')
     assert sheet('自然植被',3,offline=True) == plants
-    sheet('画风',2)
-    requests('art/dusk@1.json','art/apricot@1.json')
+    sheet('画风',3)
+    requests('art/cel@1.json','art/dusk@1.json','art/mini@1.json')
     sheet('从零起形',3)
     assert list(gallery.iterdir()) == [gallery/'.forge-cache']
     # A project's render script can coexist with the embedded cards.
@@ -228,6 +228,32 @@ globalThis.fetch = async (url, options) => {
     assert 'occlusion' not in read('光/preview.json')
     run('build','光','再次试光','--art','none')
     assert read('再次试光/preview.json')['art'] is None
+    requests()
+    # Change just the look, retaining one OBJ and its saved camera.
+    before = (work/'松/scene.obj').read_bytes()
+    names = 'cel mineral mini noir pixel silhouette wash woodcut'.split()
+    images = set()
+    for name in names:
+        assert not run('build','松',name,'--like','松','--art',name+'@1')['rebuilt']
+        item = read(name+'/preview.json')
+        assert item['camera'] == read('松/preview.json')['camera']
+        assert item['art']['id'] == name+'@1' and item['render'] is None
+        images.add((work/name/'preview.png').read_bytes())
+    requests(*(f'art/{name}@1.json' for name in names))
+    assert len(images) == len(names) and (work/'松/scene.obj').read_bytes()==before
+    run('build','松','再看','--like','pixel',offline=True)
+    assert (work/'再看/preview.png').read_bytes() == (work/'pixel/preview.png').read_bytes()
+    run('build','松','纯色','--like','pixel','--render','none',offline=True)
+    assert read('纯色/preview.json')['paletteOnly'] and (work/'纯色/preview.png').read_bytes() not in images
+    run('build','松','纯色重放','--like','纯色',offline=True)
+    assert (work/'纯色重放/preview.png').read_bytes() == (work/'纯色/preview.png').read_bytes()
+    run('build','松','换光','--like','pixel','--render','flat@1',offline=True)
+    assert read('换光/preview.json')['render']['id']=='flat@1'
+    bad = read('pixel/preview.json')['art']
+    bad['print']['pixel'] = 0
+    (work/'bad-art.json').write_text(json.dumps(bad))
+    run('build','松','无效画风','--art','bad-art.json',error='art.print')
+    assert not (work/'无效画风/preview.png').exists()
     requests()
     run('search','咖啡馆','--out','店.json','--preview')
     requests('scenes/cafe@1.json','examples/cafe.json','project/cafe.json')

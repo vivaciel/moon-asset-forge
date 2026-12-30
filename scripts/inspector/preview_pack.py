@@ -114,15 +114,18 @@ def main():
         p.error('choose a new HTML output')
     if a.art or a.render:
         sys.path.insert(0, str(HERE.parent))
-        from print_profiles import palette, settings
+        from print_profiles import art_profile, settings
         def option(f, load):
-            value = load(f)
             doc = read(f)
+            value = load(doc)
+            if load is art_profile:
+                colors, finish = value
+                value = {"palette": colors, "print": finish} if finish else colors
             name = doc.get("purpose", "")
             return {"name": name.split("，")[0][:14] if isinstance(name, str) and name else f.stem, "value": value}
         try:
             options["prints"] = {
-                "art": [option(f, palette) for f in a.art],
+                "art": [option(f, art_profile) for f in a.art],
                 "render": [option(f, settings) for f in a.render],
                 "keep": a.keep,
             }

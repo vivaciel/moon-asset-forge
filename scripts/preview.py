@@ -169,6 +169,12 @@ def render(obj, view, light_view, paint=None, options=None, *, ranges=None, capt
     sun = project(points, light_view, 2048, 2048)
     shadow = raster(sun, faces, 2048, 2048)[0]
     width, height = 2400, 1800
+    style = (paint or {}).get("print", {})
+    if options is None:
+        options = style.get("settings")
+    if "pixel" in style:
+        cells = int(300/style["pixel"] + .5)
+        width, height = 4*cells, 3*cells
     camera = project(points, view, width, height)
     probe = face_probe(ranges, len(faces)) if ranges is not None else None
     depth, ids, weights = raster(camera, faces, width, height, probe=probe)
@@ -196,14 +202,19 @@ def render(obj, view, light_view, paint=None, options=None, *, ranges=None, capt
                 chosen = protected[index]
                 shades[chosen] = source[tri[chosen]]
             rgb = np.einsum('ijk,ij->ik', shades, w)
-            yield block, mask, index, visible, rgb
+            surface = None
+            if style.get("height") or style.get("valley") or style.get("brush") or style.get("cut"):
+                surface = np.einsum('ijk,ij->ik', points[tri], w)
+            yield block, mask, index, visible, rgb, surface
 
     if options is not None:
-        paint_pixels(frame, ids, depth, obj.face_normals, strength, paint, options, samples())
+        paint_pixels(frame, ids, depth, obj.face_normals, strength, paint, options, samples(),
+                     axes=basis(view["eye"]), span=light_view["width"], protected=protected,
+                     elevation=(points[:,1].min(),points[:,1].max()))
     else:
         if paint is not None:
             frame[:] = paint["paper"]
-        for block, mask, index, visible, rgb in samples():
+        for block, mask, index, visible, rgb, _ in samples():
             shade = 0.63 + visible * (0.08 + 0.52 * strength[index])
             frame[block][mask] = np.clip(rgb * shade[:, None], 0, 255)
     if mist:
@@ -220,7 +231,8 @@ def render(obj, view, light_view, paint=None, options=None, *, ranges=None, capt
             amount = (mist * t*t * (3-2*t))[:, None]
             tone = frame[block][mask]
             frame[block][mask] = np.rint(tone + (air-tone)*amount)
-    return Image.fromarray(frame).resize((1200, 900), Image.Resampling.LANCZOS)
+    mode = Image.Resampling.NEAREST if "pixel" in style else Image.Resampling.LANCZOS
+    return Image.fromarray(frame).resize((1200, 900), mode)
 
 
 def compare(objects, view, output, paint=None, options=None, *, frame_with=(),
@@ -342,9 +354,17 @@ def save_preview(args):
 
     art = card("art", args.art)
     render_card = card("render", args.render)
-    paint = palette(art) if art is not None else None
+    plain = False
+    if art and art.get("print"):
+        if args.art and not args.render:
+            render_card = None
+        plain = str(args.render) == "none" or (
+            not args.art and not args.render and previous.get("paletteOnly", False))
+    paint = palette(art, plain=plain) if art is not None else None
     options = settings(render_card) if render_card is not None else None
     capture = dict(format="forge-preview@1", art=art, render=render_card)
+    if plain:
+        capture["paletteOnly"] = True
     if args.detail_view:
         detail = args.detail_view
         view = dict(eye=view["eye"], center=detail["center"], width=detail["width"])
@@ -365,7 +385,7 @@ def save_preview(args):
         objects = [model, model]
         if args.art or args.render or args.mist is not None or args.keep:
             old_art, old_render = previous.get("art"), previous.get("render")
-            left_look = (palette(old_art) if old_art is not None else None,
+            left_look = (palette(old_art, plain=previous.get("paletteOnly", False)) if old_art is not None else None,
                          settings(old_render) if old_render is not None else None)
             capture["comparison"] = "looks"
     else:

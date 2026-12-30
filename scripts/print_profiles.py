@@ -38,3 +38,30 @@ def settings(path):
         if type(v) not in (int, float) or not math.isfinite(v) or not 0 <= v <= 1:
             raise ValueError(f"{path}: {k} must be in 0..1")
     return data
+
+
+def art_profile(path):
+    """Validate the optional surface treatment on both files and snapshots."""
+    doc = path if isinstance(path, dict) else json.loads(path.read_bytes())
+    colors = palette(doc)
+    if "print" not in doc:
+        return colors, {}
+    spec = doc["print"]
+    weights = {"source", "blend", "separation", "height", "contact", "edgeLight", "cut", "brush", "valley", "defocus"}
+    if (not isinstance(spec, dict) or not spec.keys() <= weights | {"settings", "sky", "layers", "pixel"}
+            or ("layers" in spec) != ("blend" in spec)
+            or ("layers" not in spec and spec.keys() & {"height", "separation"})):
+        raise ValueError("invalid art.print")
+    settings({"format": "forge-render@1", "settings": spec.get("settings")})
+    for key in weights & spec.keys():
+        if type(spec[key]) not in (float, int) or not 0 <= spec[key] <= 1:
+            raise ValueError(f"art.print.{key} must be in 0..1")
+    if "pixel" in spec and (type(spec["pixel"]) is not int or not 2 <= spec["pixel"] <= 16):
+        raise ValueError("art.print.pixel must be an integer in 2..16")
+    for key, limit in (("sky", 2), ("layers", 8)):
+        if key in spec:
+            row = spec[key]
+            if not (isinstance(row, list) and 2 <= len(row) <= limit
+                    and all(isinstance(s, str) and re.fullmatch("#[a-fA-F0-9]{6}", s) for s in row)):
+                raise ValueError(f"invalid art.print.{key}")
+    return colors, spec

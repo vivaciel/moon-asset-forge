@@ -379,7 +379,8 @@ if(options.prints){
     const wrap=document.createElement('label');
     wrap.append(label,pick);
     panel.append(wrap);
-    pick.add(new Option(plain,''));
+    const automatic=key==='render' && profiles.art.some(item=>item.value?.print);
+    pick.add(new Option(automatic?'随画风':plain,''));
     profiles[key].forEach((entry,i)=>pick.add(new Option(entry.name,String(i))));
     pick.value='0';
     pick.onchange=refresh;

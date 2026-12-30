@@ -390,6 +390,25 @@ def images(d):
         assert not r.returncode, r.stderr
         return target.read_bytes()
 
+    # The eight cards shade an identical OBJ. Pixel art can be switched
+    # back to the palette alone, and a snapshot replays without its file.
+    names = "cel mineral mini noir pixel silhouette wash woodcut".split()
+    previews = {draw(name, ["--art", ROOT/f"art/{name}@1.json"]) for name in names}
+    assert len(previews) == len(names)
+    call("build", d/"cup", d/"blocks", "--like", d/"source", "--art", "pixel@1")
+    item = read(d/"blocks/preview.json")
+    assert item["render"] is None and item["camera"] == read(d/"source/preview.json")["camera"]
+    call("build", d/"cup", d/"solid", "--like", d/"blocks", "--render", "none")
+    assert read(d/"solid/preview.json")["paletteOnly"]
+    call("build", d/"cup", d/"solid-again", "--like", d/"solid")
+    assert (d/"solid/preview.png").read_bytes() == (d/"solid-again/preview.png").read_bytes()
+    bad_art = item["art"]
+    bad_art["print"]["pixel"] = 0
+    save(d/"bad-art.json", bad_art)
+    draw("invalid", ["--art", d/"bad-art.json"], b"art.print.pixel")
+    assert source.read_bytes() == base
+    print("OK  eight distinct looks, unchanged OBJ and camera, saved palette-only mode, invalid sampling rejected")
+
     both = art[3:5] + render[3:5]
     ink = draw("ink", both)
     assert ink == draw("again", both)

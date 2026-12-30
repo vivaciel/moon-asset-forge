@@ -18,6 +18,14 @@ node forge.mjs build 窗 远近 --compare 窗 --mist 0.65 --keep 窗/右
 
 **从源码或已发布版起步**　[只安装 CLI](#只安装已发布的-cli) 或 [下载完整项目](#第一次运行)，任选一种。已有作品用 `guide --short 路径`。新建作品只需取一份能改的草稿。[给 AI 的短入口](https://github.com/vivaciel/moon-asset-forge/blob/main/SKILL.md) · [起稿和同机位复看](https://github.com/vivaciel/moon-asset-forge/blob/main/docs/quick.md#从几笔轮廓到局部细化)
 
+## 用同一份模型试画风
+
+粗模有了轮廓和基本颜色，就可以让画风统一明暗、压住零碎背景，或给屋檐和窗框补上亮边。想让人挑方向，发一张同机位的 `preview.png` 就行。切换画风会复用已有 OBJ，原稿、布局和顶点色都保留。
+
+![同一条街、同一机位，依次为淡彩水墨、青绿山水、彩绘微缩、色块三渲二、像素绘本、套色木版、分层剪影、黑白逆光](docs/looks-street.png)
+
+下面的八种新画风随本次源码提供。页首旧版下载不含这些卡，使用[本地构建的轻量包](#验证)或完整源码。沿用开头的窗户，执行 `node forge.mjs build 窗 试色 --compare 窗 --art cel@1`。左图保留原稿，右图用色块三渲二。想看不同题材的效果，可以[按画面选画风](docs/look.md)。
+
 ## 只安装已发布的 CLI
 
 Mooncakes 0.2.2 包含同版的短稿、双面和精修命令。安装需要 [MoonBit 工具链](https://www.moonbitlang.com/download) 和 C 编译器。在 macOS 或 Linux 的空目录执行。

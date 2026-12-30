@@ -34,27 +34,50 @@ function portablePreview(job, picked) {
     return doc;
   }
 
-  function look({art, render}) {
+  function color(value, key) {
+    if (typeof value !== 'string' || !/^#[a-f\d]{6}$/i.test(value)) throw Error(key + ' 需要 #RRGGBB');
+    return [...Buffer.from(value.slice(1), 'hex')];
+  }
+
+  function lighting(s) {
+    const keys = ['line','dots','grain','shadow'];
+    if (!Number.isInteger(s?.bands) || s.bands < 2 || s.bands > 8 ||
+        Object.keys(s).some(k => ![...keys,'bands','relief'].includes(k)) ||
+        [...keys, ...('relief' in s ? ['relief'] : [])].some(k => !Number.isFinite(s[k]) || s[k]<0 || s[k]>1))
+      throw Error('需要有效的 forge-render@1 光影参数');
+    return s;
+  }
+
+  function finish(spec) {
+    if (spec === undefined) return {};
+    const weights=['source','blend','separation','height','contact','edgeLight','cut','brush','valley','defocus'];
+    const keys=['settings','sky','layers','pixel',...weights];
+    if (!spec || typeof spec!=='object' || Object.keys(spec).some(k=>!keys.includes(k)) ||
+        weights.some(k=>k in spec && !(Number.isFinite(spec[k]) && spec[k]>=0 && spec[k]<=1)) ||
+        ('pixel' in spec && !(Number.isInteger(spec.pixel) && spec.pixel>=2 && spec.pixel<=16)) ||
+        ('layers' in spec) !== ('blend' in spec) || (('separation' in spec || 'height' in spec) && !spec.layers))
+      throw Error('无效的 art.print');
+    function ramp(name,min,max) {
+      if (!(name in spec)) return;
+      const list=spec[name];
+      if (!Array.isArray(list) || list.length<min || list.length>max) throw Error('无效的 art.print.'+name);
+      return list.map(v=>color(v,name));
+    }
+    return {...spec,settings:lighting(spec.settings),sky:ramp('sky',2,2),layers:ramp('layers',2,8)};
+  }
+
+  function look({art, render, paletteOnly}) {
     const paint = {};
     if (art != null) {
       const keys = 'paper ink dark wood ground leaf red gold light shade'.split(' ');
       if (art.format !== 'forge-art@1' || Object.keys(art.palette ?? {}).length !== keys.length)
         throw Error('画风需要 forge-art@1 配色');
-      for (const key of keys) {
-        const color = art.palette[key];
-        if (typeof color !== 'string' || !/^#[a-f\d]{6}$/i.test(color)) throw Error(key + ' 需要 #RRGGBB');
-        paint[key] = [...Buffer.from(color.slice(1), 'hex')];
-      }
+      for (const key of keys) paint[key] = color(art.palette[key],key);
     }
-    if (render != null) {
-      const s = render.settings;
-      const keys = ['line','dots','grain','shadow'];
-      if (render.format !== 'forge-render@1' || !Number.isInteger(s?.bands) || s.bands < 2 || s.bands > 8 ||
-          Object.keys(s).some(k => ![...keys,'bands','relief'].includes(k)) ||
-          [...keys, ...('relief' in s ? ['relief'] : [])].some(k => !Number.isFinite(s[k]) || s[k]<0 || s[k]>1))
-        throw Error('需要有效的 forge-render@1 光影参数');
-    }
-    return {paint, settings:render?.settings};
+    if (render != null && render.format !== 'forge-render@1') throw Error('需要 forge-render@1 光影参数');
+    const profile = finish(art?.print);
+    const style = paletteOnly ? {} : profile;
+    return {paint, style, settings:render == null ? style.settings : lighting(render.settings)};
   }
 
   const clamp = x => Math.max(0, Math.min(255, x));
@@ -192,8 +215,8 @@ function portablePreview(job, picked) {
   }
 
   // Match the RGB families and lighting parameters in print_shading.py.
-  function block(rgb, p) {
-    if (!p.paper) return rgb;
+  function block(rgb, p, style) {
+    if (!p.paper || style.source===1) return rgb;
     const [r,g,b]=rgb, value=r*.28+g*.58+b*.14;
     let out=value>146 ? p.ground : p.wood;
     if (g>r*1.05 || b>r*1.1) out=p.leaf;
@@ -203,10 +226,18 @@ function portablePreview(job, picked) {
     if (r>175 && g>90 && g<130 && b<82) out=p.wood.map((c,i)=>.46*c+.54*p.gold[i]);
     if (value>211) out=p.light;
     const scale=.89+.13*Math.max(-.9,Math.min(1,(value-72)/90));
-    return out.map((c,i)=>clamp(c*scale+.05*(rgb[i]-c)));
+    if (style.source===undefined) return out.map((c,i)=>clamp(c*scale+.05*(rgb[i]-c)));
+    return out.map((c,i)=>clamp(c*scale*(1-style.source)+style.source*rgb[i]));
   }
 
   const info = {format:'forge-preview@1', model:relative(input), art:card('art'), render:card('render')};
+  // A new complete look replaces inherited lighting. A light supplied on
+  // this call still wins. Snapshots carry all data, never an external path.
+  if (info.art?.print) {
+    if (flag('art') && !flag('render')) info.render=null;
+    if (flag('render')==='none' || (!flag('art') && !flag('render') && previous.paletteOnly))
+      info.paletteOnly=true;
+  }
   if (job.recipe) info.recipe=relative(job.recipe);
   else if (like && typeof previous.model==='string' && typeof previous.recipe==='string' &&
            picturePath.resolve(picturePath.dirname(like),previous.model)===picturePath.resolve(input))
@@ -268,49 +299,156 @@ function portablePreview(job, picked) {
     for (const key of keys) if (!found.has(key)) throw Error('--keep 找不到可绘制的主体 '+key);
     return {mist,mask};
   }
-  function render(obj, {paint,settings}, offset, report) {
+  // Sample only nearby geometry above the visible tangent plane. A planar
+  // surface tilted toward the camera must not cast a shadow on itself.
+  function contacts(w,h,z) {
+    const taps=[];
+    for (const r of [w/380,w/120]) for (let n=0;n<8;n++) {
+      const x=Math.round(r*Math.cos(n*Math.PI/4)), y=Math.round(r*Math.sin(n*Math.PI/4));
+      taps.push([x,y,x+y*w]);
+    }
+    return (k,normal)=>{
+      const x=k%w, y=Math.floor(k/w);
+      let total=0;
+      for (const [dx,dy,step] of taps) {
+        if (x+dx<0 || x+dx>=w || y+dy<0 || y+dy>=h) continue;
+        const dz=z[k+step]-z[k], reach=w/45;
+        if (Math.abs(dz)>=reach) continue;
+        const rise=normal[0]*dx+normal[1]*dy+normal[2]*dz;
+        total+=Math.max(0,rise/Math.sqrt(dx*dx+dy*dy+dz*dz+1)-.06)*(1-Math.abs(dz)/reach);
+      }
+      return Math.min(1,total/5);
+    };
+  }
+
+  // Only distant samples contribute to the background focus plane. Keep
+  // front silhouettes and protected details sharp, even at depth breaks.
+  function defocus(pixels,w,h,z,ids,mask,amount) {
+    const far=new Uint8Array(z.length);
+    for (let k=0;k<z.length;k++) far[k]=z[k]<-.08*w && !mask?.[ids[k]] ? 1 : 0;
+    const radius=Math.max(1,Math.round(w*amount/120));
+    const temp=new Uint8ClampedArray(pixels.length);
+    for (let pass=0;pass<2;pass++) {
+      const src=pass ? temp : pixels, dst=pass ? pixels : temp;
+      const step=pass ? w : 1, len=pass ? h : w;
+      for (let l=0;l<(pass ? w : h);l++) {
+        let n=0, r=0, g=0, b=0;
+        const start=pass ? l : l*w;
+        for (let i=-radius;i<len;i++) {
+          const u=start+(i+radius)*step, v=start+(i-radius-1)*step;
+          if (i+radius<len && far[u]) { n++; r+=src[3*u]; g+=src[3*u+1]; b+=src[3*u+2]; }
+          if (i>radius && far[v]) { n--; r-=src[3*v]; g-=src[3*v+1]; b-=src[3*v+2]; }
+          const k=start+i*step;
+          if (i<0 || !far[k]) continue;
+          const t=Math.min(1,(-z[k]/w-.08)*7);
+          dst[3*k]=src[3*k]*(1-t)+r*t/n;
+          dst[3*k+1]=src[3*k+1]*(1-t)+g*t/n;
+          dst[3*k+2]=src[3*k+2]*(1-t)+b*t/n;
+        }
+      }
+    }
+  }
+
+  function render(obj, {paint,settings,style}, offset, report) {
     const {mist,mask}=layers(obj,report);
-    const w=2*width/objects.length, h=2*height;
+    // Pixel art samples actual faces, their normals and light visibility on
+    // a coarse grid. Never sample a resized photograph of a shaded scene.
+    const panel=width/objects.length;
+    const w=style.pixel ? 4*Math.round(panel/(4*style.pixel)) : 2*panel, h=w*3/4;
     const probe=report && ranges.length ? {owners:new Int32Array(obj.faces.length),
       samples:new Int32Array(ranges.length).fill(-1)} : null;
     if (probe && ranges.at(-1)[0]!==obj.faces.length) throw Error('面范围与模型不符');
     const shadow=raster(obj,info.light,size,size,true);
     const {z,ids,u,v}=raster(obj,info.camera,w,h,false,probe);
     if (probe) info.occlusion=hidden(probe,ids);
-    const colors=obj.colors.map(rgb=>block(rgb,paint));
+    const colors=obj.colors.map(rgb=>block(rgb,paint,style));
     const strength=obj.normals.map(n=>Math.max(0,Math.min(1,dot(n,sun))));
+    const basis=axes(info.camera.eye);
+    const viewNormals=style.contact || style.edgeLight ? obj.normals.map(n=>basis.map(a=>dot(a,n))) : null;
+    const ambient=style.contact ? contacts(w,h,z) : null;
+    let low=Infinity, high=-Infinity;
+    if (style.height || style.valley) for (const p of obj.points) { low=Math.min(low,p[1]); high=Math.max(high,p[1]); }
     const paper=paint.paper??[247,245,238], ink=paint.ink??[39,29,51], shade=paint.shade??[55,52,87];
     const air=paper.map((v,i)=>.72*v+.28*[130,192,235][i]);
     const neighbours=[[-w,.83],[w,-.83],[-1,.55],[1,-.55]];
     const pixels=new Uint8ClampedArray(w*h*3);
     for (let k=0;k<ids.length;k++) {
       const i=ids[k], a=3*k;
-      if (i<0) { pixels[a]=paper[0]; pixels[a+1]=paper[1]; pixels[a+2]=paper[2]; continue; }
+      if (i<0) {
+        if (!style.sky) { pixels[a]=paper[0]; pixels[a+1]=paper[1]; pixels[a+2]=paper[2]; continue; }
+        const y=2*Math.floor(k/w)/h-1, x=2*(k%w)/w-1;
+        const top=style.sky[0], end=style.sky[y<0 ? 0 : 1], side=.24*x*x*(1-y*y);
+        for(let j=0;j<3;j++) pixels[a+j]=paper[j]+(end[j]-paper[j])*y*y+(top[j]-paper[j])*side;
+        continue;
+      }
       const [p,q,r]=obj.faces[i], b=u[k], c=v[k], t=1-b-c;
       const l=shadow.pixels[p], m=shadow.pixels[q], n=shadow.pixels[r];
       const sx=Math.round(l[0]*t+m[0]*b+n[0]*c), sy=Math.round(l[1]*t+m[1]*b+n[1]*c);
       const lit=l[2]*t+m[2]*b+n[2]*c+2.2>=shadow.z[sy*size+sx] ? 1 : 0;
       let edge=0, rim=0, tint=0, light=0, grain=0;
+      const normal=obj.normals[i], vn=viewNormals?.[i];
+      const occluded=ambient ? style.contact*ambient(k,vn) : 0;
+      const grazing=vn ? (1-Math.min(1,Math.abs(vn[2])))**3 : 0;
+      const bounce=(style.edgeLight??0)*grazing*(.25+.75*lit*strength[i]);
+      // Evaluate cut marks on the surface, not in screen coordinates. The
+      // dominant normal picks a projection with no foreshortening collapse.
+      let stroke=0, dry=0;
+      if (style.cut || style.brush) {
+        const A=obj.points[p], B=obj.points[q], C=obj.points[r];
+        const along=Math.abs(normal[1])<=.72 && Math.abs(normal[0])>Math.abs(normal[2]) ? 2 : 0;
+        const across=Math.abs(normal[1])>.72 ? 2 : 1;
+        const x=(A[along]*t+B[along]*b+C[along]*c)/info.light.width;
+        const y=(A[across]*t+B[across]*b+C[across]*c)/info.light.width;
+        const wave=Math.sin(71*x+17*y)+.4*Math.sin(139*x);
+        stroke=Math.sin(1360*y+158*x+wave);
+        dry=Math.sin(94*x+167*y+wave)+.5*stroke;
+      }
       if (settings) {
-        if (settings.line || settings.relief) for (const [step,sign] of neighbours) for (let d=1;d<=2;d++) {
+        if (settings.line || settings.relief) for (const [step,sign] of neighbours) for (let d=1;d<=(style.pixel?1:2);d++) {
+          if (style.settings && Math.abs(step)===1 && ((step<0 && k%w<d) || (step>0 && k%w>=w-d))) continue;
           const j=k+step*d, other=ids[j]??-1;
           if (other===i) continue;
           const gap=z[k]-z[j];
-          const mark=(other<0 || gap>3.5*d ? 1 : gap>=0 && dot(obj.normals[i],obj.normals[other])<.58 ? .52 : 0)
+          const mark=(other<0 || gap>3.5*d ? 1 : gap>=0 && dot(normal,obj.normals[other])<.58 ? .52 : 0)
             *(d===1 ? 1 : .72);
           edge=Math.max(edge,mark);
           if (Math.abs(mark*sign)>Math.abs(rim)) rim=mark*sign;
         }
         const bands=settings.bands-1;
-        light=(.33+.67*Math.round(strength[i]*bands)/bands)*lit;
         const x=k%w, y=Math.floor(k/w);
+        const screen=style.pixel ? ((x+y)%2 ? .22 : -.22) : 0;
+        light=(.33+.67*Math.round(strength[i]*bands+screen)/bands)*lit;
         const dots=settings.dots && Math.cos(.59*x+.31*y)+Math.cos(.59*y-.31*x)>.65;
         tint=(1-light)*settings.shadow*(dots ? 1+settings.dots : 1);
         grain=((Math.imul(k^41,0x9e3779b1)>>>0)/2147483648-1)*255*settings.grain;
+        if (style.brush) {
+          edge*=Math.min(1,1-style.brush*Math.max(0,.42+dry*.39));
+          tint*=1+style.brush*dry*.12;
+        }
+        if (style.cut) tint*=1+style.cut*(stroke>.68 ? -.42 : .09);
       }
       const source=mask?.[i] ? obj.colors : colors;
-      const fade=mist && !mask?.[i] ? Math.max(0,Math.min(1,.5-1.6*z[k]/w)) : 0;
+      const ramp=style.layers;
+      const fade=(mist || ramp) && !mask?.[i] ? Math.max(0,Math.min(1,.5-1.6*z[k]/w)) : 0;
       const amount=mist*fade*fade*(3-2*fade);
+      // Facing separates upright forms from the ground at the same distance.
+      const shift=(style.separation??0)*(Math.max(0,normal[1])-.64);
+      let depth=fade;
+      let fog=0;
+      if ((style.height || style.valley) && high>low) {
+        const y=obj.points[p][1]*t+obj.points[q][1]*b+obj.points[r][1]*c;
+        const level=(y-low)/(high-low);
+        depth+=(style.height??0)*(level-depth);
+        // A low cloud bank follows world height, not a band on the image.
+        if (style.valley && !mask?.[i]) {
+          const f=Math.max(0,Math.min(1,1.05-3.1*level+.015*dry));
+          const cover=.38+.62*Math.max(0,normal[1]);
+          fog=style.valley*f*f*(3-2*f)*(.58+.38*cover+.04*fade);
+          fog*=.59+.41*Math.max(cover,fade);
+        }
+      }
+      const layer=ramp ? Math.max(0,Math.min(1,depth+shift))*(ramp.length-1) : 0;
+      const lo=Math.floor(layer);
       for(let channel=0;channel<3;channel++) {
         const rgb=source[p][channel]*t+source[q][channel]*b+source[r][channel]*c;
         let tone=rgb*(.63+lit*(.08+.52*strength[i]));
@@ -321,8 +459,25 @@ function portablePreview(job, picked) {
           tone*=1+.54*Math.min(accent,0);
           tone+=(ink[channel]-tone)*edge*settings.line+grain;
         }
+        if (ramp && !mask?.[i]) {
+          const start=ramp[lo][channel], end=ramp[Math.ceil(layer)][channel];
+          // Preserve shadow modelling and fine creases under height pigments.
+          const volume=1-(style.height??0)*(.28*tint+.42*edge*settings.line);
+          tone+=((start+(end-start)*(layer-lo))*volume-tone)*style.blend;
+        }
+        tone*=1-occluded;
+        tone+=bounce*(255-tone);
+        if (fog) tone+=fog*(paper[channel]-tone);
         pixels[a+channel]=tone+(air[channel]-tone)*amount;
       }
+    }
+    if (style.defocus) defocus(pixels,w,h,z,ids,mask,style.defocus);
+    if (style.pixel) {
+      for(let y=0;y<height;y++) for(let x=0;x<panel;x++) {
+        const pos=3*(Math.floor(y*h/height)*w+Math.floor(x*w/panel)), dst=y*stride+1+3*(offset+x);
+        for (let j=0;j<3;j++) data[dst+j]=pixels[pos+j];
+      }
+      return;
     }
     for(let y=0;y<h;y+=2) for(let x=0;x<w;x+=2) {
       const pos=(y*w+x)*3, dst=y/2*stride+1+3*(offset+x/2);
