@@ -1,11 +1,16 @@
 ///|
-/// A project's render directory is authoritative, even when empty. Only
-/// the renderer's data cards can fall back to the CLI distribution.
-fn render_dir() -> String {
-  if @fs.path_exists("render") {
-    "render"
+/// 空目录仍表示只用项目卡。名为 render 的普通文件（如启动脚本）
+/// 不占用目录。其他类型仍走原有校验。None 表示用内置卡。
+fn render_dir() -> String? raise {
+  if @fs.path_exists("render") &&
+    @fs.kind("render", follow_symlink=false) != @fs.Regular {
+    return Some("render")
+  }
+  let dir = bundled_path("render", "", directory=true)
+  if dir == "" {
+    None
   } else {
-    bundled_path("render", "render", directory=true)
+    Some(dir)
   }
 }
 
@@ -19,10 +24,7 @@ fn render_path(path : String) -> String raise {
     !name.contains_any(chars="/:\\\u0000") else {
     return path
   }
-  let dir = render_dir()
-  if dir == "render" {
-    return path
-  }
+  guard render_dir() is Some(dir) && dir != "render" else { return path }
   let input = dir + "/" + name.to_owned()
   if @fs.kind(dir, follow_symlink=false) == @fs.Directory &&
     preview_exists(input) &&
@@ -57,14 +59,17 @@ fn creator_profiles(
         docs.append(cards)
       }
     }
-    let base = if dir == "render" { render_dir() } else { dir }
-    if !@fs.path_exists(base) {
-      if dir == "render" {
+    let base = if dir == "render" {
+      guard render_dir() is Some(base) else {
         for _, data in stock_lights {
           docs.push(@json.parse(data, reject_duplicate_keys=true))
         }
+        continue
       }
-      continue
+      base
+    } else {
+      guard @fs.path_exists(dir) else { continue }
+      dir
     }
     if @fs.kind(base, follow_symlink=false) != @fs.Directory {
       issues.push(dir)

@@ -8,8 +8,8 @@ let stock_lights : Map[String, String] = {
 }
 
 ///|
-fn stock_light(path : String) -> String? {
-  if stock_lights.contains(path) && !@fs.path_exists(render_dir()) {
+fn stock_light(path : String) -> String? raise {
+  if stock_lights.contains(path) && render_dir() is None {
     stock_lights.get(path)
   } else {
     None

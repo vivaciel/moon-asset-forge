@@ -72,7 +72,7 @@ forge build fine/scene.obj another --like rough --render flat@1
 
 **想让粗模读出厚度**　用 [relief@1](../render/relief@1.json) 看同一粗模的转折。可试 `forge build rough light --compare rough --render relief@1`，画面保持两档明暗，在可见轮廓与明显转折处提亮左上侧、压暗右下侧，不改网格。只有 OBJ 时两处 `rough` 都换成同一个 OBJ 路径。希望边缘更干净可换 `flat@1`。手画局部亮边或需要真实圆角，见[局部细化](quick.md#从几笔轮廓到局部细化)。
 
-项目有 `render/` 时，检索和 `--render ID` 只用这个目录，即使它是空的。项目没有该目录时，源码构建的 CLI 可直接借用工具仓库的渲染卡，无需复制。也可显式传 JSON 文件。画风卡仍只读项目所选的内容。
+项目有 `render/` 目录时，检索和 `--render ID` 只用这个目录，空目录也一样。没有目录或只有名为 `render` 的普通文件时，优先用工具仓库随附的渲染卡，找不到目录则用内置卡。也可显式传 JSON 文件。画风卡仍只读项目所选的内容。
 
 `settings.relief` 是可选的 0 到 1 强度，省略为零。它跟随画面方向，转动时亮边会移动。静帧借深度和面法线，交互预览借深度差。贴得很近的面或很薄的小件可能漏边。既有画风与光影可独立选择。
 

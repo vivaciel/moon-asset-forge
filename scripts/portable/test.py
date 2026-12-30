@@ -104,12 +104,19 @@ globalThis.fetch = async (url, options) => {
     assert sheet('自然植被',3,offline=True) == plants
     sheet('画风',2)
     requests('art/dusk@1.json','art/apricot@1.json')
-    sheet('渲染',3)
     sheet('从零起形',3)
     assert list(gallery.iterdir()) == [gallery/'.forge-cache']
-    run('search','从零起形','--out','起形.json','--preview',cwd=gallery)
+    # A project's render script can coexist with the embedded cards.
+    (gallery/'render').write_text('#!/bin/sh\n')
+    sheet('渲染',3,offline=True)
+    assert run('guide','--short','render/ink@1.json',cwd=gallery)['effect']
+    run('search','从零起形','--out','起形.json','--preview','--render','ink@1',cwd=gallery)
     assert json.loads((gallery/'起形.json').read_bytes()) == run('search','自由起形')['example']
     png(gallery/'起形/preview.png', (1200,900))
+    (gallery/'render').unlink()
+    (gallery/'render').mkdir()
+    assert not run('search','--in','渲染',cwd=gallery)['hits']
+    run('build','起形.json','blocked','--render','ink@1',cwd=gallery,error='missing profile')
     requests()
 
     for query in [('松树','林地'), ('树','林地'), ('双砖',), ('咖啡馆',), ('给树林换个颜色',),
