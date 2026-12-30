@@ -126,6 +126,8 @@ fn preview_options(
         let folder = if key == "--art" { "art/" } else { "render/" }
         let path = if name.has_suffix(".json") || (name == "none" && !viewer) {
           name
+        } else if key == "--render" {
+          render_path(folder + name + ".json")
         } else {
           folder + name + ".json"
         }
@@ -214,7 +216,7 @@ fn preview_options(
     )
   }
   let python = @env.get_env_var("FORGE_PYTHON").unwrap_or(
-    short_script("out/viewer/bin/python", "python3"),
+    bundled_path("out/viewer/bin/python", "python3"),
   )
   ensure_new(dir + (if viewer { "/preview.html" } else { "/preview.png" }))
   if !viewer {

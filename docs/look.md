@@ -64,7 +64,9 @@ forge build fine/scene.obj another --like rough --render flat@1
 | 同机位对照 | `--compare 旧构建目录` 沿用旧预览设置。对比两份模型时两边用同一套画法。直接给旧 OBJ 则联合取景。显式 `--like` 优先 |
 | 重新构图 | `--eye 0.52 0.78 1` 重定方向并重新取景。固定机位时新加的内容可能在画外 |
 
-**想让粗模读出厚度**　新增的 [relief@1](../render/relief@1.json) 待实跑。已有模型可试 `forge build rough/scene.obj light --like rough --render relief@1`。保持两档明暗，在可见轮廓与明显转折处提亮左上侧、压暗右下侧，不改网格。只有 OBJ 时省略 `--like rough`。希望边缘更干净可换 `flat@1`。手画局部亮边或需要真实圆角，见[局部细化](quick.md#从几笔轮廓到局部细化)。
+**想让粗模读出厚度**　新增的 [relief@1](../render/relief@1.json) 待实跑。已有粗模可试 `forge build rough light --compare rough --render relief@1`，两边使用同一份模型。保持两档明暗，在可见轮廓与明显转折处提亮左上侧、压暗右下侧，不改网格。只有 OBJ 时两处 `rough` 都换成同一个 OBJ 路径。希望边缘更干净可换 `flat@1`。手画局部亮边或需要真实圆角，见[局部细化](quick.md#从几笔轮廓到局部细化)。
+
+项目有 `render/` 时，检索和 `--render ID` 只用这个目录，即使它是空的。项目没有该目录时，源码构建的 CLI 可直接借用工具仓库的渲染卡，无需复制。也可显式传 JSON 文件。画风卡仍只读项目所选的内容。
 
 `settings.relief` 是可选的 0 到 1 强度，省略为零。它跟随画面方向，转动时亮边会移动。静帧借深度和面法线，交互预览借深度差。贴得很近的面或很薄的小件可能漏边。既有画风与光影可独立选择。
 

@@ -1,0 +1,223 @@
+///|
+/// Convert points on the line to cubic handles. Short neighbours limit
+/// each other so a short stroke beside a long one keeps its local bend.
+fn drawing_handles(
+  points : Array[@forge.Vec],
+  closed~ : Bool,
+) -> Array[@forge.Vec] raise {
+  let n = points.length()
+  let edges = Array::makei(if closed { n } else { n - 1 }, i => {
+    points[(i + 1) % n].plus(points[i].times(-1))
+  })
+  let lengths = edges.map(d => {
+    let length = (d.x * d.x + d.y * d.y + d.z * d.z).sqrt()
+    guard length >= 1.0e-9 else {
+      raise @forge.Invalid("smooth 请去掉相邻重复点")
+    }
+    length
+  })
+  let result = []
+  for i in 0..<n {
+    let a = if !closed && i == 0 { 0 } else { (i + n - 1) % n }
+    let b = i.min(edges.length() - 1)
+    let handle = edges[a]
+      .times(lengths[b])
+      .plus(edges[b].times(lengths[a]))
+      .times(1 / (3 * (lengths[a] + lengths[b])))
+    if handle == @forge.vec(0, 0, 0) {
+      raise @forge.Invalid(
+        "smooth 遇到原路折返，请移动转折点或分两笔画",
+      )
+    }
+    result.push(handle)
+  }
+  result
+}
+
+///|
+/// Preserve the first corner and the authored edge labels under reversal.
+/// The sweep accepts a polygon, so sample only the closed contour here.
+fn draw_outline(p : Obj, smooth : Bool) -> Unit raise {
+  guard !p.contains("profiles") && !p.contains("width") else {
+    raise @forge.Invalid(
+      "outline 已指定截面，请勿同时传 profiles 或 width",
+    )
+  }
+  let points = arr(p, "outline", "--params")
+  if points.length() > 1 && points[0] == points[points.length() - 1] {
+    ignore(points.pop())
+  }
+  let n = points.length()
+  guard n >= 3 && n <= 96 else {
+    raise @forge.Invalid("outline 需要 3 到 96 个 [x,y] 顶点")
+  }
+  let xy = points.map(pt => {
+    guard pt is Array([x, y]) else {
+      raise @forge.Invalid("outline 请用 [x,y] 顶点")
+    }
+    @forge.vec(
+      @forge.number(x, "x", -1000, 1000),
+      @forge.number(y, "y", -1000, 1000),
+      0,
+    )
+  })
+  let mut area = 0.0
+  for i, a in xy {
+    let b = xy[(i + 1) % n]
+    area += a.x * b.y - a.y * b.x
+  }
+  let steps = if smooth { (96 / n).min(6) } else { 1 }
+  if smooth && steps < 2 {
+    raise @forge.Invalid(
+      "平滑轮廓最多 48 个点。已有密集轮廓可直接去掉 smooth",
+    )
+  }
+  if p.get("bands") is Some(Array(names)) && !names.is_empty() {
+    guard names.length() == n else {
+      raise @forge.Invalid("bands 请按原轮廓每条边给一个名称")
+    }
+    p["bands"] = Json::array(
+      Array::makei(n * steps, i => {
+        names[if area < 0 { n - 1 - i / steps } else { i / steps }]
+      }),
+    )
+  }
+  let contour = if smooth {
+    let h = drawing_handles(xy, closed=true)
+    Array::makei(n * steps, k => {
+      let i = k / steps
+      let j = (i + 1) % n
+      let t = (k % steps).to_double() / steps.to_double()
+      let u = 1.0 - t
+      let q = xy[i]
+        .times(u * u * (1 + 2 * t))
+        .plus(xy[j].times(t * t * (1 + 2 * u)))
+        .plus(h[i].times(3 * t * u * u))
+        .plus(h[j].times(-3 * t * t * u))
+      ([q.x, q.y] : Json)
+    })
+  } else {
+    points
+  }
+  let count = contour.length()
+  p["profiles"] = if area < 0 {
+    { "main": Array::makei(count, i => contour[(count - i) % count]) }
+  } else {
+    { "main": contour }
+  }
+  p.remove("outline")
+}
+
+///|
+/// Width samples are in metres, equally spaced by travelled distance.
+/// Use the sweep's existing stations for interpolation and validation.
+fn draw_width(p : Obj, width : Json) -> Unit raise {
+  guard !p.contains("profiles") else {
+    raise @forge.Invalid(
+      "width 已指定方形截面，请勿同时传 profiles",
+    )
+  }
+  let size = if width is Array(rows) {
+    guard rows.length() >= 2 && rows.length() <= 64 && !p.contains("stations") else {
+      raise @forge.Invalid(
+        "width 数组需要 2 到 64 个线宽，请勿同时传 stations",
+      )
+    }
+    let values = rows.map(v => @forge.number(v, "width", 0.00001, 2000))
+    // Two anchors already define a straight stroke. Stations insert the
+    // exact width changes without the default eight subdivisions.
+    if p.get("path") is Some(Array([_, _])) && !p.contains("steps") {
+      p["steps"] = 1
+    }
+    let widest = values.fold(init=0.0, (a, b) => a.max(b))
+    if values.any(v => v / widest < 0.0001) {
+      raise @forge.Invalid("width 最细处至少为最宽处的万分之一")
+    }
+    p["stations"] = Json::array(
+      Array::makei(values.length(), i => {
+        let at = i.to_double() / (values.length() - 1).to_double()
+        { "at": at, "profile": "main", "scale": values[i] / widest }
+      }),
+    )
+    widest
+  } else {
+    @forge.number(width, "width", 0.00001, 2000)
+  }
+  let a = Json::number(-size / 2)
+  let b = Json::number(size / 2)
+  p["profiles"] = { "main": [[a, a], [b, a], [b, b], [a, b]] }
+  p.remove("width")
+}
+
+///|
+fn sweep_drawing(p : Obj) -> Unit raise {
+  let smooth = match p.get("smooth") {
+    Some(True) => true
+    Some(False) | None => false
+    _ => raise @forge.Invalid("smooth 请用 true 或 false")
+  }
+  p.remove("smooth")
+  let outline = p.contains("outline")
+  if outline {
+    draw_outline(p, smooth)
+  } else if smooth &&
+    (!p.contains("path") || p.get_or_default("bezier", false) != false) {
+    raise @forge.Invalid(
+      "smooth 需要经过的点。已有贝塞尔控制点请只用 bezier",
+    )
+  }
+  if p.get("depth") is Some(depth) {
+    guard !p.contains("path") && p.get_or_default("bezier", false) == false else {
+      raise @forge.Invalid(
+        "depth 已指定直线拉伸，请勿同时指定路径或开启 bezier",
+      )
+    }
+    ignore(@forge.number(depth, "depth", 0.000001, 10000))
+    p["path"] = [[0, 0, 0], [0, 0, depth]]
+    if !p.contains("steps") {
+      p["steps"] = 1
+    }
+    p.remove("depth")
+  }
+  if p.get("width") is Some(width) {
+    draw_width(p, width)
+  }
+  if p.get("path") is Some(Array([Array([_, _]), ..])) {
+    let rows = arr(p, "path", "--params")
+    p["path"] = Json::array(
+      rows.map(pt => {
+        guard pt is Array([x, y]) else {
+          raise @forge.Invalid("path 请统一用 [x,y] 或 [x,y,z]")
+        }
+        [x, y, 0]
+      }),
+    )
+    if !p.contains("up") {
+      p["up"] = [0, 0, 1]
+    }
+  }
+  if smooth && !outline {
+    let rows = arr(p, "path", "--params")
+    guard rows.length() >= 2 && rows.length() <= 86 else {
+      raise @forge.Invalid("平滑曲线需要 2 到 86 个经过点")
+    }
+    let points = rows.map(v => @forge.vector(v, "path", -10000, 10000))
+    if !p.contains("up") &&
+      points[0].x == points[1].x &&
+      points[0].z == points[1].z {
+      p["up"] = [0, 0, 1]
+    }
+    if points.length() == 2 {
+      return
+    }
+    let h = drawing_handles(points, closed=false)
+    let controls = [rows[0]]
+    for i in 1..<rows.length() {
+      controls.push(points[i - 1].plus(h[i - 1]).to_json())
+      controls.push(points[i].plus(h[i].times(-1)).to_json())
+      controls.push(rows[i])
+    }
+    p["path"] = Json::array(controls)
+    p["bezier"] = true
+  }
+}

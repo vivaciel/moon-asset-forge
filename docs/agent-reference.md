@@ -107,22 +107,26 @@ forge=_build/native/debug/build/cmd/forge/forge.exe
 
 ## 用点起形和局部改稿
 
-本地新增，[示意待实跑](quick.md#从几笔轮廓到局部细化)。`show 单件ID --params JSON` 接受普通参数对象或 `@参数文件`，可直接接 `--into 原稿 --at X Y Z --out 新稿.json`。项目预设保留 `ref`。下面的简写只在传参时展开，落盘的是原生成器字段，尺寸用米。可随时直接写完整配方。
+本地新增，[示意待实跑](quick.md#从几笔轮廓到局部细化)。`show 单件ID --params JSON` 接受普通参数对象或 `@参数文件`，可直接接 `--into 原稿 --at X Y Z --out 新稿.json`。项目预设保留 `ref`。尺寸用米。`show` 输出完整配方，直接编辑 `parts` 则能保留原笔画。
 
 | 想画什么 | 给 `--params` 的内容 | 放在哪里改 |
 | --- | --- | --- |
-| 轮廓拉厚 | `forge/sweep@1` 用 `outline` 的正面 [x,y] 点和 `depth` | `profiles.main` 与 Z 向 `path`。支持凹多边形，顺逆时针均可，首尾可重复一次 |
-| 一笔线 | 同一生成器用 `path` 的 [x,y] 点和 `width`，弯线加 `bezier:true` | 折线或三次贝塞尔的控制点，方形截面。二维路径在 XY 平面，也可直接给三维点 |
+| 轮廓拉厚 | `forge/sweep@1` 用 `outline` 的正面 [x,y] 点和 `depth`，可加 `smooth:true` | `profiles.main` 与 Z 向 `path`。支持凹多边形，顺逆时针均可，首尾可重复一次 |
+| 一笔线 | 同一生成器用 `path` 的 [x,y] 点和 `width`，可加 `smooth:true` | 默认折线，方形截面。二维路径在 XY 平面，也可给三维点 |
 | 半边旋转 | `forge/lathe@1.0.0` 的 `profile` 写 [高度比例,半径比例]，另给 `height` 和 `radius` 控总尺寸 | 高度从 0 增至 1。可加第三列辅色权重，省略为 0 |
 
-扫掠以成形后的底面中心为锚点。轮廓需 3 至 96 个顶点，无自交、连续共线点或孔洞。尖弯折叠时减小线宽或放缓转弯。默认端面 `face` 和侧面 `rim` 可分别调色。多截面、材质分边等仍看[扫掠](sweep.md)。SDK 可用 `shape_params(source, input)` 取得展开参数，连同 `source` 和 `id` 交给 `Project::piece_example`。
+- `smooth:true` 让线经过写下的点。开放线用 2 至 86 点，闭合轮廓用 3 至 48 点。曲线可能越过点的包围盒，尖弯折叠时减小线宽或放缓转弯。`outline` 和 `path` 同时给出时只平滑轮廓。要手调路径的三次贝塞尔控制点，用 `bezier:true`。普通轮廓仍可写到 96 点，不能自交、有连续共线点或孔洞。
+- `width` 可以是等宽的数，也可用 `[0.005,0.05,0.005]` 表示两端细、中段粗。2 至 64 个正数沿弧长均分，最细不低于最宽的万分之一。精确控制位置仍用[扫掠的 stations](sweep.md)，两种写法选一种。
+- 在 `parts` 的剪影上加 `"rim":[54,75,105]` 只改侧面，原来的 `color` 留给端面。它沿用 `rim` 子件的默认色，已有单件覆盖优先。自定 `bands` 要保留名为 `rim` 的区域才可用。`search 亮边` 和 `search 暗缝` 返回可贴到平板正面的一笔，改 `at` 的部件名即可。它们按包围盒对齐，曲面需自行校位。
+
+扫掠以成形后的底面中心为锚点。SDK 用 `shape_params(source, input)` 展开生成器参数，交给 `Project::piece_example`。`rim` 简写属于命名草稿，随 `recipe_source` 转成 `childDefaults`。
 
 **直接用草稿**　`build 灯.json 初稿 --preview` 读取 [命名部件](quick.md#从几笔轮廓到局部细化)，继续改同一份源稿。需要完整配方时才用 `show @灯.json --out 配方.json`。成组和拼入场景也会输出完整配方。
 
 - `parts` 的名字同时用作定义和摆位 ID。可混画 `path`、`outline`、`profile`、`size` 白盒、`size` 加 `bevel` 圆角体和 `span` 曲面。也可直接指定 `source` 或 `ref`，与摆位字段重名的参数放进 `params`。完整配方仍可直接写。
 - 未指定摆位的线与剪影共用绘图坐标，配方中为 `align:"drawing"`。若要按底面中心放置，用 `at:[x,y,z]` 或 `position`。从起点对齐用 `align:"start"`。
 - `at:"灯杆.end"` 优先取部件声明的连接点，也可对齐占地的 `top`、`bottom`、`center`、`left`、`right`、`front`（+Z）、`back` 或 `frontTop` 等上下沿。默认用相对的面接触，命名连接点默认接自身原点。`pin` 可改自身对齐面，`position` 在连接点坐标系内偏移。`fit:0.76` 按参照件局部 X 宽度的 76% **等比缩放整件**，可再乘 `scale`。曲面取点仍用 [mount](mount.md)。草稿自动排好依赖，手写普通配方时先放同层的参照件。
-- `locate 灯.json --id 灯杆 --params JSON --out 新稿.json` 也能改简写草稿。直接改命名部件时保留 `parts` 和未改的控制点。生成出来的子件如 `月牙/rim` 仍用 `edits` 记录单件修改。独用的本地顶层定义可直接改形、移动或缩放，挂接件随之重算。普通配方只改颜色保留实例编辑。共享件、项目引用、批量和预留槽位仍按[单件精修](#单件精修)检查。也能直接改配方副本。
+- `locate 灯.json --id 灯罩 --params '{"radius":0.3}' --out 调整.json --compare 初稿` 也能改简写草稿。直接改命名部件时保留 `parts` 和未改的控制点。生成出来的子件如 `月牙/rim` 仍用 `edits` 记录单件修改。独用的本地顶层定义可直接改形、移动或缩放，挂接件随之重算。普通配方只改颜色保留实例编辑。共享件、项目引用、批量和预留槽位仍按[单件精修](#单件精修)检查。也能直接改配方副本。
 - 简写草稿可直接给 `size` 搭配 `bevel`。普通配方中顶层 `forge/block@1` 没有摆放参数覆盖，且未做实例编辑或只改过颜色时，传 `bevel` 可只换这一件为 `forge/rounded-box@1`。可同传 `color`、`segments` 和 `smooth`。半径小于最短边一半，仍检查占位和对齐。`--draft` 可回看原白盒。
 
 ## 接手已有场景

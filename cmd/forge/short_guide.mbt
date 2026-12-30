@@ -22,6 +22,7 @@ fn guide_short(file : String?) -> Json raise {
       "more": "docs/quick.md",
     }
   }
+  let path = render_path(path)
   guard @fs.path_exists(path) else {
     raise @core.Invalid(path + ": missing guide input")
   }
@@ -261,7 +262,7 @@ fn preview_script(
   } else {
     ("scripts/preview.py", "PREVIEW_PY")
   }
-  let script = short_script(path, key)
+  let script = bundled_path(path, key)
   if script == key {
     provide[key] = Json::string("工具仓库内 " + path + " 的路径")
   }
@@ -628,7 +629,22 @@ fn short_trial(dir : String) -> Json raise {
 }
 
 ///|
-fn short_script(path : String, fallback : String) -> String {
+fn bundled_path(
+  path : String,
+  fallback : String,
+  directory~ : Bool = false,
+) -> String {
+  fn present(full : String) -> Bool {
+    try {
+      if directory {
+        @fs.is_dir(full)
+      } else {
+        @fs.is_file(full)
+      }
+    } catch {
+      _ => false
+    }
+  }
   let exe = @env.args()[0]
   let built = match
     exe.strip_suffix("_build/native/debug/build/cmd/forge/forge.exe") {
@@ -636,16 +652,14 @@ fn short_script(path : String, fallback : String) -> String {
     None => exe.strip_suffix("_build/native/release/build/cmd/forge/forge.exe")
   }
   match built {
-    Some(root) if @fs.path_exists(root.to_owned() + path) =>
-      root.to_owned() + path
+    Some(root) if present(root.to_owned() + path) => root.to_owned() + path
     // A consumer may put the binary beside the supplied scripts.
     // Only inspect the executable's own directory, never guess from a
     // separate project that happens to have a similarly named file.
     _ =>
       if @env.args()[0].rev_before("/") is Some(parent) {
         let base = parent.to_owned() + "/"
-        if @fs.path_exists(base + "moon.mod") &&
-          (@fs.is_file(base + path) catch { _ => false }) {
+        if @fs.path_exists(base + "moon.mod") && present(base + path) {
           base + path
         } else {
           fallback
@@ -680,7 +694,7 @@ fn short_atlas(dir : String) -> Json raise {
   }
   let draft = m.contains("draftRounds")
   let review = m.get("reviewRequired") == Some(true)
-  let script = short_script("scripts/atlas.py", "ATLAS_PY")
+  let script = bundled_path("scripts/atlas.py", "ATLAS_PY")
   let card : @core.Params = {
     "kind": "atlas",
     "status": if review {

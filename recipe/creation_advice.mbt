@@ -57,33 +57,47 @@ fn creation_advice(
     draw(
       "剪影",
       "forge/sweep@1",
-      "画闭合剪影。改正面 [x,y] 和厚度，凹形也可以。",
+      "改 [x,y] 画闭合轮廓。去掉 smooth 留硬角，去掉 rim 则侧面同色。",
       {
         "outline": [[-0.6, 0], [0.6, 0], [0.4, 0.9], [0, 0.65], [-0.55, 1]],
+        "smooth": true,
         "depth": 0.12,
         "color": [84, 119, 145],
+        "rim": [54, 75, 105],
       },
     )
   }
-  fn stroke(accent : Json?) -> Unit {
-    let p : Obj = {
-      "path": [[0, 0], [0.3, 0.6], [0.72, 0.2], [1, 0.5]],
-      "bezier": true,
-      "width": 0.04,
-      "color": [84, 119, 145],
+  fn accent(dark : Bool) -> Unit {
+    guard book.contains("forge/sweep@1") && book.contains("forge/block@1") else {
+      return
     }
-    let hint = if accent is Some(rgb) {
-      p["color"] = rgb
-      p["stations"] = [
-        { "at": 0, "profile": "main", "scale": 0.1 },
-        { "at": 0.45, "profile": "main" },
-        { "at": 1, "profile": "main", "scale": 0.1 },
-      ]
-      "画收尖的色条。可把这笔加到原稿的 parts 里，用 at 指定位置。"
+    let (name, at, pin, color) : (String, String, String, Json) = if dark {
+      ("暗缝", "门板.frontBottom", "bottom", [67, 52, 64])
     } else {
-      "画一笔弯线。改四个 [x,y] 控制点和线宽，去掉 bezier 可画折线。"
+      ("亮边", "门板.frontTop", "top", [255, 239, 193])
     }
-    draw("弯线", "forge/sweep@1", hint, Json::object(p))
+    let parts : Obj = {
+      "门板": { "size": [1, 1.6, 0.12], "color": [96, 120, 149] },
+    }
+    parts[name] = {
+      "at": at,
+      "pin": pin,
+      "fit": 0.76,
+      "path": [[0, 0], [1, 0]],
+      "width": [0.003, 0.028, 0.003],
+      "color": color,
+    }
+    drawing(
+      if word == "相对摆放" || word == "挂在上面" {
+        "相对摆放"
+      } else {
+        name
+      },
+      "局部加一笔。只复制" +
+      name +
+      "到 parts，换掉 at 里的门板名，fit 随宽度缩放。",
+      parts,
+    )
   }
   fn turn() -> Unit {
     draw(
@@ -97,8 +111,10 @@ fn creation_advice(
     if relief {
       offer(
         "亮暗边",
-        "试一侧亮边和背侧暗边，保留原模型和配色。",
-        ["build", "输入", "NEW", "--render", "relief@1"],
+        "只试亮暗边。复用模型，同机位看左右差别。",
+        [
+          "build", "初稿", "NEW", "--compare", "初稿", "--render", "relief@1",
+        ],
       )
     }
   }
@@ -114,11 +130,11 @@ fn creation_advice(
       if book.contains("forge/sweep@1") && book.contains("forge/lathe@1.0.0") {
         drawing(
           "自由起形",
-          "改点画弯线，改剖面画灯罩。可只留一件，也可继续加笔。闭合轮廓搜「剪影」。",
+          "点连成线，灯罩跟着末点。可只留一笔，闭合轮廓搜「剪影」。",
           {
             "灯杆": {
               "path": [[0, 0], [0, 1], [0.55, 1.3], [0.7, 1]],
-              "bezier": true,
+              "smooth": true,
               "width": 0.05,
               "color": [71, 88, 113],
             },
@@ -137,24 +153,7 @@ fn creation_advice(
       } else {
         turn()
       }
-    "相对摆放" | "挂在上面" => {
-      if !book.contains("forge/block@1") {
-        return None
-      }
-      drawing(
-        "相对摆放",
-        "at 指定对齐处，fit 按门板宽度等比缩放亮边。",
-        {
-          "门板": { "size": [1, 1.6, 0.12], "color": [96, 120, 149] },
-          "亮边": {
-            "size": [1, 0.025, 0.008],
-            "color": [255, 234, 182],
-            "at": "门板.frontTop",
-            "fit": 0.76,
-          },
-        },
-      )
-    }
+    "相对摆放" | "挂在上面" => accent(false)
     "成组" | "打组" | "组合复用" | "拼成一件" =>
       offer(
         "成组",
@@ -166,8 +165,20 @@ fn creation_advice(
     | "轮廓拉厚"
     | "自由轮廓"
     | "画轮廓"
+    | "平滑轮廓"
     | "挤出" => outline()
-    "画线" | "弯线" | "画弧线" | "笔触" | "画曲线" => stroke(None)
+    "画线" | "弯线" | "画弧线" | "笔触" | "画曲线" | "收尖" =>
+      draw(
+        "弯线",
+        "forge/sweep@1",
+        "线穿过每个点。去掉 smooth 画折线，width 写一个数就等粗。",
+        {
+          "path": [[0, 0], [0.4, 0.25], [1, 0]],
+          "smooth": true,
+          "width": [0.005, 0.05, 0.005],
+          "color": [84, 119, 145],
+        },
+      )
     "半边旋转" | "画瓶身" | "旋转剖面" | "上窄下宽" => turn()
     "拱面" | "翘起" | "画曲面" =>
       draw(
@@ -183,7 +194,7 @@ fn creation_advice(
         },
       )
     _ if tools_only => return None
-    "优化" | "优化模型" | "优化粗模" => {
+    "优化" | "优化模型" => {
       offer(
         "细化",
         "想更精致，先找一处最影响观感的地方。",
@@ -194,6 +205,7 @@ fn creation_advice(
     }
     "提高完成度"
     | "提升完成度"
+    | "优化粗模"
     | "刻画"
     | "精致"
     | "糊弄"
@@ -201,20 +213,20 @@ fn creation_advice(
     | "不够精致"
     | "太廉价" => {
       edge()
-      inspect(
-        "缩小看轮廓。主体和背景粘在一起，先挪出一条空隙。",
-      )
       if !relief {
-        light("物件像漂着，先看接地处的投影和朝向。")
+        offer(
+          "看图",
+          "先看大色块和轮廓，拉开粘连处的空隙。",
+          ["build", "输入", "NEW", "--preview"],
+        )
       }
-      part(
-        "转面会露馅就补实体。只看正面可先试一条亮边或一小块跳色。",
+      offer(
+        "局部",
+        "只改焦点。剪影可加深侧面 rim，想补一笔搜「亮边」或「暗缝」。",
+        ["build", "二稿.json", "NEW", "--compare", "初稿"],
       )
     }
-    "暗缝" | "画暗缝" => {
-      stroke(Some([67, 52, 64]))
-      edge()
-    }
+    "暗缝" | "画暗缝" => accent(true)
     "太平" | "太平了" | "没层次" | "缺乏层次" => {
       edge()
       light(
@@ -240,12 +252,12 @@ fn creation_advice(
         "同一机位只改一件事。试试去掉一层装饰，看那个特征还能不能认出来。",
       )
     }
-    "亮边" | "局部亮边" | "边缘太硬" => {
+    "亮边" | "局部亮边" => accent(false)
+    "边缘太硬" => {
       edge()
       part(
         "近景要真圆角，选一个顶层白盒，用 bevel 调倒角。",
       )
-      stroke(Some([255, 239, 193]))
     }
     "太空了" | "太空旷" | "太整齐" | "重复感" => {
       offer(
@@ -293,7 +305,7 @@ fn creation_advice(
       Some(String(id)) if examples.contains(id) => {
         out["example"] = examples[id]
         provide["草稿.json"] = "将 example 存成草稿，直接改里面的点和颜色"
-        provide["NEW"] = "新目录。下次把 --preview 换成 --compare 旧目录"
+        provide["NEW"] = "新目录。改稿把 --preview 换成 --compare 旧目录"
       }
       Some(String("成组")) => {
         provide["@草稿.json"] = "带 @ 的源配方路径"
@@ -306,7 +318,14 @@ fn creation_advice(
         provide["FILE"] = "源配方"
         provide["部位"] = "物件或零件名"
       }
-      Some(String("亮暗边" | "看图")) => {
+      Some(String("亮暗边" | "局部" as id)) => {
+        if id == "局部" {
+          provide["二稿.json"] = "改过的草稿副本"
+        }
+        provide["初稿"] = "原预览目录或 OBJ"
+        provide["NEW"] = "新目录"
+      }
+      Some(String("看图")) => {
         provide["输入"] = "草稿、配方或已有 Forge OBJ"
         provide["NEW"] = "新目录"
       }

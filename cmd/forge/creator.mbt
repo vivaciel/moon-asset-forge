@@ -1,4 +1,38 @@
 ///|
+/// A project's render directory is authoritative, even when empty. Only
+/// the renderer's data cards can fall back to the CLI distribution.
+fn render_dir() -> String {
+  if @fs.path_exists("render") {
+    "render"
+  } else {
+    bundled_path("render", "render", directory=true)
+  }
+}
+
+///|
+/// Resolve only bare, versioned card names below render/. Other paths
+/// remain explicit inputs. Discovery and preview use the same directory.
+fn render_path(path : String) -> String raise {
+  guard path.strip_prefix("render/") is Some(name) &&
+    name.contains("@") &&
+    name.has_suffix(".json") &&
+    !name.contains_any(chars="/:\\\u0000") else {
+    return path
+  }
+  let dir = render_dir()
+  if dir == "render" {
+    return path
+  }
+  let input = dir + "/" + name.to_owned()
+  if @fs.kind(dir, follow_symlink=false) == @fs.Directory &&
+    preview_exists(input) &&
+    @fs.kind(input, follow_symlink=false) == @fs.Regular {
+    return input
+  }
+  path
+}
+
+///|
 /// Separate local catalogs. Explicit lookups should not depend on unrelated
 /// shelves, stale project recipes, or renderer availability.
 fn creator_profiles(
@@ -14,20 +48,28 @@ fn creator_profiles(
       ("渲染", "render"),
     ] {
     let (scope, dir) = pair
-    if (section != "auto" && scope != section) || !@fs.path_exists(dir) {
+    if section != "auto" && scope != section {
       continue
     }
-    if @fs.kind(dir, follow_symlink=false) != @fs.Directory {
+    let base = if dir == "render" { render_dir() } else { dir }
+    if !@fs.path_exists(base) {
+      continue
+    }
+    if @fs.kind(base, follow_symlink=false) != @fs.Directory {
       issues.push(dir)
       continue
     }
-    let files = @fs.read_dir(dir).to_owned()
+    let files = @fs.read_dir(base).to_owned()
     files.sort()
     for file in files {
       guard file.contains("@") && file.has_suffix(".json") else { continue }
-      let path = dir + "/" + file
+      let path = base + "/" + file
       try {
-        guard indexed_file(path, "creator") else { continue }
+        if base == dir {
+          guard indexed_file(path, "creator") else { continue }
+        } else if @fs.kind(path, follow_symlink=false) != @fs.Regular {
+          raise @core.Invalid(path + ": expected bundled profile file")
+        }
         let doc = read(path)
         let row = @recipe.creator_info(doc)
         let kind = match dir {
