@@ -74,6 +74,44 @@ globalThis.fetch = async (url, options) => {
     def read(path):
         return json.loads((work / path).read_bytes())
 
+    index = run('search')
+    assert '随便看看' in run()['library'] and index['next'] == ['search','随便看看']
+    assert len(index['工具']) == len(index['资产']) == 4
+    assert index['工具']['从零起形'] == ['自由起形', '剪影', '弯线']
+    assert index['资产']['自然植被'] == ['树', '松树', '草地']
+    assert run('search','自然植被')['more'] == ['树 种子', '行道树', '松树 换色']
+    assert {h['section'] for h in run(*index['next'])['hits']} in (
+        {'工具','资产','画风'}, {'工具','资产','渲染'})
+    scoped = run('search','资产','随便看看')['hits']
+    assert len({h['id'] for h in scoped if h['section'] == '资产'}) == 3
+    run('search','随便看看','--out','bad.json',error='只浏览')
+    assert list(work.iterdir()) == [work/'forge.mjs']
+    requests()
+
+    gallery = tmp/'gallery'
+    gallery.mkdir()
+    def sheet(topic, count, **options):
+        page = run('search',topic,'--preview',cwd=gallery,**options)
+        assert page['leftToRight'] == [h['id'] for h in page['hits'] if 'skipped' not in h]
+        png(gallery/page['preview'], (404*count-4,300))
+        return page
+    partial = sheet('自然植被',2,offline=True)
+    assert '离线缺少' in partial['hits'][1]['skipped']
+    assert run('search','画风','--preview',cwd=gallery,offline=True)['preview'] is None
+    requests()
+    plants = sheet('自然植被',3)
+    requests('examples/vegetation.json')
+    assert sheet('自然植被',3,offline=True) == plants
+    sheet('画风',2)
+    requests('art/dusk@1.json','art/apricot@1.json')
+    sheet('渲染',3)
+    sheet('从零起形',3)
+    assert list(gallery.iterdir()) == [gallery/'.forge-cache']
+    run('search','从零起形','--out','起形.json','--preview',cwd=gallery)
+    assert json.loads((gallery/'起形.json').read_bytes()) == run('search','自由起形')['example']
+    png(gallery/'起形/preview.png', (1200,900))
+    requests()
+
     for query in [('松树','林地'), ('树','林地'), ('双砖',), ('咖啡馆',), ('给树林换个颜色',),
                   ('海蓝坐垫',), ('--in','画风'), ('--in','渲染'), ('--full','双砖')]:
         assert run('search', *query) == run('search', *query, cwd=ROOT), query

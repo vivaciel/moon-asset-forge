@@ -98,3 +98,38 @@ pub fn creator_tools() -> Array[String] {
     "forge/sweep-band@1", "forge/surface@1", "forge/terrain@1",
   ]
 }
+
+///|
+/// These are ordinary searches, not a second registry. The overview skips
+/// examples that the active project and installed generators cannot offer.
+pub fn creator_topics() -> Map[String, Map[String, Array[String]]] {
+  {
+    "工具": {
+      "从零起形": [
+        "自由起形", "剪影", "弯线", "旋转剖面", "画曲面", "白盒",
+      ],
+      "快速铺开": [
+        "砖 砌墙", "树 林地", "灯具 沿路", "瓦 铺瓦", "环排", "成组",
+      ],
+      "地图布局": [
+        "大地图", "道路", "遮罩", "地形", "沿街", "成团",
+      ],
+      "粗模细化": [
+        "提高完成度", "亮边", "贴在上面", "暗缝", "太平", "太碎",
+        "没特色", "改色", "换件",
+      ],
+    },
+    "资产": {
+      "建筑街道": [
+        "小院", "商铺", "木桥", "路灯", "房屋", "摊位", "瓦", "双砖",
+      ],
+      "室内家具": [
+        "咖啡馆", "桌子", "椅子", "灯具", "咖啡杯", "箱子", "餐椅",
+      ],
+      "自然植被": [
+        "树", "松树", "草地", "树 种子", "行道树", "松树 换色",
+      ],
+      "机械装饰": ["星盘", "旋钮", "黄铜", "卫星", "灯", "机械"],
+    },
+  }
+}

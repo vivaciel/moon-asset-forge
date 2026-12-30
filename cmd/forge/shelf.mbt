@@ -394,7 +394,19 @@ fn search(
   section~ : String = "auto",
   with_asset? : String,
   output~ : Array[String] = [],
+  thumbnails~ : Bool = false,
 ) -> Unit raise {
+  let sample = if short && text == "随便看看" {
+    if !output.is_empty() || with_asset is Some(_) {
+      raise @core.Invalid("随便看看只浏览，选定一项后再起稿。")
+    }
+    match @env.rand(3) {
+      Some(b) => b[0].to_int() * 65536 + b[1].to_int() * 256 + b[2].to_int()
+      None => @env.now().to_int()
+    }
+  } else {
+    0
+  }
   let missing = []
   let issues = []
   let invalid_cards = []
@@ -444,6 +456,8 @@ fn search(
       terms~,
       section=scope,
       tools=@project.creator_tools(),
+      topics=@project.creator_topics(),
+      sample~,
       profiles~,
       with_asset?,
       offset~,
@@ -469,6 +483,17 @@ fn search(
       data["missingCount"] = Json::number(missing.length().to_double())
     }
   }
+  if thumbnails {
+    show_thumbnails(book, result)
+    return
+  }
+  if short &&
+    portable("enabled", "") != "" &&
+    text == "" &&
+    scope == "auto" &&
+    result is Object(m) {
+    m["hint"] = "搜类名、主题或例词。search 随便看看 换一组。想看小图用 search 自然植被 --preview，按需取本页内容。"
+  }
   if !output.is_empty() {
     draw_hit(result, output)
     return
@@ -487,7 +512,8 @@ fn short_search(
 ) -> Unit raise {
   let cut = flags.iter().take_while(s => s != "--out").count()
   let output = flags[cut:].to_owned()
-  let flags = flags[:cut]
+  let thumbnails = output.is_empty() && flags is [.., "--preview"]
+  let flags = flags[:if thumbnails { cut - 1 } else { cut }]
   let (query, rest) = match flags {
     [second, .. rest] if !second.has_prefix("--") => (text + " " + second, rest)
     _ => (text, flags)
@@ -503,7 +529,16 @@ fn short_search(
       raise @core.Invalid("search TEXT [ACTION] [--with ID|@FILE] [--offset N]")
   }
   let (domain, needle) = @recipe.creator_query(section, query)
-  search(book, needle, offset, short=true, section=domain, with_asset?, output~)
+  search(
+    book,
+    needle,
+    offset,
+    short=true,
+    section=domain,
+    with_asset?,
+    output~,
+    thumbnails~,
+  )
 }
 
 ///|
@@ -540,6 +575,10 @@ fn draw_hit(result : Json, output : Array[String]) -> Unit raise {
   guard result is Object(page) &&
     page.get("hits") is Some(Array([Object(hit), ..])) else {
     raise @core.Invalid("没有命中。去掉 --out 查看检索建议。")
+  }
+  if page.contains("topic") && hit.get("query") is Some(String(query)) {
+    launch(["forge", "search", query] + output)
+    return
   }
   match hit.get("next") {
     Some(["show", String(id), String("--example" | "--draft" as mode)]) =>

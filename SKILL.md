@@ -5,7 +5,7 @@ description: 在 MoonAssetForge 中查找、编写和复用 MoonBit 部件与布
 
 ## 先拿下一步
 
-有轻量包直接运行 `node forge.mjs search 自由起形 --out 稿.json --preview`。改稿后用 `node forge.mjs build 稿.json 二稿 --compare 稿`。已有作品可以从 `guide --short 路径` 开始。
+有轻量包，想先逛逛用 `node forge.mjs search`，看图用 `node forge.mjs search 自然植被 --preview`。直接起稿用 `node forge.mjs search 自由起形 --out 稿.json --preview`。改稿后用 `node forge.mjs build 稿.json 二稿 --compare 稿`。已有作品可以从 `guide --short 路径` 开始。
 
 [已安装 CLI](README.md#只安装已发布的-cli) 可直接用 `"$forge"`。从源码使用时，在仓库根构建一次，再到项目目录创作。
 

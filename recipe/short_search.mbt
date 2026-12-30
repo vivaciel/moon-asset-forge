@@ -256,21 +256,14 @@ pub fn Project::discover_short(
   section~ : String = "auto",
   tools~ : Array[String] = [],
   profiles~ : Array[Json] = [],
+  topics~ : Map[String, Map[String, Array[String]]] = {},
+  sample~ : Int32 = 0,
   with_asset? : String,
   offset~ : Int32 = 0,
 ) -> Json raise {
   let (requested, needle) = creator_query(section, query)
-  let words = needle
-    .to_lower()
-    .split(" ")
-    .filter(s => s != "")
-    .map(s => s.to_owned())
-    .collect()
-  if words.is_empty() && requested != "auto" && needle == "" {
-    words.push("")
-  }
-  if words.is_empty() || offset < 0 {
-    raise @forge.Invalid("expected search text and nonnegative offset")
+  if offset < 0 {
+    raise @forge.Invalid("expected nonnegative offset")
   }
   if with_asset is Some(key) &&
     (key == "" || key == "@" || key.has_prefix("--")) {
@@ -321,6 +314,59 @@ pub fn Project::discover_short(
       ".json"
     let section = creator_section(kind, id, tools)
     all.push({ id, kind, row, source, priority: 0, section, internal: false, })
+  }
+  // Build the catalog just once for all examples in a browse request.
+  fn lookup(domain : String, text : String, start : Int32) -> Json raise {
+    let (scope, term) = creator_query(domain, text)
+    self.short_page(all, scope, term, start, terms, book, with_asset)
+  }
+  if with_asset is None && needle == "随便看看" {
+    if offset != 0 {
+      raise @forge.Invalid("随便看看每次换一组，不需要 --offset")
+    }
+    return self.sample_page(all, requested, terms, sample, topics, lookup)
+  }
+  if with_asset is None && needle == "" && requested == "auto" {
+    return browse_map(topics, lookup)
+  }
+  let page = lookup(requested, needle, offset)
+  if with_asset is None && page is Object(data) {
+    if needle == "" && offset == 0 && topics.contains(requested) {
+      data["topics"] = topic_index(topics[requested], requested, lookup)
+    } else if data["total"] == 0 {
+      for domain, entries in topics {
+        if (requested == "auto" || domain == requested) &&
+          entries.get(needle) is Some(queries) {
+          return topic_page(domain, needle, queries, offset, lookup)
+        }
+      }
+    }
+  }
+  page
+}
+
+///|
+fn Project::short_page(
+  self : Project,
+  all : Array[SearchChoice],
+  requested : String,
+  needle : String,
+  offset : Int32,
+  terms : SearchTerms,
+  book : @forge.Catalog,
+  with_asset : String?,
+) -> Json raise {
+  let words = needle
+    .to_lower()
+    .split(" ")
+    .filter(s => s != "")
+    .map(s => s.to_owned())
+    .collect()
+  if words.is_empty() && requested != "auto" && needle == "" {
+    words.push("")
+  }
+  if words.is_empty() {
+    raise @forge.Invalid("expected search text and nonnegative offset")
   }
   let aliases = terms.aliases
   let rows = all.filter(item => requested == "auto" || item.section == requested)
@@ -549,7 +595,7 @@ pub fn Project::discover_short(
     }
   }
   if requested == "auto" && domain != "画风" && domain != "渲染" {
-    result["full"] = ["search", "--full", query]
+    result["full"] = ["search", "--full", needle]
   }
   if total == 0 &&
     requested != "auto" &&

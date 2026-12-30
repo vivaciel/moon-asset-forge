@@ -21,6 +21,18 @@ def scoped(kind, *args, **kw):
 def topics(d):
     assert call() == call("guide", "--short") == call("search", "--short")
     assert "search --in" in run("--help") and "search --full" in run("search", "--help")
+    index = call("search")
+    assert not call("search", cwd=d)["画风"]
+    assert index["工具"] == scoped("工具")["topics"]
+    assert index["资产"] == scoped("资产")["topics"]
+    assert first("从零起形") == ["search", "自由起形"]
+    assert not scoped("工具", "自然植被")["hits"]
+    assert [h["query"] for h in search("自然植被")["hits"]] == index["资产"]["自然植被"]
+    assert [h["query"] for h in search("自然植被", "--offset", "3")["hits"]] == search("自然植被")["more"]
+    sample = scoped("资产", "随便看看")["hits"]
+    assert len({h["id"] for h in sample if h["section"] == "资产"}) == 3
+    run("search", "随便看看", "--out", d/"unused.json", error="只浏览")
+    assert not (d/"unused.json").exists()
     for words in (["画风"], ["渲染"], ["松树"], ["松树", "林地"], ["砖", "--offset", "3"]):
         assert call("search", *words) == search(*words)
     assert call("search", "画风") == scoped("画风")

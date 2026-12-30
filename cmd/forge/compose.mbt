@@ -211,14 +211,8 @@ fn show_recipe(
     } else {
       source
     }
-  } else if first.contains(":") {
-    guard index.show(first, book) is Object(m) &&
-      m.get("example") is Some(example) else {
-      raise @core.Invalid("missing project example")
-    }
-    example
   } else {
-    @recipe.code_example(first, book)
+    asset_example(index, first, book)
   }
   let result = if target is Some(base) {
     index.append_scene(
@@ -292,4 +286,19 @@ fn show_recipe(
   }
   finish_drawing(book, file, result, summary, view, draft)
   println(Json::object(summary).stringify(escape_slash=false))
+}
+
+///|
+fn asset_example(
+  index : @recipe.Project,
+  id : String,
+  book : @core.Catalog,
+) -> Json raise {
+  if !id.contains(":") {
+    return @recipe.code_example(id, book)
+  }
+  guard index.show(id, book) is Object(m) && m.get("example") is Some(example) else {
+    raise @core.Invalid("missing project example")
+  }
+  example
 }

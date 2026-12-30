@@ -77,8 +77,8 @@ function portablePreview(job, picked) {
   function load(path) {
     const points = [], colors = [], faces = [], normals = [];
     const invalid = () => { throw Error(path + ' 需要 Forge 带顶点色的三角形 OBJ'); };
-    if (pictureFS.statSync(path).size > 128*1024*1024) throw Error('轻量预览只支持 128 MiB 以内的 OBJ');
-    for (const row of pictureFS.readFileSync(path, 'utf8').split(/\r?\n/)) {
+    if ((job.obj?.length ?? pictureFS.statSync(path).size) > 128*1024*1024) throw Error('轻量预览只支持 128 MiB 以内的 OBJ');
+    for (const row of (job.obj ?? pictureFS.readFileSync(path, 'utf8')).split(/\r?\n/)) {
       if (!row || row.startsWith('#')) continue;
       const [op,...args] = row.trim().split(/\s+/);
       const values = args.map(Number);
@@ -211,11 +211,11 @@ function portablePreview(job, picked) {
   const eye=eyeIndex<0 ? [.39,.88,1] : flags.slice(eyeIndex+1,eyeIndex+4).map(Number);
   info.camera=frame(objects,eye,4/3,fixed && previous.camera);
   info.light=frame(objects,sun,1,fixed && previous.light);
-  const size=2048;
+  const size=job.obj ? 1024 : 2048;
   if (fixed && objects.some(obj=>project(obj.points,info.light,size,size)
       .some(([x,y])=>x<1||y<1||x>=size-1||y>=size-1))) info.light=frame(objects,sun,1);
 
-  const width=compare ? 1800 : 1200, height=compare ? 675 : 900;
+  const width=job.obj ? 400 : compare ? 1800 : 1200, height=width/(objects.length*4/3);
   const stride=width*3+1, data=Buffer.alloc(stride*height);
   function render(obj, {paint,settings}, offset, report) {
     const w=2*width/objects.length, h=2*height;
@@ -277,6 +277,14 @@ function portablePreview(job, picked) {
 
   if (compare) render(objects[0],left,0,false);
   render(model,current,compare ? width/2 : 0,true);
+  if (job.obj) return {width,height,stride,data};
+  const png=portablePNG(width,height,data);
+  pictureFS.writeFileSync(view,JSON.stringify(info,null,2)+'\n',{flag:'wx'});
+  try { pictureFS.writeFileSync(output,png,{flag:'wx'}); }
+  catch (error) { pictureFS.unlinkSync(view); throw error; }
+}
+
+function portablePNG(width, height, data) {
   function chunk(name, bytes) {
     const block=Buffer.alloc(12+bytes.length);
     block.writeUInt32BE(bytes.length);
@@ -290,9 +298,17 @@ function portablePreview(job, picked) {
   header.writeUInt32BE(height,4);
   header[8]=8;
   header[9]=2;
-  const png=Buffer.concat([Buffer.from('89504e470d0a1a0a','hex'), chunk('IHDR',header),
+  return Buffer.concat([Buffer.from('89504e470d0a1a0a','hex'), chunk('IHDR',header),
     chunk('IDAT',pictureZlib.deflateSync(data)),chunk('IEND',Buffer.alloc(0))]);
-  pictureFS.writeFileSync(view,JSON.stringify(info,null,2)+'\n',{flag:'wx'});
-  try { pictureFS.writeFileSync(output,png,{flag:'wx'}); }
-  catch (error) { pictureFS.unlinkSync(view); throw error; }
+}
+
+function portableContactSheet(tiles) {
+  const {width:w,height:h,stride} = tiles[0];
+  const width=(w+4)*tiles.length-4, row=width*3+1;
+  const out=Buffer.alloc(row*h,214);
+  for(let y=0;y<h;y++) {
+    out[y*row]=0;
+    tiles.forEach(({data},i)=>data.copy(out,y*row+1+i*(w+4)*3,y*stride+1,(y+1)*stride));
+  }
+  return portablePNG(width,h,out);
 }

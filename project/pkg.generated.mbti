@@ -14,6 +14,8 @@ pub fn creator_terms() -> @recipe.SearchTerms
 
 pub fn creator_tools() -> Array[String]
 
+pub fn creator_topics() -> Map[String, Map[String, Array[String]]]
+
 pub fn style_rules() -> @recipe.StyleRules raise
 
 pub fn yard_recipe(Map[String, @moon_asset_forge.Entry], Double) -> @json.Json raise

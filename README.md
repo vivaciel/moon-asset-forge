@@ -2,7 +2,7 @@
 
 给 **Coding Agent 和游戏开发者** 用的 MoonBit 三维建造库与命令行工具。用 JSON 写下部件、摆放规则和种子，生成带顶点色的 OBJ 与可查询的实例布局。改院宽可以重排围墙，改门口那棵树只需指定它的 ID。两次修改都能留下可重建的配方。
 
-**手上有轻量包**　解压后运行 `node forge.mjs search 自由起形 --out 灯.json --preview`，打开 `灯/preview.png`。把「自由起形」换成「松树 林地」就能借预设排一片森林。[两行用法](scripts/portable/README.md) · [本地打包与验证](#验证)。轻量包与已发布的 0.2.1 CLI 分开提供。
+**手上有轻量包**　解压后用 `node forge.mjs search` 看有哪些东西，或用 `node forge.mjs search 随便看看 --preview` 随机看几样。直接起稿用 `node forge.mjs search 自由起形 --out 灯.json --preview`，打开 `灯/preview.png`。[轻量包用法](scripts/portable/README.md) · [本地打包与验证](#验证)。轻量包与已发布的 0.2.1 CLI 分开提供。
 
 **从源码或已发布版起步**　[只安装 CLI](#只安装已发布的-cli) 或 [下载完整项目](#第一次运行)，任选一种。已有作品用 `guide --short 路径`。新建作品只需取一份能改的草稿。[给 AI 的短入口](https://github.com/vivaciel/moon-asset-forge/blob/main/SKILL.md) · [起稿和同机位复看](https://github.com/vivaciel/moon-asset-forge/blob/main/docs/quick.md#从几笔轮廓到局部细化)
 

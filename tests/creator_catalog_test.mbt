@@ -142,3 +142,93 @@ test "draft follows resolved references, measured cylinders and real replacement
     "带高度",
   )
 }
+
+///|
+test "topic suggestions use real queries and never displace local entries" {
+  let p = @recipe.Project::new()
+  let book = @project.catalog()
+  let terms = @project.creator_terms()
+  let tools = @project.creator_tools()
+  let topics = @project.creator_topics()
+  fn lookup(query : String, offset : Int32) -> Json raise {
+    p.discover_short(query, book, topics~, terms~, tools~, offset~)
+  }
+  guard lookup("", 0) is Object(index) &&
+    index["资产"] is Object(assets) &&
+    assets["自然植被"] is Array(options) &&
+    index["工具"] is Object(methods) else {
+    fail("missing map")
+  }
+  assert_eq(methods["从零起形"], ["自由起形", "剪影", "弯线"])
+  assert_true(options.contains("树"))
+  assert_false(options.contains("松树"))
+  assert_eq(index["画风"], [])
+  guard lookup("从零起形", 0) is Object(a) &&
+    a["hits"] is Array([Object(first), ..]) &&
+    lookup("从零起形", 3) is Object(b) &&
+    b["hits"] is Array([Object(fourth), ..]) else {
+    fail("topic should paginate")
+  }
+  assert_eq(first["next"], ["search", "自由起形"])
+  assert_eq(fourth["query"], "旋转剖面")
+  assert_eq(a["nextOffset"], 3)
+  assert_eq(b["nextOffset"], Json::null())
+  guard lookup("自然植被", 0) is Object(page) && page.contains("topic") else {
+    fail("missing theme")
+  }
+  p.add(
+    {
+      "assets": [{ "id": "island", "source": "forge/block@1" }],
+      "about": { "island": { "tags": ["自然植被"] } },
+    },
+    "bay",
+    "local",
+  )
+  guard lookup("自然植被", 0) is Object(direct) &&
+    direct["hits"] is Array([Object(named)]) else {
+    fail("lost local item")
+  }
+  assert_eq(named["id"], "bay:island@1")
+  assert_false(direct.contains("topic"))
+}
+
+///|
+test "sampled browsing respects domains and leaves ordinary results alone" {
+  let book = @project.catalog()
+  let p = @recipe.Project::new()
+  let terms = @project.creator_terms()
+  let tools = @project.creator_tools()
+  let topics = @project.creator_topics()
+  fn pick(n : Int32, section : String) -> Json raise {
+    p.discover_short(
+      "随便看看",
+      book,
+      terms~,
+      tools~,
+      topics~,
+      section~,
+      sample=n,
+    )
+  }
+  let before = p.discover_short("树 林地", book, terms~, tools~)
+  let a = pick(2, "auto")
+  assert_eq(a, pick(2, "auto"))
+  assert_not_eq(a, pick(12, "auto"))
+  guard a is Object(output) && output["hits"] is Array([Object(x), Object(y)]) else {
+    fail("expected two populated sections")
+  }
+  assert_eq(x["section"], "工具")
+  assert_eq(y["section"], "资产")
+  guard pick(4, "工具") is Object(page) &&
+    page["hits"] is Array([Object(a1), Object(a2), Object(a3)]) else {
+    fail("expected three different tools")
+  }
+  assert_not_eq(a1["id"], a2["id"])
+  assert_not_eq(a1["id"], a3["id"])
+  assert_not_eq(a2["id"], a3["id"])
+  assert_eq(before, p.discover_short("树 林地", book, terms~, tools~))
+  fails_with(
+    () => ignore(p.discover_short("随便看看", book, offset=1)),
+    "offset",
+  )
+}

@@ -28,7 +28,7 @@ fn guide_input(file : String?) -> Json raise {
     return {
       "kind": "project",
       "status": "start",
-      "hint": creation_hint() + " 有稿用 guide --short 路径。",
+      "hint": "直接 search 看全貌，search 随便看看 换一组。有稿用 guide --short 路径。",
       "currentInput": null,
       "scope": "entry only",
       "unchecked": ["project files", "dependencies"],

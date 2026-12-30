@@ -6,9 +6,13 @@
 
 直接运行 `forge` 获得短提示。传 `search 关键词` 自动选一类，或显式指定 `search --in 类名 [关键词]`。不填关键词时浏览该类。手头有稿用 `guide --short 路径`。
 
+**还没有关键词**　当前源码和轻量包用 `search` 看四类概览。搜主题（如 `search 粗模细化`）看三条用法，搜其中的例词（如 `search 亮边`）拿示例。项目中的同名素材优先。用 `search 随便看看` 随机看几项，或用 `search 资产 随便看看` 限定一类。每次重新抽取，选中后按那一项的 `next` 继续。
+
+**只想看图**　轻量包用 `node forge.mjs search 自然植被 --preview` 看本页小图，打开返回的 `preview`。画风和渲染分别用 `search 画风 --preview` 和 `search 渲染 --preview`，取同一座小院比较。缺文件或需要原稿的条目会标明 `skipped`。
+
 **想直接拿一稿**　当前源码和轻量包支持 `search 松树 林地 --out 林.json --preview`。它取当前页第一项。可直接保存笔画、示例部件、摆放、占位和整套场景。先看候选就去掉 `--out` 及后续参数。画风、换色配方、收录件和建议仍按各自的 `next` 使用。轻量包在本地检索，只有选用缺失内容才访问 GitHub。已发布的 0.2.1 仍需按 `next` 或保存 `example`。
 
-**旧脚本迁移**　从 0.2.0 起，默认结果改为每页最多三组，`search --short` 与默认相同。要保持旧的五条分页、来源、命中依据与字段顺序，把 `search 关键词` 换为 `search --full 关键词`，后续的 `--offset N` 不变。SDK 的 `Project::discover` 保持旧行为。短指引中，静帧和交互包的 `next` 改用 `build` 和 `pack`。依赖原脚本参数顺序的调用方可继续直接调用[独立脚本](look.md)。旧的起步示例仍可用 `mount --example` 和 `land --example`。
+**旧脚本迁移**　从 0.2.0 起，默认结果改为每页最多三组，带关键词的 `search --short` 与默认相同。单独运行 `search --short` 仍给起步提示。要保持旧的五条分页、来源、命中依据与字段顺序，把 `search 关键词` 换为 `search --full 关键词`，后续的 `--offset N` 不变。SDK 的 `Project::discover` 保持旧行为。短指引中，静帧和交互包的 `next` 改用 `build` 和 `pack`。依赖原脚本参数顺序的调用方可继续直接调用[独立脚本](look.md)。旧的起步示例仍可用 `mount --example` 和 `land --example`。
 
 | 想做什么 | 查询 | 会拿到什么 |
 | --- | --- | --- |
@@ -75,7 +79,7 @@ forge layout external.json positions
 - 项目预设沿用自身与引用链上的名称、用途和标签。底层生成器的标签只进入完整检索。新素材把易用的短名写在 [about.tags](discovery.md)，即可参与组合和短语匹配。
 - 搜单词、带空格的两个词，或已知词能完整拆开的短句。可以试 `用蓝砖砌墙`。只有明确的排布动作和物件才会组合，存在多种物件时 `otherAssets` 给出复查命令。用 `--with` 指定确切资产。长句含未知词时，`trySeparately` 仅提供可单搜的线索。`full` 可回到原文字面检索。
 - 检索读目录元数据，`show RULE --example --with ...` 才校验资产、占地和实际布局。默认空间放不下时，矩形按单件占地与默认数量再估算一次。显式 `--size` 不会自动放大。墙用宽和高，其他矩形用宽和深，单位为米。路径改折线。与规则不兼容时会报错，例如松树缺少砌墙要求的堆叠尺寸。出稿后检查 `warnings`。外部网格留给宿主加载。
-- SDK 使用 `project.discover_short(query, book, terms=@project.creator_terms(), tools=@project.creator_tools(), section="工具")` 和 `project.example_with(rule, asset, book, size=(2.4, 1.2))`。后者的 `asset` 为 JSON 字符串或单件对象，尺寸可省。SDK 由调用方显式传入场景、画风和渲染的 JSON 数组 `profiles`。省略 section 则自动判断。项目可传自己的 `SearchTerms`，内含同义词、排布动作、代码物件名与连接词。示例见[检索测试](../tests/short_search_test.mbt)和[组合测试](../tests/example_with_test.mbt)。原检索与默认示例独立保留。
+- SDK 使用 `project.discover_short(query, book, terms=@project.creator_terms(), tools=@project.creator_tools(), section="工具")` 和 `project.example_with(rule, asset, book, size=(2.4, 1.2))`。后者的 `asset` 为 JSON 字符串或单件对象，尺寸可省。SDK 由调用方显式传入场景、画风和渲染的 JSON 数组 `profiles`。省略 section 则自动判断。要显示主题可传 `topics=@project.creator_topics()`，随机浏览可传整数 `sample` 复现同一组。项目可传自己的 `SearchTerms`，内含同义词、排布动作、代码物件名与连接词。示例见[检索测试](../tests/short_search_test.mbt)和[组合测试](../tests/example_with_test.mbt)。原检索与默认示例独立保留。
 
 ## 查看旧版完整目录
 

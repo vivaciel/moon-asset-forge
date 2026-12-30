@@ -12,6 +12,11 @@ function portableHost({revision, entries}) {
   const scope = id => id.split(':')[0] + '@' + id.split('@').at(-1);
   const digest = data => shelfHash('sha256').update(data).digest('hex');
 
+  function ensureCache() {
+    if (!stat(cache)) shelfFS.mkdirSync(cache, {recursive:true});
+    if (!stat(cache)?.isDirectory()) throw Error(cache + ' 需要真实目录');
+  }
+
   async function load(entry) {
     const path = cache + '/' + entry.sha256 + '.json';
     const check = data => {
@@ -43,8 +48,7 @@ function portableHost({revision, entries}) {
       throw Error('GitHub 读取失败 (' + error.message + ')。可手动保存 ' + root + entry.path + ' 到 ' + entry.path);
     }
     const doc = check(bytes);
-    if (!dir) shelfFS.mkdirSync(cache, {recursive:true});
-    if (!stat(cache)?.isDirectory()) throw Error(cache + ' 需要真实目录');
+    ensureCache();
     try {
       shelfFS.writeFileSync(path, bytes, {flag:'wx'});
     } catch (error) {
@@ -168,14 +172,64 @@ function portableHost({revision, entries}) {
     for (const entry of selected) docs.push([entry.path, entry.name, await load(entry)]);
   }
 
+  // Resolve at most one page. Reuse the normal loader, validated examples,
+  // palette rules and rasterizer. The only new file is the contact sheet.
+  async function sheet(page, {stock}, inventory, draw) {
+    const images = [], order = [];
+    let yard;
+    for (const [i,hit] of page.hits.entries()) {
+      const {kind,next,id} = hit;
+      const profile = kind === 'art' || kind === 'render';
+      const flags = profile ? ['--' + kind + '=' + next[2]] : [];
+      const request = profile ? ['build','-', '--'+kind, next[2]] :
+        kind === 'scene' ? ['show','@'+next[2]] :
+        kind === 'kept' ? ['place',id,'-'] :
+        next[0] === 'show' && ['--example','--draft'].includes(next[2]) &&
+          !next[1].startsWith('@') && !next[4]?.startsWith('@') ? next : [];
+      try {
+        await prepare(['forge',...request], inventory);
+        const obj = profile && yard ? yard : draw(i);
+        if (!obj.startsWith('# MoonAssetForge')) {
+          hit.skipped = obj || '需要具体输入，按 next 查看';
+          continue;
+        }
+        if (profile) yard = obj;
+        const tile = portablePreview({obj, flags, lights:stock, ranges:[],input:'scene.obj',view:'preview.json'},picked);
+        images.push(tile);
+        order.push(id);
+      } catch (error) {
+        hit.skipped = error.message;
+      }
+    }
+    if (images.length) {
+      const png = portableContactSheet(images);
+      const name = cache + '/preview-' + digest(png) + '.png';
+      ensureCache();
+      const file = stat(name);
+      if (!file) shelfFS.writeFileSync(name,png,{flag:'wx'});
+      else if (!file.isFile() || file.size !== png.length || !shelfFS.readFileSync(name).equals(png))
+        throw Error('缩略图缓存异常，请检查 ' + name);
+      page.preview = name;
+      page.leftToRight = order;
+    } else {
+      page.preview = null;
+      page.hint = '本页未出图。查看各项 skipped，或直接按 next 继续。';
+    }
+    console.log(JSON.stringify(page));
+  }
+
+  const failure = error => {
+    console.error('error: ' + error.message);
+    process.exitCode = 1;
+  };
   return {
+    sheet: (...args) => sheet(...args).catch(failure),
     async start(args, inventory, run) {
       try {
         await prepare(args, inventory);
         run();
       } catch (error) {
-        console.error('error: ' + error.message);
-        process.exitCode = 1;
+        failure(error);
       }
     },
     request(op, value) {
@@ -184,7 +238,7 @@ function portableHost({revision, entries}) {
         case 'intro': return JSON.stringify({
           next:['search','自由起形','--out','草稿.json','--preview'],
           hint:'把 next 接在 node forge.mjs 后。可换成「树 林地」或「松树 林地」。已有稿用 guide --short 路径。',
-          library:'search --in 画风。搜索离线，选用缺少的素材或画风时从 GitHub 取 JSON。'
+          library:'直接 search 看全貌，search 随便看看 换一组。浏览离线，选用缺少的素材或画风时从 GitHub 取 JSON。'
         });
         case 'recipes': return docs.length ? JSON.stringify(docs) : '';
         case 'browsing': return browsing ? 'yes' : '';
