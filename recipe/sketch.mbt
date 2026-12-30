@@ -224,6 +224,158 @@ fn borrow_path(def : Obj, guides : Map[String, Obj]) -> Json raise {
 }
 
 ///|
+/// A back is a named part with sparse differences. Explicit generators keep
+/// their own parameter namespace, as with asset.
+fn back_of(part : Obj) -> String? {
+  if !part.contains("source") &&
+    !part.contains("ref") &&
+    !part.contains("asset") &&
+    part.get("back") is Some(String(id)) {
+    Some(id)
+  } else {
+    None
+  }
+}
+
+///|
+fn local_z(part : Obj, id : String) -> Double raise {
+  let t = pose(part, id)
+  let linear = { ..t, position: @forge.vec(0, 0, 0), }
+  linear.apply(@forge.vec(0, 0, 1)).z
+}
+
+///|
+/// An XY outline in drawing coordinates starts at the near end of the
+/// extrusion. Reflect its middle plane, including scale and any local turn.
+fn drawing_mid_z(part : Obj, id : String) -> Double raise {
+  guard part.get("align") is Some("drawing" | "start") ||
+    (
+      !part.contains("align") &&
+      !part.contains("position") &&
+      !part.contains("at")
+    ) else {
+    return 0
+  }
+  let shape = params(part, "params", id)
+  guard (part.contains("outline") || shape.contains("outline")) &&
+    !part.contains("path") &&
+    !shape.contains("path") else {
+    return 0
+  }
+  let depth = match part.get_or_default("depth", value(shape, "depth")) {
+    Number(d, ..) => d
+    Null => {
+      let path = @library.catalog()["forge/sweep@1"].fields["path"].fallback
+      guard path is Array([_, Array([_, _, Number(d, ..)])]) else { return 0 }
+      d
+    }
+    _ => return 0
+  }
+  local_z(part, id) * depth / 2
+}
+
+///|
+/// Only reflect the placement in the drawing's Z=0 plane. Authoring a
+/// separate name keeps locate, group, repeat and reapply on ordinary IDs.
+fn back_part(parts : Obj, id : String, patch : Obj) -> Obj raise {
+  guard back_of(patch) is Some(name) else { return patch }
+  guard parts.get(name) is Some(Object(front)) && back_of(front) is None else {
+    raise @forge.Invalid(
+      id + ".back 请指向直接定义的正面部件，检查 " + name,
+    )
+  }
+  let patch = patch.copy()
+  patch.remove("back")
+  let part = merge(front, patch)
+  if front.contains("params") || patch.contains("params") {
+    let changes = params(patch, "params", id)
+    let nested = overlay(params(front, "params", name), changes)
+    for key, _ in changes {
+      if !patch.contains(key) {
+        part.remove(key)
+      }
+    }
+    for key, _ in patch {
+      if !changes.contains(key) {
+        nested.remove(key)
+      }
+    }
+    part["params"] = Json::object(nested)
+  }
+  if front.contains("mount") {
+    guard patch.contains("at") ||
+      patch.contains("stations") ||
+      patch.contains("offset") else {
+      raise @forge.Invalid(
+        id +
+        ": 曲线或曲面没有固定背面，请指定 at、stations 或 offset",
+      )
+    }
+    if patch.contains("at") && !patch.contains("stations") {
+      part.remove("stations")
+    }
+    if patch.contains("stations") && !patch.contains("at") {
+      part.remove("at")
+    }
+    return part
+  }
+  if !front.contains("position") &&
+    !front.contains("at") &&
+    !part.contains("align") &&
+    !(patch.get("at") is Some(String(_))) &&
+    !front.contains("asset") &&
+    !front.contains("ref") &&
+    front.get_or_default("source", "forge/sweep@1") == "forge/sweep@1" {
+    let shape = params(front, "params", name)
+    if ["outline", "path", "arc"].any(k => {
+        front.contains(k) || shape.contains(k)
+      }) {
+      part["align"] = "drawing"
+    }
+  }
+  if patch.contains("at") {
+    if !patch.contains("position") {
+      part.remove("position")
+    }
+    if patch.get("at") is Some(String(_)) && !patch.contains("align") {
+      part.remove("align")
+    }
+    return part
+  }
+  if front.get("at") is Some(String(target)) {
+    let (host, face) = contact_key(target)
+    let other = opposite_face(face)
+    part["at"] = Json::string(host + "." + other)
+    if !patch.contains("pin") && other != face {
+      // A turned decal still touches the panel with the same local side.
+      if local_z(front, name) * local_z(part, id) < -1.0e-10 {
+        part["pin"] = front.get_or_default("pin", Json::string(other))
+      } else if front.get("pin") is Some(String(pin)) {
+        part["pin"] = Json::string(opposite_face(pin))
+      }
+    }
+  }
+  let key = if front.get("at") is Some(Array(_)) { "at" } else { "position" }
+  if patch.contains("position") {
+    if key == "at" {
+      part.remove("at")
+    }
+  } else {
+    let mid = drawing_mid_z(front, name) + drawing_mid_z(part, id)
+    if front.contains(key) || mid != 0 {
+      let p = @forge.vector(
+        front.get_or_default(key, [0, 0, 0]),
+        name + "." + key,
+        -100000,
+        100000,
+      )
+      part[key] = [p.x, p.y, -p.z - mid]
+    }
+  }
+  part
+}
+
+///|
 /// Lower a drawing only in memory. The caller keeps the original for edits.
 /// Ordinary recipes pass through untouched, including unresolved project refs.
 pub fn recipe_source(input : Json) -> Json raise {
@@ -237,7 +389,13 @@ pub fn recipe_source(input : Json) -> Json raise {
       "parts seed edits"
     },
   )
-  let parts = params(raw, "parts", "sketch")
+  let original = params(raw, "parts", "sketch")
+  let parts = original.copy()
+  for id, item in original {
+    if item is Object(part) && back_of(part) is Some(_) {
+      parts[id] = Json::object(back_part(original, id, part))
+    }
+  }
   if parts.is_empty() {
     raise @forge.Invalid("parts 需要至少一个命名部件")
   }
@@ -307,7 +465,11 @@ pub fn recipe_source(input : Json) -> Json raise {
       call["position"] = Json::array(values)
       call.remove("at")
     }
-    let p = params(fields, "params", id)
+    let p = if fields.contains("params") {
+      params(fields, "params", id).copy()
+    } else {
+      Map([])
+    }
     fields.remove("params")
     let def : Obj = { "id": id }
     for key in ["source", "ref"] {
@@ -504,7 +666,8 @@ fn Scene::edit_drawing(
   let nested = params(item, "params", id).copy()
   let edits = self.overrides.get_or_default(id, Map([]))
   for key, value in delta {
-    if ["ref", "source", "params", "asset"].contains(key) {
+    if ["ref", "source", "params", "asset"].contains(key) ||
+      (key == "back" && !item.contains("source")) {
       raise @forge.Invalid(
         id + ": 更换定义请直接编辑草稿中的同名部件",
       )
@@ -540,12 +703,15 @@ fn Scene::edit_drawing(
     part["params"] = Json::object(nested)
   }
   if delta.contains("position") &&
+    back_of(item) is None &&
     !part.contains("at") &&
     !part.contains("align") &&
     self.alignments.get(id) is Some((mode, _)) {
     part["align"] = Json::string(mode)
   }
-  if source == "forge/block@1" && delta.contains("bevel") {
+  if source == "forge/block@1" &&
+    delta.contains("bevel") &&
+    back_of(item) is None {
     if part.contains("source") {
       part["source"] = "forge/rounded-box@1"
     }

@@ -24,6 +24,7 @@ pub fn Scene::reshape(
     guard parts.get(id) is Some(Object(part)) && !base.contains("repeat") else {
       return None
     }
+    let part = back_part(parts, id, part)
     let delta = obj(input, id, "")
     // The pose lives on this placement even when the shape belongs to
     // another part or project. Shape edits still need the guarded path.
@@ -55,20 +56,39 @@ pub fn Scene::reshape(
     }
     let result = self.edit_drawing(base, root, entry.id, delta)
     let next = build(expand(result), book)
-    let linked = []
-    if entry.id == "forge/sweep@1" &&
+    let owners : Map[String, Bool] = Map([])
+    owners[id] = true
+    let updated = params(obj(result, "sketch", ""), "parts", "sketch")
+    for name, row in parts {
+      if row is Object(p) &&
+        back_of(p) == Some(id) &&
+        back_part(parts, name, p) != back_part(updated, name, p) {
+        owners[name] = true
+      }
+    }
+    let redraw = entry.id == "forge/sweep@1" &&
       ["path", "arc", "outline", "range", "smooth", "bezier", "up", "steps"].any(k => {
           delta.contains(k)
         },
-      ) {
+      )
+    let linked = []
+    if owners.length() > 1 || redraw {
       for n in self.nodes {
-        guard n.parent is None && self.node_source(n) == entry.id else {
+        guard n.parent is None && n.id != id else { continue }
+        let name = self.batches.get_or_default(n.id, n.id)
+        if owners.contains(name) {
+          linked.push(n.id)
           continue
         }
-        let name = self.batches.get_or_default(n.id, n.id)
-        guard parts.get(name) is Some(Object(p)) else { continue }
-        if p.get("path") == Some(Json::string(id)) ||
-          params(p, "params", name).get("path") == Some(Json::string(id)) {
+        guard redraw &&
+          self.node_source(n) == entry.id &&
+          parts.get(name) is Some(Object(row)) else {
+          continue
+        }
+        let p = back_part(parts, name, row)
+        if p.get_or_default("path", value(params(p, "params", name), "path"))
+          is String(guide) &&
+          owners.contains(guide) {
           linked.push(n.id)
         }
       }

@@ -29,7 +29,8 @@ pub fn reapply_parts(
   }
   let before = params(original, "parts", "base")
   let after = params(retouched, "parts", "edited")
-  let parts = params(output, "parts", "fresh").copy()
+  let generated = params(output, "parts", "fresh")
+  let parts = generated.copy()
   fn edits(doc : Obj) -> Obj raise {
     if doc.contains("edits") {
       edit_index(arr(doc, "edits", "sketch"))
@@ -53,6 +54,26 @@ pub fn reapply_parts(
       }
     }
   }
+  fn identity(id : String, owners : Obj) -> Json raise {
+    let raw = params(owners, id, "parts")
+    let part = back_part(owners, id, raw)
+    let fields = merge(params(part, "params", id), part)
+    let link : Obj = Map([])
+    if back_of(raw) is Some(front) {
+      link["back"] = Json::string(front)
+    }
+    for k in ["source", "asset", "ref", "mount", "at", "path"] {
+      if fields.get(k) is Some(String(_) as v) {
+        link[k] = v
+      }
+    }
+    if !part.contains("ref") &&
+      !part.contains("asset") &&
+      !part.contains("source") {
+      link["source"] = drawing_source(fields, id)
+    }
+    Json::object(link)
+  }
   let ids = []
   for id, _ in merge(before, after) {
     if before.get(id) == after.get(id) {
@@ -66,24 +87,8 @@ pub fn reapply_parts(
     guard parts.get(id) is Some(Object(c)) else {
       raise @forge.Invalid(id + ": 新稿找不到同名部件")
     }
-    fn identity(part : Obj) -> Json raise {
-      let fields = merge(params(part, "params", id), part)
-      let link : Obj = Map([])
-      for k in ["source", "asset", "ref", "mount", "at", "path"] {
-        if fields.get(k) is Some(String(_) as v) {
-          link[k] = v
-        }
-      }
-      if !part.contains("ref") &&
-        !part.contains("asset") &&
-        !part.contains("source") {
-        link["source"] = drawing_source(fields, id)
-      }
-      Json::object(link)
-    }
-    let adopted = identity(b)
-    let current = identity(c)
-    if (current != identity(a) && current != adopted) ||
+    let current = identity(id, generated)
+    if (current != identity(id, before) && current != identity(id, after)) ||
       original.contains("repeat") != output.contains("repeat") {
       raise @forge.Invalid(
         id +
@@ -142,11 +147,14 @@ pub fn reapply_parts(
         part["params"] = Json::object(nested)
       }
     }
-    guard identity(part) == adopted else {
-      raise @forge.Invalid(id + ": 合并后造型或挂接改变，请核对")
-    }
     parts[id] = Json::object(part)
     ids.push(id)
+  }
+  // A back may sort before its front. Check only after both patches are in.
+  for id in ids {
+    guard identity(id, parts) == identity(id, after) else {
+      raise @forge.Invalid(id + ": 合并后造型或挂接改变，请核对")
+    }
   }
   output["parts"] = Json::object(parts)
   (Json::object(output), ids)

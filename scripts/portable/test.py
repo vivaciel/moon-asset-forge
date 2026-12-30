@@ -144,6 +144,32 @@ globalThis.fetch = async (url, options) => {
     assert read('弯.json')['parts']['亮条'] == read('带.json')['parts']['亮条']
     run('locate','带.json','--id','亮条','--params','{"range":[0.8,0.2]}',
         '--out','bad.json',error='range')
+    # Keep only the rear exceptions, even when the generator moves the front.
+    run('search','双面','--out','牌.json')
+    plate = read('牌.json')['parts']
+    run('locate','牌.json','--id','背字','--params','{"width":0.04}','--out','改牌.json')
+    assert read('改牌.json')['parts'] == dict(plate,背字=dict(plate['背字'],width=.04))
+    moved = run('locate','牌.json','--id','正字','--params',
+                '{"position":[0,0.05,0.12]}','--out','换位.json')
+    assert moved['following'] == ['背字']
+    run('reapply','改牌.json','换位.json','拼牌.json','--base','牌.json')
+    assert read('拼牌.json')['parts']['背字'] == read('改牌.json')['parts']['背字']
+    sides = {r['id']:r for r in run('show','@拼牌.json')['scene']}
+    assert sides['背条']['at'] == '底牌.back'
+    assert sides['背字']['position'] == [0,.05,-.12] and sides['背字']['yaw'] == 180
+    repaint = run('locate','牌.json','--id','正字','--params',
+                  '{"color":"#FF3300"}','--out','换色.json')
+    assert '背字' not in repaint.get('following', [])
+    other = dict(plate,新字=plate['正字'],背字=dict(plate['背字'],back='新字'))
+    (work/'换字.json').write_text(json.dumps({'parts':other}))
+    run('reapply','改牌.json','换字.json','bad.json','--base','牌.json',error='造型来源')
+    # Reflect the middle of an extrusion, including a different rear thickness.
+    face = dict(outline=[[0,0],[1,0],[0,1]],depth=.2,align='drawing',position=[0,0,.3])
+    (work/'片.json').write_text(json.dumps({'parts':{'B':dict(back='A',depth=.1),'A':face}}))
+    sides = {r['id']:r for r in run('show','@片.json')['scene']}
+    assert abs(sides['B']['position'][2]+.45) < 1e-9
+    (work/'断链.json').write_text('{"parts":{"A":{"back":"B"},"B":{"back":"A"}}}')
+    run('check','断链.json',error='.back')
     # Keep the retouched lens while the script moves it and adds a part.
     lens = dict(profile='sphere',radius=.214,height=.212,color='#ADFFFF',align='center')
     (work/'原.json').write_text(json.dumps({'parts':{'镜片':lens}}))

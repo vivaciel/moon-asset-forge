@@ -15,6 +15,19 @@ fn contact_size(b : @forge.Footprint, path : String) -> @forge.Vec raise {
 }
 
 ///|
+fn opposite_face(face : String) -> String {
+  match face {
+    "front" => "back"
+    "back" => "front"
+    "frontTop" => "backTop"
+    "backTop" => "frontTop"
+    "frontBottom" => "backBottom"
+    "backBottom" => "frontBottom"
+    _ => face
+  }
+}
+
+///|
 /// Named sockets take priority. A face is measured in the same bottom-centred
 /// frame as fits_slot. The second result names the mating face on the child.
 fn contact_point(
@@ -31,12 +44,12 @@ fn contact_point(
     "center" => (@forge.vec(0, s.y / 2, 0), "center")
     "left" => (@forge.vec(-s.x / 2, s.y / 2, 0), "right")
     "right" => (@forge.vec(s.x / 2, s.y / 2, 0), "left")
-    "front" => (@forge.vec(0, s.y / 2, s.z / 2), "back")
-    "back" => (@forge.vec(0, s.y / 2, -s.z / 2), "front")
-    "frontTop" => (@forge.vec(0, s.y, s.z / 2), "backTop")
-    "frontBottom" => (@forge.vec(0, 0, s.z / 2), "backBottom")
-    "backTop" => (@forge.vec(0, s.y, -s.z / 2), "frontTop")
-    "backBottom" => (@forge.vec(0, 0, -s.z / 2), "frontBottom")
+    "front" => (@forge.vec(0, s.y / 2, s.z / 2), opposite_face(face))
+    "back" => (@forge.vec(0, s.y / 2, -s.z / 2), opposite_face(face))
+    "frontTop" => (@forge.vec(0, s.y, s.z / 2), opposite_face(face))
+    "frontBottom" => (@forge.vec(0, 0, s.z / 2), opposite_face(face))
+    "backTop" => (@forge.vec(0, s.y, -s.z / 2), opposite_face(face))
+    "backBottom" => (@forge.vec(0, 0, -s.z / 2), opposite_face(face))
     _ =>
       raise @forge.Invalid(
         path +
