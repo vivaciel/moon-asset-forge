@@ -68,7 +68,115 @@ fn copy_example(value : Json) -> Json {
 }
 
 ///|
-/// Reuse a named asset, a generator, or one asset definition, never the
+/// A named definition keeps its dependencies and live refs. A single placed
+/// piece with overrides instead reuses focus and adopt's relative defaults.
+/// Its world position belongs to the old scene, not to the new scatter.
+fn Project::placement_unit(
+  self : Project,
+  source : Json,
+  selected : String?,
+  book : @forge.Catalog,
+) -> (String, Array[Json], Obj) raise {
+  let empty : Obj = Map([])
+  if source is Object(doc) && (doc.contains("assets") || doc.contains("scene")) {
+    if doc.contains("format") && doc.get("format") != Some(1) {
+      raise @forge.Invalid("expected recipe format 1")
+    }
+    if selected is Some(name) {
+      let (defs, about) = selected_definitions(doc, [name])
+      return (name, defs, about)
+    }
+    guard !doc.contains("zones") &&
+      doc.get("scene") is Some(Array([Object(call)])) &&
+      call.get("asset") is Some(String(name)) &&
+      !call.contains("rule") &&
+      !call.contains("slots") &&
+      !call.contains("mount") else {
+      let choices : Array[String] = []
+      if doc.get("assets") is Some(Array(items)) {
+        for item in items {
+          if item is Object(m) && m.get("id") is Some(String(key)) {
+            choices.push(key)
+            if choices.length() == 3 {
+              break
+            }
+          }
+        }
+      }
+      raise @forge.Invalid(
+        "expected one asset definition. 完整配方有多个目标或含排布。加 --asset 选择 assets 中的定义" +
+        (if choices.is_empty() {
+          ""
+        } else {
+          "，例如 " + choices.join("、")
+        }),
+      )
+    }
+    let pristine = !call.contains("override") &&
+      !(doc.get("edits") is Some(Array([_, ..])))
+    if pristine && !(doc.get("refine") is Some(Array([_, ..]))) {
+      let (defs, about) = selected_definitions(doc, [name])
+      return (name, defs, about)
+    }
+    let expanded = self.expand(source)
+    let scene = build(expanded, book)
+    let id = identifier(call, "scene")
+    if pristine {
+      // A paired draft already names the final asset. Retain the live ref.
+      let real = scene.node(id).asset
+      let (defs, about) = selected_definitions(doc, [real])
+      return (real, defs, about)
+    }
+    let spec = obj(scene.focus(expanded, id), "focus", "")
+    let key = str(spec, "asset", "focus")
+    let defs = arr(spec, "assets", "focus").copy()
+    let edits = rebase_edits(arr(spec, "edits", "focus"), id, "unit")
+    for i, item in defs {
+      if item is Object(raw) && raw.get("id") == Some(Json::string(key)) {
+        let root = raw.copy()
+        promote_defaults(root, { "edits": edits }, { "override": spec["patch"] })
+        defs[i] = Json::object(root)
+      }
+    }
+    return (key, defs, empty)
+  }
+  if selected is Some(_) {
+    raise @forge.Invalid("--asset needs --with @recipe.json")
+  }
+  let unit : Json = match source {
+    String(id) if id.contains(":") => { "id": "unit", "ref": id }
+    String(id) => { "id": "unit", "source": id }
+    Object(_) => source
+    _ => raise @forge.Invalid("expected exact asset ID or one asset definition")
+  }
+  (identifier(obj(unit, "asset", ""), "asset"), [unit], empty)
+}
+
+///|
+/// Select a local asset plus dependencies for a standalone placement.
+pub fn Project::piece_example(
+  self : Project,
+  source : Json,
+  book : @forge.Catalog,
+  selected? : String,
+) -> Json raise {
+  let (name, defs, about) = self.placement_unit(source, selected, book)
+  let doc : Obj = {
+    "format": 1,
+    "seed": 42,
+    "assets": defs,
+    "scene": [{ "id": "sample", "asset": name }],
+  }
+  if !about.is_empty() {
+    doc["about"] = Json::object(about)
+  }
+  let result = Json::object(doc)
+  ignore(build(self.expand(result), book))
+  copy_example(result)
+}
+
+///|
+/// Reuse a named asset, a generator, a definition or a recipe piece, never the
 /// example's default object. Return live references after layout validation.
 /// For rectangular rules size is (width, depth), with depth as wall height.
 pub fn Project::example_with(
@@ -77,26 +185,20 @@ pub fn Project::example_with(
   asset : Json,
   book : @forge.Catalog,
   size? : (Double, Double),
+  selected? : String,
 ) -> Json raise {
   let entry = @forge.lookup(book, rule, "show")
   let space = example_space(entry)
-  let unit : Json = match asset {
-    String(id) if id.contains(":") => { "id": "unit", "ref": id }
-    String(id) => { "id": "unit", "source": id }
-    Object(m) if m.contains("assets") || m.contains("scene") =>
-      raise @forge.Invalid(
-        "expected one asset definition. 收到完整配方，请从 assets 数组只取所选一项（保留 id），或使用带版本的项目引用",
-      )
-    Object(_) => asset
-    _ => raise @forge.Invalid("expected exact asset ID or one asset definition")
-  }
-  let name = identifier(obj(unit, "asset", ""), "asset")
+  let (name, defs, about) = self.placement_unit(asset, selected, book)
   let batch : Obj = { "id": "group", "asset": name, "rule": rule }
   let doc : Obj = {
     "format": 1,
     "seed": 42,
-    "assets": [unit],
+    "assets": defs,
     "scene": [Json::object(batch)],
+  }
+  if !about.is_empty() {
+    doc["about"] = Json::object(about)
   }
   let draft = Json::object(doc)
   fn rectangle(width : Double, depth : Double) -> Unit {

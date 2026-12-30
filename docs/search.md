@@ -49,7 +49,9 @@ forge build grove.json grove
 | 分区想法 | `forge search 大地图 分区` | 将 `land --example` 存为 PLAN，用 `land PLAN --preflight` 验证 |
 | 一片松林想换季 | `forge search 给树林换个颜色` | 按 `next` 查卡，确认适用的源版本，再从自己的原稿派生[新副本](style.md) |
 
-已有外部模型时，`--with @FILE` 读取一个 JSON 对象。比如从[外部植被](../examples/vegetation-external.json)的 `assets` 中取出松树那一项，保留 `id`。只交占地和锚点就能取布局。
+[本地新增的组合用法](reuse.md#把自己的物件加进现有场景)支持直接传整份单件稿，多件稿加 `--asset` 选择。
+
+已有外部模型时，`--with @FILE` 也可读取一个 JSON 对象。比如从[外部植被](../examples/vegetation-external.json)的 `assets` 中取出松树那一项，保留 `id`。只交占地和锚点就能取布局。
 
 ```json
 {"id":"unit","external":"game/pine","version":"1","radius":0.52,"anchor":[0,0,0]}

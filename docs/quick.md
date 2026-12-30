@@ -8,6 +8,13 @@
 
 从 `hits` 选一项，按 `provide` 替换 `next` 中用到的值。将数组逐项传给 forge，以 `python3` 开头时直接运行。路径含空格也保留为一个参数。配方存为 FILE，`layout FILE DIR` 只出布局，`build FILE DIR` 同时出 OBJ。每稿用不同目录。`build` 和 `pack` 成功后的 `next` 可直接拿去预览。只要模型就到这里，导出本身无需 Python。
 
+## 把自己的物件加进现有场景
+
+本地新增，以下示意待实跑。每稿用新路径。
+
+- [把一棵树种进已有场景](reuse.md#把自己的物件加进现有场景)　`forge show forge/field@1 --with @tree.json --into room.json --out garden.json`。多件稿加 `--asset 定义名`，整组平移用 `--at X Y Z`。
+- [出图和复用机位](look.md#出图和复用机位)　`forge build garden.json rough --art dusk@1 --render ink@1`。改稿后加 `--compare rough` 同机位对照。只换画面用 `forge build rough/scene.obj other --like rough --render flat@1`。
+
 ## 先占位再换成选好的物件
 
 在项目根执行 `forge search 旅行箱 占位`。将首项的 `next` 输出保存到新文件。

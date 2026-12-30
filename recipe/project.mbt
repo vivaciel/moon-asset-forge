@@ -234,30 +234,12 @@ fn child_assets(m : Obj) -> Array[String] {
 }
 
 ///|
-/// Copy original definitions in source order. Project refs stay live. Validate
-/// the proposed registration on a private index without touching the caller.
-pub fn Project::collect(
-  self : Project,
-  data : Json,
-  scope : String,
+/// Collect and placement examples follow the same local dependencies.
+/// Keep project references live, including every candidate of a mix.
+fn selected_definitions(
+  doc : Obj,
   names : Array[String],
-  book : @forge.Catalog,
-) -> Json raise {
-  if names.is_empty() {
-    raise @forge.Invalid("collect FILE NAMESPACE ASSET [ASSET ...]")
-  }
-  let doc = obj(data, "recipe", "")
-  if doc.get("format") is Some(format) {
-    ignore(@forge.number(format, "recipe.format", 1, 1))
-  }
-  let version = part(
-    if doc.contains("version") {
-      str(doc, "version", "recipe")
-    } else {
-      "1"
-    },
-    "recipe.version",
-  )
+) -> (Array[Json], Obj) raise {
   let all : Map[String, Obj] = Map([])
   for i, item in arr(doc, "assets", "recipe") {
     let at = "assets[\{i}]"
@@ -282,7 +264,6 @@ pub fn Project::collect(
   for name in names {
     include_asset(name, "collect")
   }
-  let roots = queue.length()
   let mut i = 0
   while i < queue.length() {
     let key = queue[i]
@@ -302,6 +283,35 @@ pub fn Project::collect(
       }
     }
   }
+  (defs, metadata)
+}
+
+///|
+/// Copy original definitions in source order. Project refs stay live. Validate
+/// the proposed registration on a private index without touching the caller.
+pub fn Project::collect(
+  self : Project,
+  data : Json,
+  scope : String,
+  names : Array[String],
+  book : @forge.Catalog,
+) -> Json raise {
+  if names.is_empty() {
+    raise @forge.Invalid("collect FILE NAMESPACE ASSET [ASSET ...]")
+  }
+  let doc = obj(data, "recipe", "")
+  if doc.get("format") is Some(format) {
+    ignore(@forge.number(format, "recipe.format", 1, 1))
+  }
+  let version = part(
+    if doc.contains("version") {
+      str(doc, "version", "recipe")
+    } else {
+      "1"
+    },
+    "recipe.version",
+  )
+  let (defs, metadata) = selected_definitions(doc, names)
   let result : Json = {
     "format": 1,
     "seed": 42,
@@ -313,7 +323,7 @@ pub fn Project::collect(
   }
   let trial : Project = { entries: self.entries.copy(), }
   trial.add(result, scope, "collect")
-  for name in queue[:roots] {
+  for name in names {
     ignore(trial.show(scope + ":" + name + "@" + version, book))
   }
   result

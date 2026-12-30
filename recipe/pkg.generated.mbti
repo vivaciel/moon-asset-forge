@@ -86,6 +86,7 @@ pub struct PreservedWorld {
 
 type Project
 pub fn Project::add(Self, @json.Json, String, String) -> Unit raise
+pub fn Project::append_scene(Self, @json.Json, @json.Json, Map[String, @moon_asset_forge.Entry], offset? : @moon_asset_forge.Vec) -> @json.Json raise
 pub fn Project::asset_count(Self) -> Int32
 pub fn Project::capture_recipe(Self, @json.Json, @json.Json, Map[String, @moon_asset_forge.Entry]) -> @json.Json raise
 pub fn Project::capture_world(Self, @json.Json, World, World, (String) -> @json.Json raise, (String) -> @json.Json raise, Map[String, @moon_asset_forge.Entry]) -> @json.Json raise
@@ -94,7 +95,7 @@ pub fn Project::diff_plans(Self, @json.Json, @json.Json, Map[String, @moon_asset
 pub fn Project::discover(Self, String, Map[String, @moon_asset_forge.Entry], kept? : Array[Map[String, @json.Json]], methods? : Array[Map[String, @json.Json]], cards? : Array[Map[String, @json.Json]], offset? : Int32) -> @json.Json raise
 pub fn Project::discover_short(Self, String, Map[String, @moon_asset_forge.Entry], kept? : Array[Map[String, @json.Json]], methods? : Array[Map[String, @json.Json]], cards? : Array[Map[String, @json.Json]], terms? : SearchTerms, section? : String, tools? : Array[String], profiles? : Array[@json.Json], with_asset? : String, offset? : Int32) -> @json.Json raise
 pub fn Project::draft_example(Self, Array[String], Map[String, @moon_asset_forge.Entry]) -> @json.Json raise
-pub fn Project::example_with(Self, String, @json.Json, Map[String, @moon_asset_forge.Entry], size? : (Double, Double)) -> @json.Json raise
+pub fn Project::example_with(Self, String, @json.Json, Map[String, @moon_asset_forge.Entry], size? : (Double, Double), selected? : String) -> @json.Json raise
 pub fn Project::expand(Self, @json.Json) -> @json.Json raise
 pub fn Project::expand_land(Self, @json.Json, Map[String, @moon_asset_forge.Entry]) -> @json.Json raise
 pub fn Project::ground_facts(Self, Array[@json.Json], @json.Json, Map[String, @moon_asset_forge.Entry]) -> @json.Json raise
@@ -105,6 +106,7 @@ pub fn Project::locate_world(Self, World, Map[String, @moon_asset_forge.Entry], 
 pub fn Project::materialize_slots(Self, @json.Json, String, Map[String, @moon_asset_forge.Entry]) -> @json.Json raise
 pub fn Project::mount_facts(Self, Array[@json.Json], @json.Json, Map[String, @moon_asset_forge.Entry]) -> @json.Json raise
 pub fn Project::new() -> Self
+pub fn Project::piece_example(Self, @json.Json, Map[String, @moon_asset_forge.Entry], selected? : String) -> @json.Json raise
 pub fn Project::plan_snapshot(Self, @json.Json, Map[String, @moon_asset_forge.Entry]) -> (@json.Json, WorldPlan, Array[@json.Json]) raise
 pub fn Project::preflight(Self, @json.Json, Map[String, @moon_asset_forge.Entry]) -> @json.Json raise
 pub fn Project::preserve_recipe(Self, @json.Json, @json.Json, Map[String, @moon_asset_forge.Entry]) -> (@json.Json, @json.Json) raise

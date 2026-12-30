@@ -481,7 +481,7 @@ pub fn Project::discover_short(
     },
   }
   if domain == "资产" && total > 0 && groups[0].first.is_unit() {
-    result["hint"] = "要占位用 show ID [ID ...] --draft。yaw 用度。存成 FILE，按需用 guide --short FILE 接着改。"
+    result["hint"] = "占位用 show ID [ID ...] --draft。yaw 用度。show 后加 --out 新稿.json 保存，加入场景再加 --into 原稿。"
   }
   if domain == "工具" && total > 0 && selected is None {
     if [
@@ -493,7 +493,14 @@ pub fn Project::discover_short(
     }
   }
   if selected is Some(_) && total > 0 {
-    result["hint"] = "用 next 校验所选资产并取配方。矩形可追加 --size 宽 深，墙用宽 高。路径改 spaces 里的 points。"
+    result["hint"] = "next 可加 --into 原稿 --out 新稿.json。矩形加 --size 宽 深，墙用宽 高。多件配方加 --asset 定义名。"
+  }
+  if total > 0 && domain == "画风" {
+    result["hint"] = "用 next 看形状取舍。试配色可给 build 或 pack 加 --art ID，光影另选。"
+  } else if total > 0 && domain == "渲染" {
+    result["hint"] = "给 build 或 pack 加 --render ID。可直接用已有 OBJ 或 pack.json。"
+  } else if total > 0 && groups[0].first.kind == "scene" {
+    result["hint"] = "next 接手场景。整份加入已有稿用 show @场景文件 --into 原稿 --out 新稿.json。"
   }
   if alternatives is Some(text) {
     result["otherAssets"] = ["search", "--short", text]

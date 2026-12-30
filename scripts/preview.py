@@ -71,11 +71,12 @@ def raster(points, faces, width, height):
     return z, ids, weights
 
 
-def load(path):
+def load(path, *, quiet=False):
     obj = trimesh.load(path, process=False, force="mesh")
     assert obj.visual.kind == "vertex" and obj.is_winding_consistent
     assert obj.area_faces.min() > 0
-    print(obj.bounds, len(obj.vertices), len(obj.faces))
+    if not quiet:
+        print(obj.bounds, len(obj.vertices), len(obj.faces))
     return obj
 
 
@@ -119,22 +120,37 @@ def render(obj, view, light_view, paint=None, options=None):
     return Image.fromarray(frame).resize((1200, 900), Image.Resampling.LANCZOS)
 
 
-def compare(objects, view, output, paint=None, options=None, *, frame_with=()):
+def compare(objects, view, output, paint=None, options=None, *, frame_with=(),
+            same_look=False, fixed_light=None, capture=None):
     # Fit both the orthographic camera and the shadow map to the same set
     # of vertices. Reference meshes never participate in drawing or shadows.
     points = np.concatenate([obj.vertices for obj in (*objects, *frame_with)])
     camera = frame(points, view["eye"], 4/3)
     camera.update(view)
-    light = frame(points, LIGHT, 1)
-    pictures = [render(obj, camera, light) for obj in objects[:-1]]
-    pictures.append(render(objects[-1], camera, light, paint, options))
+    light = fixed_light or frame(points, LIGHT, 1)
+    if fixed_light is not None:
+        # A newly added object can be off camera but still cast a shadow.
+        # Refit the shadow map for both sides if it no longer covers the mesh.
+        projected = project(points, light, 2048, 2048)[:, :2]
+        if projected.min() < 1 or projected.max() >= 2047:
+            light = frame(points, LIGHT, 1)
+    if capture is not None:
+        capture.update(camera=camera, light=light)
+    pictures = [render(obj, camera, light, paint, options)
+                if same_look or i == len(objects) - 1 else render(obj, camera, light)
+                for i, obj in enumerate(objects)]
     if len(objects) == 1:
-        pictures[0].save(output)
+        image = pictures[0]
     else:
         pair = Image.new("RGB", (2400, 900), (247, 245, 238))
         for i, picture in enumerate(pictures):
             pair.paste(picture, (1200*i, 0))
-        pair.resize((1800, 675), Image.Resampling.LANCZOS).save(output)
+        image = pair.resize((1800, 675), Image.Resampling.LANCZOS)
+    if capture is None:
+        image.save(output)
+    else:
+        with output.open("xb") as stream:
+            image.save(stream, format="PNG")
     return camera
 
 
@@ -162,6 +178,76 @@ def review(folder, views_file=None):
     (folder / "views.json").write_text(json.dumps(actual, indent=2) + "\n", encoding="utf8")
 
 
+def saved_frame(record, key):
+    value = record.get(key)
+    if not isinstance(value, dict) or set(value) != {"eye", "center", "width"}:
+        raise ValueError(f"invalid saved {key}")
+    for field in ("eye", "center"):
+        v = value[field]
+        if (not isinstance(v, list) or len(v) != 3 or
+                any(type(x) not in (int, float) or not np.isfinite(x) for x in v)):
+            raise ValueError(f"invalid saved {key} {field}")
+    unit(value["eye"])
+    width = value["width"]
+    if type(width) not in (float, int) or not np.isfinite(width) or width <= 0:
+        raise ValueError(f"invalid saved {key} width")
+    return value
+
+
+def save_preview(args):
+    """Optional build output. Compare two models under one look, old on the left."""
+    from print_shading import palette, settings
+    dest, record = args.output, args.save_view
+    if (not dest or dest.suffix.lower() != ".png" or record.suffix.lower() != ".json"
+            or args.views or args.path.is_dir()):
+        raise ValueError("--save-view needs an OBJ, --output NEW.png and a new JSON path")
+    for path in (dest, record):
+        if path.exists() or path.is_symlink():
+            raise ValueError(f"choose a new output path: {path}")
+    previous = {}
+    if args.like:
+        previous = json.loads(args.like.read_bytes())
+        if not isinstance(previous, dict) or previous.get("format") != "forge-preview@1":
+            raise ValueError("expected preview.json from a previous build")
+    if previous and args.eye is None:
+        view = saved_frame(previous, "camera")
+        light = saved_frame(previous, "light")
+    else:
+        view = {"eye": args.eye or [0.39, 0.88, 1]}
+        light = None
+
+    def card(name, override):
+        if override is None:
+            value = previous.get(name)
+        elif str(override) == "none":
+            value = None
+        else:
+            value = json.loads(override.read_bytes())
+            if value is None:
+                raise ValueError(f"invalid {name} file")
+        if value is not None and not isinstance(value, dict):
+            raise ValueError(f"invalid {name} card")
+        return value
+
+    art = card("art", args.art)
+    render_card = card("render", args.render)
+    paint = palette(art) if art is not None else None
+    options = settings(render_card) if render_card is not None else None
+    capture = dict(format="forge-preview@1", art=art, render=render_card)
+    inputs = [args.compare, args.path] if args.compare else [args.path]
+    objects = [load(p, quiet=True) for p in inputs]
+    refs = [load(p, quiet=True) for p in args.frame_with or ()]
+    with record.open("x", encoding="utf8") as stream:
+        try:
+            compare(objects, view, dest, paint, options, frame_with=refs,
+                    same_look=True, fixed_light=light, capture=capture)
+            json.dump(capture, stream, ensure_ascii=False, allow_nan=False, indent=2)
+            stream.write("\n")
+        except BaseException:
+            record.unlink(missing_ok=True)
+            raise
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("path", type=Path, help="OBJ file or focus-review directory")
@@ -176,7 +262,17 @@ if __name__ == "__main__":
     parser.add_argument("--views", type=Path, help="reuse a previous review's views.json")
     parser.add_argument("--art", type=Path, help="art profile, e.g. art/apricot@1.json")
     parser.add_argument("--render", type=Path, help="lighting profile, e.g. render/ink@1.json")
+    parser.add_argument("--save-view", type=Path, help="save camera, shadow frame and look; compare models under the same look")
+    parser.add_argument("--like", type=Path, help="reuse a saved preview with --save-view")
     args = parser.parse_args()
+    if args.save_view:
+        try:
+            save_preview(args)
+        except (ValueError, OSError, TypeError, OverflowError, AssertionError, AttributeError) as exc:
+            parser.error(str(exc) or "expected a valid Forge vertex-color OBJ")
+        raise SystemExit(0)
+    if args.like:
+        parser.error("--like requires --save-view NEW.json")
     paint = options = None
     if args.frame_with or args.art or args.render:
         if args.path.is_dir() or not args.output or args.output.suffix.lower() != ".png":

@@ -96,6 +96,7 @@ def main():
     p.add_argument('--branches', type=Path, help='optional branch rule for forge/tree@1.0.0')
     p.add_argument('--keep', action='append', default=[], help='keep original colors of an exact instance or group')
     p.add_argument('-o','--output',type=Path,required=True)
+    p.add_argument('--quiet', action='store_true', help=argparse.SUPPRESS)
     a = p.parse_args()
     if a.output.suffix != '.html':
         p.error('output must be .html')
@@ -108,7 +109,7 @@ def main():
         p.error('use --art or --render rather than prints in a view file')
     if a.keep and not a.art:
         p.error('--keep requires --art')
-    extended = a.art or a.render or a.branches
+    extended = a.art or a.render or a.branches or a.quiet
     if extended and (a.output.exists() or a.output.is_symlink()):
         p.error('choose a new HTML output')
     if a.art or a.render:
@@ -137,7 +138,8 @@ def main():
     a.output.parent.mkdir(parents=True,exist_ok=True)
     with a.output.open('x' if extended else 'w', encoding='utf-8') as out:
         out.write(page)
-    print(a.output,len(page.encode('utf-8')),'bytes')
+    if not a.quiet:
+        print(a.output,len(page.encode('utf-8')),'bytes')
 
 if __name__=='__main__':
     main()

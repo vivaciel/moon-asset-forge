@@ -15,3 +15,7 @@ import {
 supported_targets = "all-wasm-gc"
 
 pkgtype(kind: "executable")
+
+options(
+  "native-stub": [ "preview_native.c" ],
+)

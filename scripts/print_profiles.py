@@ -5,7 +5,12 @@ import re
 
 
 def profile(path, kind, keys):
-    doc = json.loads(path.read_bytes())
+    # Saved previews embed their cards so a later edit or a moved project
+    # cannot silently change an earlier look. Apply the same validation.
+    if isinstance(path, dict):
+        doc, path = path, f"saved {kind}"
+    else:
+        doc = json.loads(path.read_bytes())
     if not isinstance(doc, dict) or doc.get("format") != f"forge-{kind}@1":
         raise ValueError(f"{path}: expected a forge-{kind}@1 profile")
     data = doc.get("palette" if kind == "art" else "settings")

@@ -400,6 +400,27 @@ fn Scene::branches(
 }
 
 ///|
+/// Shared by isolated edits and additions to an existing scene.
+fn Scene::same_instance(
+  self : Scene,
+  prev : Node,
+  next : Scene,
+  n : Node,
+) -> Bool {
+  prev.asset == n.asset &&
+  self.node_source(prev) == next.node_source(n) &&
+  self.overrides.get(n.id) == next.overrides.get(n.id) &&
+  prev.parent == n.parent &&
+  prev.seed == n.seed &&
+  prev.pose == n.pose &&
+  prev.config == n.config &&
+  same_bounds(prev.bounds, n.bounds) &&
+  prev.part.map(p => (p.slot, p.external)) ==
+  n.part.map(p => (p.slot, p.external)) &&
+  prev.part.map(p => p.sockets) == n.part.map(p => p.sockets)
+}
+
+///|
 fn Scene::check_branches(
   self : Scene,
   next : Scene,
@@ -436,18 +457,7 @@ fn Scene::check_branches(
     if updated.contains(n.id) {
       continue
     }
-    guard outside.get(n.id) is Some(prev) &&
-      prev.asset == n.asset &&
-      self.node_source(prev) == next.node_source(n) &&
-      self.overrides.get(n.id) == next.overrides.get(n.id) &&
-      prev.parent == n.parent &&
-      prev.seed == n.seed &&
-      prev.pose == n.pose &&
-      prev.config == n.config &&
-      same_bounds(prev.bounds, n.bounds) &&
-      prev.part.map(p => (p.slot, p.external)) ==
-      n.part.map(p => (p.slot, p.external)) &&
-      prev.part.map(p => p.sockets) == n.part.map(p => p.sockets) else {
+    guard outside.get(n.id) is Some(prev) && self.same_instance(prev, next, n) else {
       raise @forge.Invalid(
         n.id + ": changed outside selection, focus a parent instead",
       )

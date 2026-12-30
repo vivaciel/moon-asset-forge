@@ -43,3 +43,29 @@ look.set(art, render)
 ## 验证
 
 `python3 scripts/sections_test.py` 验证了单件、整组保护与失败路径。可选真实浏览器复测使用能加载 playwright-core 的 Node 和本机 Chrome，CHROME 变量为可执行文件路径。运行 `node scripts/inspector/print_probe.cjs out/cafe-look.html`。探针用双画风、双渲染，在三个机位切换，核对回原稿、选取、绘制统计与窄屏控件。测得的帧间隔受设备、窗口与刷新率影响。
+
+## 出图和复用机位
+
+本地源码新增，已编译，未运行示例或回归测试。在工具仓库根使用 [forge](../SKILL.md)，每次输出到新目录。
+
+```sh
+forge build examples/cafe.json rough --draft --art dusk@1 --render ink@1
+forge build examples/cafe.json fine --compare rough
+forge build fine/scene.obj another --like rough --render flat@1
+```
+
+第一行选择画风和渲染，第二行左边旧稿、右边新稿，第三行沿用相机和配色，只换渲染。也可跳过占位，直接从第二行的配方或已有 OBJ 开始，用 `--preview` 试原色。传入画风、渲染或机位选项即请求预览。无预览选项时，原有导出无需 Python。
+
+| 目的 | 给 `build 输入 新目录` 追加 |
+| --- | --- |
+| 直接看图 | `--preview`。用配方时生成 OBJ 与布局，用已有 OBJ 或构建目录时只写图片和设置 |
+| 试画风或光影 | `--art dusk@1` 或 `--render ink@1`，可单独用，支持项目 ID 或 JSON 文件 |
+| 复用上一稿 | `--like 旧目录` 读取 `preview.json` 里的相机、投影和画法快照。可单项覆盖或用 `--art none`、`--render none` 取消 |
+| 同机位对照 | `--compare 旧构建目录` 自动沿用其中的预览设置，两边用同一套画法。直接给旧 OBJ 则联合取景。显式 `--like` 优先 |
+| 重新构图 | `--eye 0.52 0.78 1` 重定方向并重新取景。固定机位时新加的内容可能在画外 |
+
+静帧写 `preview.png` 和 `preview.json`。设置快照保存画法数据，不用回读旧画风文件。光影范围不足时两侧共同扩大投影范围。只换画面直接传原 OBJ，不会重新计算布局。预览失败时已导出的模型可以继续使用。
+
+**按实例保色或转动查看**　`forge pack examples/cafe.json room --preview --three out/review/three-0.174.0.tgz --art dusk@1 --render ink@1 --keep tables/r1c0/left/seat` 输出 `preview.html`。已有包可以把配方换成 `pack.json`。沿用[交互预览](look.md)的 `--model`、`--views` 和多选画法。`--keep` 只保护底色，需配合 `--art`。可用 `FORGE_THREE` 指定本地归档。
+
+**运行环境**　这条直连预览路径面向 macOS 和 Linux 的 native CLI。它调用工具库原有 Python 脚本。指定解释器用 `FORGE_PYTHON`，未指定时优先用工具仓库的 `out/viewer/bin/python`，其次用 `python3`。静帧需要 [NumPy、Pillow、trimesh](verification.md#独立读取与预览)。工具不下载依赖。也可以保留独立 Python 调用，旧脚本 `--compare` 的原色与上色对照行为不变。

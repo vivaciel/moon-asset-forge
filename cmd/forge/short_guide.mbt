@@ -62,6 +62,9 @@ fn guide_short(file : String?) -> Json raise {
   guard doc is Object(m) else {
     raise @core.Invalid(path + ": expected JSON object")
   }
+  if m.get("format") == Some("forge-preview@1") {
+    return saved_preview_guide(path, None)
+  }
   if m.contains("packVersion") {
     return short_pack(path, doc)
   }
@@ -277,7 +280,7 @@ fn short_obj(obj : String, paired~ : Bool) -> Json {
       "OBJ path only"
     },
     "unchecked": ["layout", "geometry", "Python packages"],
-    "hint": "Forge 顶点色 OBJ。试光用 search --in 渲染。并排看加 --compare 另一稿.obj，分开出图用 --frame-with 统一取景。改形回配方，按 ID 保色用 pack。预览需 NumPy、Pillow、trimesh。",
+    "hint": "也可用 build OBJ 新目录 --preview，试光加 --render ID。改形回配方，按 ID 保色用 pack。预览需 NumPy、Pillow、trimesh。",
     "more": "docs/quick.md",
   }
   obj_preview(card, obj)
@@ -317,6 +320,25 @@ fn short_pack(path : String, doc : Json) -> Json raise {
   }
   pack_preview(card, path)
   Json::object(card)
+}
+
+///|
+fn saved_preview_guide(path : String, model : String?) -> Json {
+  let provide : @core.Params = { "NEW": "新目录" }
+  if model is None {
+    provide["FILE"] = "配方或已有 OBJ"
+  }
+  {
+    "kind": "preview",
+    "status": "output",
+    "currentInput": null,
+    "scope": "preview paths only",
+    "unchecked": ["camera", "profiles", "model"],
+    "next": ["build", model.unwrap_or("FILE"), "NEW", "--like", path],
+    "provide": Json::object(provide),
+    "hint": "复用机位和画法。可另选 --art 或 --render。想改形请传源配方。",
+    "more": "docs/quick.md",
+  }
 }
 
 ///|
@@ -365,7 +387,17 @@ fn short_directory(dir : String, entry? : String) -> Json raise {
         .any(name => @fs.path_exists(base + name)) {
         if (@fs.is_file(base + "layout.json") catch { _ => false }) &&
           (@fs.is_file(obj) catch { _ => false }) {
+          if preview_exists(base + "preview.json") &&
+            preview_exists(base + "preview.png") {
+            return saved_preview_guide(base + "preview.json", Some(obj))
+          }
           return short_obj(obj, paired=true)
+        }
+        if preview_exists(base + "preview.json") &&
+          preview_exists(base + "preview.png") &&
+          !@fs.path_exists(obj) &&
+          !@fs.path_exists(base + "layout.json") {
+          return saved_preview_guide(base + "preview.json", None)
         }
         let manifest = base + "pack.json"
         if (@fs.is_file(manifest) catch { _ => false }) {
@@ -559,8 +591,13 @@ fn short_trial(dir : String) -> Json raise {
 
 ///|
 fn short_script(path : String, fallback : String) -> String {
-  match
-    @env.args()[0].strip_suffix("_build/native/debug/build/cmd/forge/forge.exe") {
+  let exe = @env.args()[0]
+  let built = match
+    exe.strip_suffix("_build/native/debug/build/cmd/forge/forge.exe") {
+    Some(root) => Some(root)
+    None => exe.strip_suffix("_build/native/release/build/cmd/forge/forge.exe")
+  }
+  match built {
     Some(root) if @fs.path_exists(root.to_owned() + path) =>
       root.to_owned() + path
     // A consumer may put the binary beside the supplied scripts.
