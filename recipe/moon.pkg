@@ -1,4 +1,6 @@
 import {
+  "moonbitlang/core/math",
+  "vivaciel/moon_asset_forge/library",
   "vivaciel/moon_asset_forge/library/land",
   "vivaciel/moon_asset_forge" @forge,
 }

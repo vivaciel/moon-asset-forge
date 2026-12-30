@@ -93,6 +93,8 @@ python3 scripts/review.py --keep "$d/check"
 "$forge" find "$d/restored.json" --id knobs/r0c2
 ```
 
-`reapply OLD NEW COPY.json` 仅迁移普通配方显式 `edits`，按 ID 对齐，允许场景数组重排和共享配色变化。要求旧 refine 记录已在新版中，拒绝覆盖矛盾编辑。重建后核对编辑目标的资产、来源、父级、局部与场景变换、种子和显式覆盖。移动、更名、失效时人工复核。该命令只验证布局，不能验证同名同位置仍是同一个业务对象，也不会同步脚本、补齐旧资产或处理世界清单。
+**六盏灯里保留一盏红灯**　用[灯的短稿](quick.md#从几笔轮廓到局部细化)排一圈，`locate 灯阵.json --id group/slot2/灯罩 --params '{"color":"#E03C43"}' --out 红灯.json` 只改单个灯罩。复制红灯稿后改 `parts.灯罩.color` 为蓝色，单件红色覆盖仍优先。脚本若直接从灯阵生成了没有例外的新稿，可用 `reapply 红灯.json 蓝灯.json 合稿.json`。若挂点变化，报错带原对象路径和变动字段，核对新稿里的对应灯罩，再决定是否给它同一处改色。
+
+`reapply OLD NEW COPY.json` 仅迁移短稿和普通配方顶层显式 `edits`，按 ID 对齐，允许场景数组重排和共享配色变化。要求旧 refine 记录已在新版中，拒绝覆盖矛盾编辑。重建后核对编辑目标的资产、来源、父级、局部与场景变换、种子和显式覆盖。移动、更名、失效时人工复核。该命令只验证布局，不能验证同名同位置仍是同一个业务对象，也不会同步脚本、补齐旧资产或处理世界清单。
 
 SDK 可从 `Scene::explain`、`swap`、`check_swap`、`impact` 分别借用查询、构造请求结果、验证和比较。swap 和 reapply 返回待验证数据，宿主须展开引用、按同一目录重建并分别调用 `check_swap` 或 `check_reapplied`。参见 [SDK 测试](../tests/review_test.mbt)、[CLI](../cmd/forge/review.mbt)和[独立读取产物的脚本](../scripts/review.py)。

@@ -64,6 +64,12 @@ forge build fine/scene.obj another --like rough --render flat@1
 | 同机位对照 | `--compare 旧构建目录` 沿用旧预览设置。对比两份模型时两边用同一套画法。直接给旧 OBJ 则联合取景。显式 `--like` 优先 |
 | 重新构图 | `--eye 0.52 0.78 1` 重定方向并重新取景。固定机位时新加的内容可能在画外 |
 
+**只看一件和周围**　普通配方用 `locate 稿.json --id ID --local --out 近看`。可加 `--like 全景目录` 沿用方向和画法。过长的点列只给行数和摘要，`context` 提示挂接位置、至多三个直接挂件和一个同层近邻。近邻按锚点估算。查完整参数可去掉 `--local --out 近看`，不生成网格。
+
+**先看是否值得改形**　用 `build 近看 试光 --compare 近看 --render relief@1` 在同一份 OBJ 上试明暗。要改形，给原来的 `locate 稿.json --id ID --params JSON --out 二稿.json` 追加 `--compare 近看` 可锁定旧画框。移动或改大时再加 `--local`，让两边用同一新画框，尽量纳入改前占位和改后网格。已有全景也可直接 `--local --compare 全景目录`。原稿不变，跟动件看 `moved` 和 `following`。
+
+局部取景仍导出完整场景，保留遮挡和投影。`localBounds` 是当前所选子树的实际网格范围。`visibility` 只看当前稿这个机位，`visible` 表示有可见采样点，`hidden` 时 `occlusion` 给出一个前方物件，`unsampled` 表示采样不足。换个角度可用 `--eye`。
+
 **想让粗模读出厚度**　用 [relief@1](../render/relief@1.json) 看同一粗模的转折。可试 `forge build rough light --compare rough --render relief@1`，画面保持两档明暗，在可见轮廓与明显转折处提亮左上侧、压暗右下侧，不改网格。只有 OBJ 时两处 `rough` 都换成同一个 OBJ 路径。希望边缘更干净可换 `flat@1`。手画局部亮边或需要真实圆角，见[局部细化](quick.md#从几笔轮廓到局部细化)。
 
 项目有 `render/` 时，检索和 `--render ID` 只用这个目录，即使它是空的。项目没有该目录时，源码构建的 CLI 可直接借用工具仓库的渲染卡，无需复制。也可显式传 JSON 文件。画风卡仍只读项目所选的内容。

@@ -100,7 +100,7 @@ fn guide_input(file : String?) -> Json raise {
       "next": ["build", path, "NEW", "--preview"],
       "provide": { "NEW": "新目录" },
       "hint": if m.contains("repeat") {
-        "改 parts 更新整组，改 repeat 调摆法。只改一处用 locate 查 ID。"
+        "改 parts 更新原型，一组用 repeat 里的 override，单件用 locate。"
       } else {
         "直接改 parts。下一稿把 --preview 换成 --compare 旧目录。"
       },

@@ -117,14 +117,20 @@ pub fn Project::materialize_slots(
   book : @forge.Catalog,
 ) -> Json raise {
   let source = obj(input, "slots", "").copy()
-  let scene = arr(source, "scene", "slots").copy()
+  let scene = match source.get("repeat") {
+    Some(value) => repeat_rows(value)
+    None => arr(source, "scene", "slots").copy()
+  }
   let mut found = false
+  let names : Array[String] = []
   fn capture(name : String, plan : SharedSlots) -> Unit raise {
-    if name != batch {
+    names.push(name)
+    if found || (batch != "" && name != batch) {
       return
     }
     for i, row in scene {
-      if row is Object(call) && call.get("id") == Some(Json::string(name)) {
+      if row is Object(call) &&
+        call.get_or_default("id", "group") == Json::string(name) {
         scene[i] = slot_call(
           call,
           plan.slots.map(item => {
@@ -140,11 +146,23 @@ pub fn Project::materialize_slots(
   if source.contains("zones") {
     ignore(self.plan_with_capture(input, book, capture~))
   } else {
-    ignore(assemble(self.expand(input), book, capture~))
+    ignore(assemble(self.expand(self.drawing(input, book)), book, capture~))
   }
-  if !found {
-    raise @forge.Invalid("slots: expected a top-level rule id, got " + batch)
+  if !found || (batch == "" && names.length() != 1) {
+    let hint = if names.is_empty() {
+      "未找到规则。已是 slots 时可直接改点位数组"
+    } else {
+      "用 slots FILE 批次名 选一组，例如 " +
+      names[:names.length().min(3)].to_owned().join("、")
+    }
+    raise @forge.Invalid(
+      "slots: expected a top-level rule id, got " + batch + "。" + hint,
+    )
   }
-  source["scene"] = Json::array(scene)
+  match source.get("repeat") {
+    Some(Array(_)) => source["repeat"] = Json::array(scene)
+    Some(_) => source["repeat"] = scene[0]
+    None => source["scene"] = Json::array(scene)
+  }
   Json::object(source)
 }

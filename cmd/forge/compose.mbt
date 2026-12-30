@@ -37,7 +37,7 @@ fn show_recipe(
   args : ArrayView[String],
   view : Preview?,
 ) -> Unit raise {
-  let usage = "show ID [--params JSON|@FILE] | show ID ... --draft | show RULE --with ID|@FILE [--asset NAME] [--size WIDTH DEPTH] | show @FILE [--asset NAME | --group NAME]. 可加 --into FILE [--at X Y Z 或 部件名.top] --out NEW.json [--preview]"
+  let usage = "show ID [--params JSON|@FILE] | show ID ... --draft | show RULE --with ID|@FILE [--asset NAME] [--size WIDTH DEPTH] | show @FILE [@FILE ...] | show @FILE [--asset NAME | --group NAME]. 可加 --into FILE [--at X Y Z 或 部件名.top] --out NEW.json [--preview]"
   let ids : Array[String] = []
   let mut rest = args
   while rest is [id, .. tail] && !id.has_prefix("--") {
@@ -115,6 +115,8 @@ fn show_recipe(
   let with_asset = flags.get("--with")
   let into = flags.get("--into")
   let out = flags.get("--out")
+  let combine = ids.length() > 1 &&
+    ids.iter().all(id => id.has_prefix("@") && id != "@")
   if (
       draft &&
       (
@@ -127,7 +129,8 @@ fn show_recipe(
       patch is Some(_) &&
       (draft || first.has_prefix("@") || with_asset is Some(_))
     ) ||
-    (!draft && ids.length() != 1) ||
+    (!draft && ids.length() != 1 && !combine) ||
+    (combine && (group is Some(_) || selected is Some(_) || into is Some(_))) ||
     (size is Some(_) && with_asset is None) ||
     ((shift is Some(_) || attach is Some(_)) && into is None) ||
     (
@@ -161,10 +164,22 @@ fn show_recipe(
     @recipe.Project::new()
   }
   let target = match into {
-    Some(file) => Some(recipe_input(read(file), book, project=index))
+    Some(file) => Some(read(file))
     None => None
   }
-  let doc = if draft {
+  let doc = if combine {
+    // Each source stays independently editable. Rebuild in the same order
+    // to retain the destination seed and the existing import namespaces.
+    let mut joined = read_recipe_piece(first[1:].to_owned())
+    for key in ids[1:] {
+      let addition = read_recipe_piece(key[1:].to_owned())
+      joined = index.append_scene(joined, addition, book) catch {
+        @core.Invalid(reason) => raise @core.Invalid(key + " · " + reason)
+        err => raise err
+      }
+    }
+    joined
+  } else if draft {
     index.draft_example(ids, book)
   } else if patch is Some(value) {
     let params = @recipe.shape_params(first, read_params(value))
@@ -200,8 +215,16 @@ fn show_recipe(
     index.example_with(first, asset, book, size?, selected?)
   } else if first.strip_prefix("@") is Some(file) {
     let input = read_piece(file.to_owned(), index, book, group, picks)
-    let source = recipe_input(input, book, project=index)
-    if selected is Some(_) || !(source is Object(m) && m.contains("scene")) {
+    let source = if target is Some(_) &&
+      selected is None &&
+      input is Object(d) &&
+      d.contains("repeat") {
+      input
+    } else {
+      recipe_input(input, book, project=index)
+    }
+    if selected is Some(_) ||
+      !(source is Object(m) && (m.contains("scene") || m.contains("repeat"))) {
       index.piece_example(source, book, selected?)
     } else {
       if group is None &&
@@ -246,15 +269,24 @@ fn show_recipe(
       summary["hint"] = Json::string(
         "用 locate 配方 --children " +
         id +
-        " 找端面和侧边，可分开调色。",
+        " 看各个可调色的面。闭环没有端盖。",
       )
     }
   }
   if target is Some(Object(base)) &&
-    base.get("scene") is Some(Array(old)) &&
     result is Object(current) &&
-    current.get("scene") is Some(Array(rows)) {
-    let start = old.length()
+    current.get_or_default(
+      "scene",
+      current.get_or_default("repeat", Json::null()),
+    )
+    is Array(rows) {
+    let start = match
+      (base.get("scene"), base.get("repeat"), base.get("parts")) {
+      (Some(Array(rows)), _, _) | (_, Some(Array(rows)), _) => rows.length()
+      (_, Some(_), _) => 1
+      (_, _, Some(Object(parts))) => parts.length()
+      _ => 0
+    }
     let end = (start + 3).min(rows.length())
     summary["added"] = Json::number((rows.length() - start).to_double())
     summary["placements"] = Json::array(
@@ -284,8 +316,16 @@ fn show_recipe(
       "已整理为普通组合。用 --with @文件 复用，随机部件按新路径重新取种。"
     }
   }
+  if combine {
+    summary["sources"] = Json::array(ids.map(Json::string))
+    summary["hint"] = "拼装结果为独立副本。改各自原稿后按原顺序重新拼装，整场单件例外用 reapply 迁移。"
+  }
   if result is Object(saved) && saved.contains("repeat") {
-    summary["hint"] = "改 parts 会更新整组。只改其中一件，用 locate 找到它的 ID。"
+    summary["hint"] = if target is Some(_) || combine {
+      "共用一份 parts。新组按首份场景种子和批次 ID 采样，改一组用 override。"
+    } else {
+      "改 parts 更新原型，一组用 repeat 里的 override，单件用 locate。"
+    }
   }
   finish_drawing(book, file, result, summary, view, draft)
   println(Json::object(summary).stringify(escape_slash=false))

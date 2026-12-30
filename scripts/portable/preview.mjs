@@ -160,11 +160,22 @@ function portablePreview(job, picked) {
   function hidden({owners,samples}, ids) {
     const seen = new Set();
     for(const id of ids) if(id>=0) seen.add(owners[id]);
+    if (info.selected) {
+      if ([...seen].some(i=>ranges[i][1]===info.selected)) {
+        info.visibility='visible';
+        return;
+      }
+      info.visibility='unsampled';
+    }
     const groups=new Map();
     let count=0;
     samples.forEach((k,i) => {
       if (k<0 || seen.has(i) || ids[k]<0) return;
       const id=ranges[i][1], behind=ranges[owners[ids[k]]][1];
+      if (info.selected) {
+        if (id!==info.selected) return;
+        info.visibility='hidden';
+      }
       const key=id.replace(/(?:[_/-]-?[0-9]+)+$/, '');
       if (!groups.has(key)) groups.set(key,{count:0,front:new Map()});
       const group=groups.get(key);
@@ -210,6 +221,12 @@ function portablePreview(job, picked) {
   if (fixed && (!previous.camera || !previous.light)) throw Error('缺少机位或光源');
   const eye=eyeIndex<0 ? [.39,.88,1] : flags.slice(eyeIndex+1,eyeIndex+4).map(Number);
   info.camera=frame(objects,eye,4/3,fixed && previous.camera);
+  const detail=flag('detail-view');
+  if (detail) {
+    const {id,center,width}=JSON.parse(detail);
+    info.camera={eye:info.camera.eye,center,width};
+    info.selected=id;
+  }
   info.light=frame(objects,sun,1,fixed && previous.light);
   const size=job.obj ? 1024 : 2048;
   if (fixed && objects.some(obj=>project(obj.points,info.light,size,size)

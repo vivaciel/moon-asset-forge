@@ -59,28 +59,36 @@ fn lathe_bounds(p : @forge.Params) -> @forge.Footprint raise {
 }
 
 ///|
-fn lathe(p : @forge.Params) -> @forge.Mesh raise {
-  let m = @forge.Mesh::new()
-  let rows = profile(p["profile"], "profile")
+/// Use the very same ring vertices for drawing and for lazy attachment.
+fn lathe_vertex(p : @forge.Params) -> (@forge.Vec, Int32) -> @forge.Vec {
   let n = @forge.num(p, "sides").to_int()
   let radius = @forge.num(p, "radius")
   let h = @forge.num(p, "height")
   let cut = @forge.num(p, "cut")
   let ribs = @forge.num(p, "ribs")
   let twist = @forge.num(p, "twist") * TAU / 360
-  let bore = @forge.num(p, "bore") * radius
+  (row, j) => {
+    let turn = TAU * j.to_double() / n.to_double()
+    let r = radius * row.y * (1 - cut * (1 - @math.cos(ribs * turn)) / 2)
+    let angle = turn + twist * row.x
+    @forge.vec(r * @math.cos(angle), h * row.x, r * @math.sin(angle))
+  }
+}
+
+///|
+fn lathe(p : @forge.Params) -> @forge.Mesh raise {
+  let m = @forge.Mesh::new()
+  let rows = profile(p["profile"], "profile")
+  let n = @forge.num(p, "sides").to_int()
+  let h = @forge.num(p, "height")
+  let vertex = lathe_vertex(p)
+  let bore = @forge.num(p, "bore") * @forge.num(p, "radius")
   let c = @forge.color(p, "color")
   let accent = @forge.color(p, "accent")
   for i, row in rows {
     let shade = c.times(1 - row.z).plus(accent.times(row.z))
     for j in 0..<n {
-      let turn = TAU * j.to_double() / n.to_double()
-      let r = radius * row.y * (1 - cut * (1 - @math.cos(ribs * turn)) / 2)
-      let angle = turn + twist * row.x
-      m.vertex(
-        @forge.vec(r * @math.cos(angle), h * row.x, r * @math.sin(angle)),
-        shade,
-      )
+      m.vertex(vertex(row, j), shade)
     }
     if i > 0 {
       for j in 0..<n {
@@ -124,6 +132,93 @@ fn lathe(p : @forge.Params) -> @forge.Mesh raise {
     }
   }
   m
+}
+
+///|
+/// Sample the outer wall at a fraction of a turn (+X towards +Z) and a
+/// fraction of the total height. Only two rings are needed, even for a
+/// fluted or twisted part. No mesh is built during layout.
+pub fn lathe_surface(input : @forge.Params) -> @forge.Surface raise {
+  let p = lathe_entry().resolve(input, "lathe")
+  ignore(lathe_bounds(p))
+  let rows = profile(p["profile"], "profile")
+  let n = @forge.num(p, "sides").to_int()
+  let vertex = lathe_vertex(p)
+  // Surface requests the position and both tangents separately. Reuse
+  // their common intersection within that sample, never across parts.
+  let mut last = None
+  fn hit(u : Double, v : Double) -> (@forge.Vec, @forge.Vec, @forge.Vec) raise {
+    if last is Some((x, y, result)) && u == x && v == y {
+      return result
+    }
+    let mut i = 1
+    while i < rows.length() - 1 && v >= rows[i].x {
+      i += 1
+    }
+    let low = rows[i - 1]
+    let high = rows[i]
+    let t = (v - low.x) / (high.x - low.x)
+    let angle = if u == 1 { 0.0 } else { TAU * u }
+    let dx = @math.cos(angle)
+    let dz = @math.sin(angle)
+    fn side(q : @forge.Vec) -> Double {
+      dx * q.z - dz * q.x
+    }
+    fn slice(a : @forge.Vec, b : @forge.Vec) -> @forge.Vec {
+      a.times(1 - t).plus(b.times(t))
+    }
+    let mut furthest = 0.0
+    let mut chosen = None
+    fn intersect(
+      a : @forge.Vec,
+      b : @forge.Vec,
+      du : @forge.Vec,
+      diagonal : @forge.Vec,
+    ) -> Unit {
+      let left = side(a)
+      let right = side(b)
+      // Half-open segments give one definite face at a crease.
+      guard left <= 0 && right > 0 && side(du) > 0 else { return }
+      let f = -left / (right - left)
+      let point = a.times(1 - f).plus(b.times(f))
+      let r = dx * point.x + dz * point.z
+      guard r > furthest else { return }
+      // Eliminate the azimuthal component of the diagonal. This tangent
+      // rises in the radial plane and lies in the selected triangle.
+      let dv = diagonal.plus(du.times(-side(diagonal) / side(du)))
+      chosen = Some((point, du, dv))
+      furthest = r
+    }
+    let mut a = vertex(low, 0)
+    let mut c = vertex(high, 0)
+    let mut start = slice(a, c)
+    for j in 0..<n {
+      let k = (j + 1) % n
+      let b = vertex(low, k)
+      let d = vertex(high, k)
+      // Mesh.quad(a,c,d,b) splits along a--d. Interpolate on each
+      // triangle, including the final wrap to the first ring vertex.
+      let mid = slice(a, d)
+      let end = slice(b, d)
+      let diagonal = d.plus(a.times(-1))
+      intersect(start, mid, d.plus(c.times(-1)), diagonal)
+      intersect(mid, end, b.plus(a.times(-1)), diagonal)
+      start = end
+      a = b
+      c = d
+    }
+    guard chosen is Some(result) else {
+      raise @forge.Invalid(
+        "旋转体外侧没有可用接点，请调整取样角度或高度",
+      )
+    }
+    last = Some((u, v, result))
+    result
+  }
+  @forge.Surface::new((u, v) => hit(u, v).0, tangents=(u, v) => {
+    let (_, du, dv) = hit(u, v)
+    (du, dv)
+  })
 }
 
 ///|
@@ -183,7 +278,7 @@ fn lathe_entry() -> @forge.Entry {
     id: "forge/lathe@1.0.0",
     purpose: "绕 Y 轴旋转截面，生成车削实体、空心套环或扭纹构件",
     tags: ["旋转体", "lathe", "轮廓", "柱", "球", "环"],
-    contract: "底部中心，按半径排布，分区按实际高度的圆柱包围体检查。截面高度从 0 递增至 1，开孔需要直轴且小于最窄半径。",
+    contract: "底部中心，按半径排布，分区按实际高度的圆柱包围体检查。截面高度从 0 递增至 1，开孔需要直轴且小于最窄半径。外壁挂接用 mount 和 at:[周向比例,高度比例]，从 +X 向 +Z 转，orient 选 surface 可贴合面法向。",
     fields: {
       "radius": @forge.field(
         Numeric(0.001, 100),

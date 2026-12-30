@@ -65,7 +65,7 @@ fn surface_command(
         "start": "forge surface --example > a.json && forge build a.json model",
         "shape": "forge show forge/surface@1",
         "sample": "forge surface a.json roof 0.875 1",
-        "attach": "mount 指同层曲面，at=[u,v]，orient=surface 贴面，upright 沿共同父件 +Y 直立，pin=top 对齐顶面",
+        "attach": "mount 指同层曲面，at=[u,v]。旋转体外壁用[周向比例,高度比例]。orient=surface 贴面，upright 沿共同父件 +Y 直立，pin=top 对齐顶面",
         "batch": "stations 替换 at，可用 {\"count\":[8,4]} 或 [{\"key\":\"east\",\"at\":[0.875,1]}]",
         "override": "命名站点可单独覆盖 orient、offset 或 lift。offset 沿切向 X、法向 Y、正交化的 Z，lift 沿共同父件 +Y",
         "detail": "示例保留瓦片时用 stepsU=16、stepsV=8 或两者的整数倍，让瓦心落在实际网格顶点上",

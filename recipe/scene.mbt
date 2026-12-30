@@ -74,7 +74,12 @@ fn Scene::place_asset(
   let (input, at) = match self.edits.get(id) {
     Some(edit) => {
       if edit.asset != name {
-        raise @forge.Invalid(edit.path + ".asset: target changed " + id)
+        raise @forge.Invalid(
+          edit.path +
+          ".asset: target changed " +
+          id +
+          "，请核对该件的定义名和 edits.asset",
+        )
       }
       validate_patch(
         self.assets,
@@ -126,7 +131,7 @@ fn Scene::place_asset(
     self.end_defaults(id, name)
     return
   }
-  if self.alignments.contains(id) {
+  if self.alignments.get(id) is Some((mode, _)) && mode != "center" {
     raise @forge.Invalid(
       id + ": align requires a component with a path frame provider",
     )
@@ -217,7 +222,12 @@ fn assemble(
   let runtime = @forge.Runtime::new(book, patch=(id, source) => {
     guard edits.get(id) is Some(edit) else { return Map([]) }
     if edit.asset != source {
-      raise @forge.Invalid(edit.path + ".asset: target changed " + id)
+      raise @forge.Invalid(
+        edit.path +
+        ".asset: target changed " +
+        id +
+        "，请核对该件的定义名和 edits.asset",
+      )
     }
     edits.remove(id)
     edit.params
@@ -226,15 +236,19 @@ fn assemble(
   let assets : Map[String, Asset] = Map([])
   for i, j in arr(root, "assets", "recipe") {
     let path = "assets[\{i}]"
-    let definition = drawing_definition(obj(j, path, ""), path)
-    let name = identifier(definition, path)
+    let raw = obj(j, path, "")
+    let name = identifier(raw, path)
+    let definition = drawing_definition(raw, path + " (" + name + ")")
     if definition.contains("childDefaults") {
       defaults[name] = read_defaults(definition, path)
     }
     if assets.contains(name) {
       raise @forge.Invalid(path + ".id: duplicate " + name)
     }
-    assets[name] = read_asset(Json::object(definition), path, book, runtime)
+    assets[name] = read_asset(Json::object(definition), path, book, runtime) catch {
+      @forge.Invalid(msg) => raise @forge.Invalid(name + " · " + msg)
+      err => raise err
+    }
   }
   let state : Map[String, Int32] = Map([])
   for name, a in assets {
@@ -377,7 +391,12 @@ fn assemble(
     }
   }
   for id, edit in scene.edits {
-    raise @forge.Invalid(edit.path + ".id: stale target " + id)
+    raise @forge.Invalid(
+      edit.path +
+      ".id: stale target " +
+      id +
+      "，请核对名称、批次或点位键，在副本中迁移对应 edits",
+    )
   }
   for w in runtime.warnings() {
     scene.warnings.push(w)
@@ -486,15 +505,21 @@ pub fn Scene::count(self : Scene) -> Int32 {
 /// and belong to their recipe call, so a visible rim counts for the whole
 /// shape. Groups themselves contribute no faces. On success the output
 /// array receives (exclusive triangle end, instance ID) in export order.
+/// A focused preview attributes the selected subtree to its root and
+/// identifies nearby occluders down to the individual SDK component.
 pub fn Scene::mesh(
   self : Scene,
   face_ranges? : Array[(Int32, String)],
+  focus? : String,
 ) -> @forge.Mesh raise {
   let result = @forge.Mesh::new()
   let ranges = []
+  let selected = if focus is Some(id) { self.branch(id) } else { Map([]) }
   let mut owner = ""
   for node in self.nodes {
-    if node.invocation is Some(_) {
+    if focus is Some(id) {
+      owner = if selected.contains(node.id) { id } else { node.id }
+    } else if node.invocation is Some(_) {
       owner = node.id
     }
     guard self.geometry(node) is Some((m, anchor)) else { continue }

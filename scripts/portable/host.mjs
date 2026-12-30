@@ -123,7 +123,7 @@ function portableHost({revision, entries}) {
     } else if (command === 'reapply') {
       inputs.add(args[0]);
       inputs.add(args[1]);
-    } else if (['build','check','layout','freeze','locate','find','pack','collect','focus'].includes(command)) {
+    } else if (['build','check','layout','freeze','locate','find','pack','collect','focus','slots','surface','frames','overview'].includes(command)) {
       inputs.add(args[0]);
     } else if (command === 'list' && args.length===2) inputs.add(args[1]);
 

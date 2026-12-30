@@ -125,7 +125,8 @@ fn dispatch(args : Array[String], details : ReplyFile?) -> Unit raise {
       println(report.stringify(escape_slash=false))
     }
     [_, "slots", "--example"] => slots_example(book)
-    [_, "slots", file, batch] => {
+    [_, "slots", file] | [_, "slots", file, _] => {
+      let batch = if args.length() == 4 { args[3] } else { "" }
       let result = discover(missing=[]).materialize_slots(
         read(file),
         batch,
@@ -134,7 +135,7 @@ fn dispatch(args : Array[String], details : ReplyFile?) -> Unit raise {
       println(result.stringify(escape_slash=false))
     }
     [_, "slots", ..] =>
-      raise @core.Invalid("slots --example | slots FILE BATCH")
+      raise @core.Invalid("slots --example | slots FILE [BATCH]")
     [_, "--help"] => {
       println(creation_hint())
       println(

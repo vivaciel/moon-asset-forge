@@ -441,6 +441,9 @@ pub fn Project::locate(
       "hits": page,
     }
     if result is Object(m) {
+      if !narrowing && !members && status == "unique" && zone is None {
+        m["context"] = scene.local_context(hits[0].0.node)
+      }
       if near is Some(_) {
         m["near"] = q["near"]
       }
@@ -509,4 +512,52 @@ pub fn Project::locate(
   } nobreak {
     raise @forge.Invalid("invalid locate scope")
   }
+}
+
+///|
+/// A few layout clues only. Keep them out of saved picks and don't force
+/// geometry just to inspect a part. A nearby anchor implies no constraint.
+fn Scene::local_context(self : Scene, n : Node) -> Json raise {
+  let context : Obj = Map([])
+  if measured_box(n.bounds) is Some(_) {
+    let mut lo = n.world.position
+    let mut hi = lo
+    ignore(
+      footprint_inside(n.world, n.bounds, n.id, v => {
+        lo = @forge.vec(lo.x.min(v.x), lo.y.min(v.y), lo.z.min(v.z))
+        hi = @forge.vec(hi.x.max(v.x), hi.y.max(v.y), hi.z.max(v.z))
+        true
+      }),
+    )
+    context["box"] = [lo.to_json(), hi.to_json()]
+  }
+  if self.mounts.get(n.id) is Some(Object(link)) {
+    context["guide"] = link["guide"]
+    context["at"] = link["at"]
+  }
+  let attached : Array[Json] = []
+  let mut distance = 1.0e30
+  for other in self.nodes {
+    if self.mounts.get(other.id) is Some(Object(link)) &&
+      link.get("guide") == Some(Json::string(n.id)) {
+      if attached.length() < 3 {
+        attached.push(Json::string(other.id))
+      }
+    } else if other.parent == n.parent &&
+      other.id != n.id &&
+      context.get("guide") != Some(Json::string(other.id)) {
+      let d = audit_distance(n.world.position, other.world.position)
+      if d < distance {
+        distance = d
+        context["nearest"] = {
+          "id": other.id,
+          "position": other.world.position.to_json(),
+        }
+      }
+    }
+  }
+  if !attached.is_empty() {
+    context["attached"] = Json::array(attached)
+  }
+  Json::object(context)
 }

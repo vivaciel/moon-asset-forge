@@ -33,10 +33,28 @@ pub fn Project::group_piece(
   if !ids.is_empty() && children.length() != ids.length() {
     raise @forge.Invalid("成组请用原配方中的顶层摆位 ID")
   }
+  // A row of mounted ornaments has no node of its own. Measure and
+  // verify every station but keep the authored row in the new group.
+  let station_rows : Map[String, Bool] = Map([])
+  let selected_ids : Array[String] = []
+  for item in children {
+    let row = obj(item, "scene", "")
+    let key = identifier(row, "scene")
+    if row.contains("mount") && row.contains("stations") {
+      station_rows[key] = true
+    } else {
+      selected_ids.push(key)
+    }
+  }
   let nodes = if ids.is_empty() {
     scene.nodes
   } else {
-    let selected = scene.branches(ids)
+    for station_id, batch in scene.batches {
+      if station_rows.contains(batch) {
+        selected_ids.push(station_id)
+      }
+    }
+    let selected = scene.branches(selected_ids)
     scene.nodes.filter(n => selected.contains(n.id))
   }
   let roots : Map[String, Node] = Map([])
@@ -45,6 +63,14 @@ pub fn Project::group_piece(
   for n in nodes {
     if n.parent is None {
       roots[n.id] = n
+      if scene.batches.get(n.id) is Some(batch) && station_rows.contains(batch) {
+        if roots.get(batch) is Some(other) && other.asset != n.asset {
+          raise @forge.Invalid(
+            batch + ": 多点挂件已分别换型，请拆行后再成组",
+          )
+        }
+        roots[batch] = n
+      }
     }
     if measured_box(n.bounds) is Some(_) {
       ignore(
@@ -67,9 +93,7 @@ pub fn Project::group_piece(
     let id = identifier(row, "scene")
     guard roots.get(id) is Some(n) &&
       row.contains("asset") &&
-      !["rule", "mix", "slots", "follow", "space", "stations"].any(key => {
-        row.contains(key)
-      }) else {
+      !["rule", "mix", "slots", "follow", "space"].any(key => row.contains(key)) else {
       raise @forge.Invalid(
         id +
         ": 请选择独立摆位成组。多件排布可用 show @文件 --asset 定义名",

@@ -4,8 +4,42 @@
 pub fn shape_params(source : String, input : Json) -> Json raise {
   let p = obj(copy_example(input), "--params", "")
   match source {
-    "forge/sweep@1" => sweep_drawing(p)
-    "forge/rounded-box@1" =>
+    "forge/sweep@1" => {
+      if p.get("arc") is Some(arc) {
+        guard arc is Array([r, start, end]) &&
+          !p.contains("path") &&
+          !p.contains("outline") else {
+          raise @forge.Invalid(
+            "arc 用 [半径,起始度数,结束度数]，与 path、outline 选一种",
+          )
+        }
+        let radius = @forge.number(r, "arc.radius", 0.000001, 10000)
+        let a = @forge.number(start, "arc.start", -360, 360)
+        let b = @forge.number(end, "arc.end", -360, 360)
+        let span = b - a
+        guard span != 0 && span.abs() <= 360 else {
+          raise @forge.Invalid(
+            "arc 请沿一个方向画至多一圈，整圈可写 0 到 360",
+          )
+        }
+        let count = (span.abs() / 10).ceil().to_int()
+        let path : Array[Json] = Array::makei(count + 1, i => {
+          let angle = (a + span * i.to_double() / count.to_double()) *
+            0.017453292519943295
+          [radius * @math.cos(angle), radius * @math.sin(angle)]
+        })
+        if span.abs() == 360 {
+          path[count] = path[0]
+        }
+        if !p.contains("steps") && p.get("smooth") != Some(true) {
+          p["steps"] = 1
+        }
+        p.remove("arc")
+        p["path"] = Json::array(path)
+      }
+      sweep_drawing(p)
+    }
+    "forge/rounded-box@1" => {
       if p.get("size") is Some(size) {
         guard size is Array([x, y, z]) &&
           !["width", "height", "depth"].any(k => p.contains(k)) else {
@@ -18,8 +52,42 @@ pub fn shape_params(source : String, input : Json) -> Json raise {
         p["height"] = y
         p["depth"] = z
       }
+      if p.get("bevel") == Some(true) {
+        let edges = ["width", "height", "depth"].map(k => {
+          guard p.get(k) is Some(edge) else {
+            raise @forge.Invalid(
+              "bevel:true 请同时给 size 或完整长宽高",
+            )
+          }
+          @forge.number(edge, k, 0.001, 100)
+        })
+        p["bevel"] = Json::number(
+          (edges[0].min(edges[1]).min(edges[2]) * 0.2).min(10),
+        )
+      }
+    }
     "forge/lathe@1.0.0" =>
-      if p.get("profile") is Some(Array(rows)) {
+      if p.get("profile") == Some("sphere") {
+        // Keep the lathe's nonzero end rings. Explicit height makes an
+        // ellipsoid, otherwise a radius edit updates both dimensions.
+        let radius = @forge.number(value(p, "radius"), "radius", 0.001, 100)
+        if !p.contains("height") {
+          p["height"] = Json::number(2 * radius)
+        }
+        p["profile"] = Json::array(
+          Array::makei(17, i => {
+            let angle = i.to_double() * 3.141592653589793 / 16
+            let y = if i == 0 {
+              0.0
+            } else if i == 16 {
+              1.0
+            } else {
+              (1 - @math.cos(angle)) / 2
+            }
+            [y, @math.sin(angle).max(0.001), 0]
+          }),
+        )
+      } else if p.get("profile") is Some(Array(rows)) {
         p["profile"] = Json::array(
           rows.map(row => {
             match row {
@@ -38,12 +106,16 @@ pub fn shape_params(source : String, input : Json) -> Json raise {
 fn drawing_fields(source : String, fields : Obj) -> Bool {
   match source {
     "forge/sweep@1" =>
-      ["outline", "width", "smooth", "depth"].any(k => fields.contains(k)) ||
+      ["outline", "width", "smooth", "depth", "arc"].any(k => fields.contains(k)) ||
       fields.get("path") is Some(Array([Array([_, _]), ..]))
-    "forge/rounded-box@1" => fields.contains("size")
+    "forge/rounded-box@1" =>
+      fields.contains("size") || fields.get("bevel") == Some(true)
     "forge/lathe@1.0.0" =>
-      fields.get("profile") is Some(Array(rows)) &&
-      rows.any(row => row is Array([_, _]))
+      fields.get("profile") == Some("sphere") ||
+      (
+        fields.get("profile") is Some(Array(rows)) &&
+        rows.any(row => row is Array([_, _]))
+      )
     _ => false
   }
 }
@@ -57,7 +129,13 @@ fn drawing_definition(raw : Obj, at : String) -> Obj raise {
     return raw
   }
   guard drawing_fields(source, fields) ||
-    (source == "forge/sweep@1" && fields.contains("rim")) else {
+    (
+      source == "forge/sweep@1" &&
+      (
+        fields.contains("rim") ||
+        (fields.contains("path") && !fields.contains("up"))
+      )
+    ) else {
     return raw
   }
   let def = raw.copy()
@@ -124,7 +202,10 @@ pub fn recipe_source(input : Json) -> Json raise {
       }
       visited[cursor] = false
       path.push(cursor)
-      if obj(item, cursor, "").get("at") is Some(String(key)) {
+      let current = obj(item, cursor, "")
+      if current.get("mount") is Some(String(guide)) {
+        cursor = guide
+      } else if current.get("at") is Some(String(key)) {
         cursor = contact_key(key).0
       } else {
         break
@@ -148,7 +229,16 @@ pub fn recipe_source(input : Json) -> Json raise {
         fields.remove(key)
       }
     }
-    if call.get("at") is Some(Array(values)) {
+    // lift and stations can also be shape fields. Only take them as
+    // placement options when the author explicitly chose a host.
+    if fields.contains("mount") {
+      for key in ["mount", "orient", "offset", "lift", "stations"] {
+        if fields.get(key) is Some(v) {
+          call[key] = v
+          fields.remove(key)
+        }
+      }
+    } else if call.get("at") is Some(Array(values)) {
       if call.contains("position") {
         raise @forge.Invalid(id + ": position 与坐标 at 重复")
       }
@@ -198,9 +288,12 @@ pub fn recipe_source(input : Json) -> Json raise {
       continue
     }
     if !def.contains("source") && !def.contains("ref") {
-      def["source"] = if p.contains("outline") || p.contains("path") {
+      def["source"] = if p.contains("outline") ||
+        p.contains("path") ||
+        p.contains("arc") {
         "forge/sweep@1"
-      } else if p.contains("profile") {
+      } else if p.contains("profile") ||
+        (p.contains("radius") && p.contains("height")) {
         "forge/lathe@1.0.0"
       } else if p.contains("bevel") {
         "forge/rounded-box@1"
@@ -218,8 +311,9 @@ pub fn recipe_source(input : Json) -> Json raise {
     if def.get("source") == Some("forge/sweep@1") &&
       !call.contains("position") &&
       !call.contains("at") &&
+      !call.contains("mount") &&
       !call.contains("align") &&
-      (p.contains("outline") || p.contains("path")) {
+      (p.contains("outline") || p.contains("path") || p.contains("arc")) {
       call["align"] = "drawing"
     }
     def["params"] = Json::object(p)
@@ -243,6 +337,17 @@ pub fn recipe_source(input : Json) -> Json raise {
 }
 
 ///|
+/// One placement keeps the original shorthand and default ID. In a list
+/// each batch has an authored name, independent of its array index.
+fn repeat_rows(value : Json) -> Array[Json] raise {
+  match value {
+    Array([]) => raise @forge.Invalid("repeat 至少要有一组摆位")
+    Array(items) => items.copy()
+    _ => [value]
+  }
+}
+
+///|
 fn Project::drawing(
   self : Project,
   input : Json,
@@ -255,29 +360,49 @@ fn Project::drawing(
   let prototype = obj(
     data, "sketch", "format seed assets scene repeat spaces edits",
   ).copy()
-  let batch = obj(value, "repeat", "").copy()
-  guard batch.contains("rule") || batch.contains("slots") else {
-    raise @forge.Invalid("repeat 需要 rule 或 slots")
-  }
+  let batches = repeat_rows(value)
   prototype.remove("repeat")
   prototype.remove("spaces")
   prototype.remove("edits")
-  // Explicit edits made before placement are defaults of the prototype.
-  // Subsequent edits live on the outer recipe at their full instance paths.
-  if batch.get("edits") is Some(edits) {
-    prototype["edits"] = edits
-    batch.remove("edits")
+  // Pre-placement edits belong to the definition. Later exceptions use
+  // the full instance path on the outside of the drawing.
+  // Only one copy of a shared set of prototype edits is necessary.
+  for item in batches {
+    if item is Object(row) && row.get("edits") is Some(edits) {
+      if prototype.get("edits") is Some(previous) && previous != edits {
+        raise @forge.Invalid(
+          identifier(row, "repeat") +
+          ": repeat 共用同一原型和原型编辑。单组用 override，单件用顶层 edits",
+        )
+      }
+      prototype["edits"] = edits
+    }
   }
   let (name, defs, _) = self.drawing_unit(Json::object(prototype), book)
-  batch["id"] = batch.get_or_default("id", "group")
-  if batch.contains("asset") {
-    raise @forge.Invalid("repeat 直接复用 parts，无需指定 asset")
+  for i, item in batches {
+    let batch = obj(item, "repeat", "").copy()
+    if batches.length() == 1 {
+      batch["id"] = batch.get_or_default("id", "group")
+    } else if !batch.contains("id") {
+      raise @forge.Invalid("repeat[\{i}] 请给每组取一个固定的 id")
+    }
+    let id = identifier(batch, "repeat")
+    guard batch.contains("rule") || batch.contains("slots") else {
+      raise @forge.Invalid(id + ": repeat 需要 rule 或 slots")
+    }
+    if batch.contains("asset") {
+      raise @forge.Invalid(
+        id + ": repeat 直接复用 parts，无需指定 asset",
+      )
+    }
+    batch.remove("edits")
+    batch["asset"] = Json::string(name)
+    batches[i] = Json::object(batch)
   }
-  batch["asset"] = Json::string(name)
   let out = doc.copy()
   out.remove("repeat")
   out["assets"] = Json::array(defs)
-  out["scene"] = [Json::object(batch)]
+  out["scene"] = Json::array(batches)
   Json::object(out)
 }
 
@@ -332,9 +457,13 @@ fn Scene::edit_drawing(
         id + "." + key + ": 已有实例覆盖，请改草稿的 edits",
       )
     }
-    if nested.contains(key) {
+    if item.contains("mount") &&
+      ["at", "orient", "offset", "lift", "pin"].contains(key) {
+      part[key] = value
+    } else if nested.contains(key) {
       nested[key] = value
     } else if key == "position" &&
+      !item.contains("mount") &&
       item.get("at") is Some(Array(_)) &&
       !delta.contains("at") {
       part["at"] = value

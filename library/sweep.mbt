@@ -20,7 +20,9 @@ fn check_section(points : Array[@forge.Vec], path : String) -> Unit raise {
     let b = points[(i + 1) % n]
     area += a.x * b.y - a.y * b.x
     if signed_turn(a, b, points[(i + 2) % n]).abs() < 1.0e-12 {
-      raise @forge.Invalid(path + ": duplicate or collinear neighbours")
+      raise @forge.Invalid(
+        "\{path}[\{(i + 1) % n}]: duplicate or collinear neighbours",
+      )
     }
     for j in (i + 2)..<n {
       if i == 0 && j == n - 1 {
@@ -34,7 +36,9 @@ fn check_section(points : Array[@forge.Vec], path : String) -> Unit raise {
         c.y.max(d.y) >= a.y.min(b.y) &&
         signed_turn(a, b, c) * signed_turn(a, b, d) <= 0 &&
         signed_turn(c, d, a) * signed_turn(c, d, b) <= 0 {
-        raise @forge.Invalid(path + ": self-intersecting section")
+        raise @forge.Invalid(
+          "\{path}: self-intersecting section, edges \{i} and \{j}",
+        )
       }
     }
   }
@@ -177,8 +181,16 @@ fn sweep_path(v : Json, path : String) -> Array[@forge.Vec] raise {
   guard v is Array(points) && points.length() >= 2 && points.length() <= 257 else {
     raise @forge.Invalid(path + ": expected 2..257 points")
   }
-  let result = points.map(p => @forge.vector(p, path, -10000, 10000))
-  ignore(@forge.Polyline::new(result))
+  let result = Array::makei(points.length(), i => {
+    @forge.vector(points[i], "\{path}[\{i}]", -10000, 10000)
+  })
+  ignore(@forge.Polyline::new(result)) catch {
+    @forge.Invalid(msg) =>
+      raise @forge.Invalid(
+        path + ": " + msg + "，请检查相邻点是否重合",
+      )
+    err => raise err
+  }
   result
 }
 
@@ -192,10 +204,15 @@ fn bands(v : Json, path : String) -> Array[String] raise {
 
 ///|
 fn regions(p : @forge.Params) -> Array[String] raise {
-  let keys = ["face"]
+  // Closed ropes have only longitudinal bands. A side can still be named face.
+  let looped = p["path"] is Array(points) &&
+    points.length() >= 2 &&
+    points[0] == points[points.length() - 1]
+  let keys = if looped { [] } else { ["face"] }
   let names = bands(p["bands"], "bands")
   if names.is_empty() {
-    return ["face", "rim"]
+    keys.push("rim")
+    return keys
   }
   for key in names {
     if !keys.contains(key) {
@@ -229,12 +246,13 @@ fn mix_point(a : @forge.Vec, b : @forge.Vec, t : Double) -> @forge.Vec {
 
 ///|
 /// Subdivide each control segment independently, then insert the requested
-/// sections in order of sampled arc length. A station never gets skipped.
+/// sections in order of sampled arc length. Carry the 1-based input segment
+/// through station insertion so a failed sample can point back to the drawing.
 fn sampled_path(
   p : @forge.Params,
   levels : Array[Station],
   n : Int32,
-) -> Array[(@forge.Vec, Double, @forge.Vec)] raise {
+) -> Array[(@forge.Vec, Double, @forge.Vec, Int32)] raise {
   let path = sweep_path(p["path"], "path")
   let cubic = p["bezier"] == true
   let step = @forge.num(p, "steps").to_int()
@@ -248,8 +266,11 @@ fn sampled_path(
   if step * count + 1 > 2049 || (step * count + levels.length() - 1) * n > 32768 {
     raise @forge.Invalid("sweep: sample budget exceeded")
   }
-  if path[0] == path[path.length() - 1] {
-    raise @forge.Invalid("path: expected open path with distinct endpoints")
+  let looped = path[0] == path[path.length() - 1]
+  if looped && (step * count < 3 || path.length() < 4) {
+    raise @forge.Invalid(
+      "path: expected open path with distinct endpoints or a loop with at least 3 segments。闭环请写三个以上不同点后回到首点，曲线可增加 steps",
+    )
   }
   let raw = [path[0]]
   let tangents : Array[@forge.Vec] = [path[1].plus(path[0].times(-1)).unit()]
@@ -259,7 +280,9 @@ fn sampled_path(
     if i > 0 {
       let k = tangents.length() - 1
       if sweep_dot(tangents[k], forward) < -0.999999 {
-        raise @forge.Invalid("path: reversal at control point \{a}")
+        raise @forge.Invalid(
+          "path: reversal at control point \{a}，第 \{i + 1} 段不能原路折返",
+        )
       }
       tangents[k] = tangents[k].plus(forward).unit()
     }
@@ -271,7 +294,14 @@ fn sampled_path(
         let z = mix_point(path[a + 2], path[a + 3], t)
         let l = mix_point(x, y, t)
         let r = mix_point(y, z, t)
-        tangents.push(r.plus(l.times(-1)).unit())
+        let tangent = r.plus(l.times(-1)).unit() catch {
+            @forge.Invalid(_) =>
+              raise @forge.Invalid(
+                "path[\{a}..\{a + 3}]: 第 \{j} 个采样处切向为零，请调整贝塞尔控制点",
+              )
+            err => raise err
+          }
+        tangents.push(tangent)
         raw.push(mix_point(l, r, t))
       } else {
         raw.push(mix_point(path[a], path[a + 1], t))
@@ -279,35 +309,49 @@ fn sampled_path(
       }
     }
   }
+  if looped {
+    let last = tangents.length() - 1
+    if sweep_dot(tangents[last], tangents[0]) < -0.999999 {
+      raise @forge.Invalid(
+        "path[0]: reversal at seam，闭环不能在首点原路折返",
+      )
+    }
+    tangents[0] = tangents[last].plus(tangents[0]).unit()
+    tangents[last] = tangents[0]
+  }
   let total = @forge.Polyline::new(raw).length()
-  let out = [(raw[0], 0.0, tangents[0])]
+  let out = [(raw[0], 0.0, tangents[0], 1)]
   let mut next = 1
   let mut dist = 0.0
   for i in 1..<raw.length() {
+    let segment = (i - 1) / step + 1
     let delta = raw[i].plus(raw[i - 1].times(-1))
     let last = dist
     dist += sweep_dot(delta, delta).sqrt()
     let end = if i == raw.length() - 1 { 1.0 } else { dist / total }
     if i < raw.length() - 1 && end >= 1.0 - 1.0e-10 {
-      raise @forge.Invalid("path: final segment too short for path length")
+      raise @forge.Invalid(
+        "path 第 \{segment} 段: final segment too short for path length at sample \{i}",
+      )
     }
     while next < levels.length() - 1 && levels[next].at < end - 1.0e-10 {
       let at = levels[next].at
       let t = (at * total - last) / (dist - last)
-      out.push(
-        (
-          mix_point(raw[i - 1], raw[i], t),
-          at,
-          mix_point(tangents[i - 1], tangents[i], t).unit(),
-        ),
-      )
+      let direction = mix_point(tangents[i - 1], tangents[i], t).unit() catch {
+        @forge.Invalid(_) =>
+          raise @forge.Invalid(
+            "path 第 \{segment} 段: stations[\{next}] 处切向为零，请调整路径或增加 steps",
+          )
+        err => raise err
+      }
+      out.push((mix_point(raw[i - 1], raw[i], t), at, direction, segment))
       next += 1
     }
     if (levels[next].at - end).abs() <= 1.0e-10 {
-      out.push((raw[i], levels[next].at, tangents[i]))
+      out.push((raw[i], levels[next].at, tangents[i], segment))
       next += 1
     } else {
-      out.push((raw[i], end, tangents[i]))
+      out.push((raw[i], end, tangents[i], segment))
     }
   }
   out
@@ -344,10 +388,26 @@ priv struct Sweep {
   edges : Array[String]
   origin : @forge.Vec
   bounds : @forge.Footprint
+  looped : Bool
+  twist : Double
 }
 
 ///|
-fn sweep_guide(p : @forge.Params) -> Sweep raise {
+fn turn_section(
+  u : @forge.Vec,
+  v : @forge.Vec,
+  angle : Double,
+) -> (@forge.Vec, @forge.Vec) {
+  if angle == 0 {
+    return (u, v)
+  }
+  let s = @math.sin(angle)
+  let c = @math.cos(angle)
+  (u.times(c).plus(v.times(s)), v.times(c).plus(u.times(-s)))
+}
+
+///|
+fn sweep_guide(p : @forge.Params, auto_up~ : Bool = false) -> Sweep raise {
   let shapes = sections(p["profiles"], "profiles")
   let levels = stations(p["stations"], "stations")
   let scaled = levels.map(s => {
@@ -369,31 +429,44 @@ fn sweep_guide(p : @forge.Params) -> Sweep raise {
     raise @forge.Invalid("bands: expected one name per edge")
   }
   let samples = sampled_path(p, levels, n)
+  let last = samples.length() - 1
+  let looped = samples[0].0 == samples[last].0
+  if looped && scaled[0] != scaled[scaled.length() - 1] {
+    raise @forge.Invalid(
+      "stations[0] 与 stations[\{levels.length() - 1}] 的缩放后截面不一致，闭合路径的首尾线宽和形状必须相同",
+    )
+  }
   let directions = Array::makei(samples.length() - 1, i => {
     samples[i + 1].0.plus(samples[i].0.times(-1)).unit()
   })
   let mut axis = samples[0].2
   let mut v = @forge.vector(p["up"], "up", -10000, 10000)
   if sweep_dot(sweep_cross(v, axis), sweep_cross(v, axis)) < 1.0e-18 {
-    raise @forge.Invalid("up: cannot be zero or parallel to initial path")
+    guard auto_up else {
+      raise @forge.Invalid(
+        "up: cannot be zero or parallel to initial path。请移除 up 或指定不平行于 path[0] 切向的非零向量",
+      )
+    }
+    v = @forge.vec(0, 0, 1)
   }
   let frames : Array[Bend] = []
-  let mut lo = @forge.vec(1.0e12, 1.0e12, 1.0e12)
-  let mut hi = lo.times(-1)
   let mut level = 0
-  let mut previous : Array[@forge.Vec] = []
   for i, sample in samples {
-    let (point, at, z) = sample
+    let (point, at, z, segment) = sample
     let before = directions[(i - 1).max(0)]
     let after = directions[i.min(directions.length() - 1)]
     if sweep_dot(before, z) <= 1.0e-8 || sweep_dot(after, z) <= 1.0e-8 {
-      raise @forge.Invalid("path: reversal at sample \{i}")
+      raise @forge.Invalid(
+        "path 第 \{segment} 段: reversal at sample \{i}，请检查折返点或增加 steps",
+      )
     }
     // Parallel transport by the shortest rotation between two tangents.
     let k = sweep_cross(axis, z)
     let denom = 1.0 + sweep_dot(axis, z)
     if denom <= 1.0e-8 {
-      raise @forge.Invalid("path: ambiguous tangent at sample \{i}")
+      raise @forge.Invalid(
+        "path 第 \{segment} 段: ambiguous tangent at sample \{i}，请调整转折点",
+      )
     }
     let a = sweep_cross(k, v)
     v = v.plus(a).plus(sweep_cross(k, a).times(1 / denom))
@@ -404,7 +477,7 @@ fn sweep_guide(p : @forge.Params) -> Sweep raise {
       level += 1
     }
     let t = (at - levels[level].at) / (levels[level + 1].at - levels[level].at)
-    let frame : Bend = {
+    frames.push({
       fraction: at,
       p: point,
       u,
@@ -412,33 +485,55 @@ fn sweep_guide(p : @forge.Params) -> Sweep raise {
       left: scaled[level],
       right: scaled[level + 1],
       t,
+    })
+  }
+  // A transported frame can return to the same point and tangent with a
+  // different roll. Spread the shortest correction over travelled distance.
+  let twist = if looped {
+    let a = frames[last].v
+    let b = frames[0].v
+    @math.atan2(sweep_dot(axis, sweep_cross(a, b)), sweep_dot(a, b))
+  } else {
+    0.0
+  }
+  let mut lo = @forge.vec(1.0e12, 1.0e12, 1.0e12)
+  let mut hi = lo.times(-1)
+  let mut previous : Array[@forge.Vec] = []
+  for i in 0..<=last {
+    if looped && i == last {
+      frames[i] = { ..frames[0], fraction: 1.0, }
+    } else if twist != 0 {
+      let f = frames[i]
+      let (u, v) = turn_section(f.u, f.v, f.fraction * twist)
+      frames[i] = { ..f, u, v, }
     }
+    let frame = frames[i]
     let ring = frame.section()
     check_section(ring, "loft sample \{i}")
-    if i > 0 && frames[i - 1].t != t {
+    if i > 0 && frames[i - 1].t != frame.t {
       let prior = frames[i - 1].section()
       check_section(
         Array::makei(n, j => mix_point(prior[j], ring[j], 0.5)),
-        "loft between samples",
+        "loft between samples \{i - 1} and \{i}",
       )
     }
     let current = ring.map(q => frame.point(q))
+    let before = directions[(i - 1).max(0)]
     for j, x in current {
       if i > 0 && sweep_dot(x.plus(previous[j].times(-1)), before) <= 1.0e-10 {
         raise @forge.Invalid(
-          "sweep folds at sample \{i}: reduce section or soften path",
+          "sweep folds at sample \{i}, vertex \{j}。path 第 \{samples[i].3} 段请减小截面或放缓拐弯",
         )
       }
       lo = @forge.vec(lo.x.min(x.x), lo.y.min(x.y), lo.z.min(x.z))
       hi = @forge.vec(hi.x.max(x.x), hi.y.max(x.y), hi.z.max(x.z))
     }
-    frames.push(frame)
     previous = current
   }
   let bounds = @forge.footprint(size=hi.plus(lo.times(-1)))
   bounds.check("sweep")
   let origin = @forge.vec((hi.x + lo.x) / 2, lo.y, (hi.z + lo.z) / 2)
-  { frames, edges, bounds, origin, }
+  { frames, edges, bounds, origin, looped, twist, }
 }
 
 ///|
@@ -450,21 +545,33 @@ fn Sweep::mesh(
   let mesh = @forge.Mesh::new()
   let n = self.edges.length()
   let mut last = []
+  let mut first = []
   for i, frame in self.frames {
-    let cap = (i == 0 || i == self.frames.length() - 1) &&
+    let cap = !self.looped &&
+      (i == 0 || i == self.frames.length() - 1) &&
       (region is None || region == Some("face"))
     let section = frame.section()
-    let ring = Array::makei(n, j => {
-      if !cap &&
-        region is Some(key) &&
-        self.edges[j] != key &&
-        self.edges[(j + n - 1) % n] != key {
-        -1
-      } else {
-        mesh.vertex(frame.point(section[j]).plus(self.origin.times(-1)), color)
-        mesh.vertices.length() - 1
-      }
-    })
+    let ring = if self.looped && i == self.frames.length() - 1 {
+      first
+    } else {
+      Array::makei(n, j => {
+        if !cap &&
+          region is Some(key) &&
+          self.edges[j] != key &&
+          self.edges[(j + n - 1) % n] != key {
+          -1
+        } else {
+          mesh.vertex(
+            frame.point(section[j]).plus(self.origin.times(-1)),
+            color,
+          )
+          mesh.vertices.length() - 1
+        }
+      })
+    }
+    if i == 0 {
+      first = ring
+    }
     if i > 0 {
       for j, slot in self.edges {
         if region is Some(key) && key != slot {
@@ -547,7 +654,7 @@ fn sweep_entry() -> @forge.Entry {
       "扫掠", "放样", "轮廓", "截面", "曲线", "材质", "sweep", "loft",
       "贝塞尔", "沿程装配", "枝条", "弯管", "导轨", "mount",
     ],
-    contract: "等顶点数逆时针截面，按采样弧长放样，矩形底面中心。子件 face 与 rim，可用 bands 自定义。",
+    contract: "等顶点数逆时针截面，按采样弧长放样，矩形底面中心。末点重复首点可闭环，闭环无端盖。侧边默认为 rim，可用 bands 自定义。",
     fields: {
       "profiles": @forge.field(
         Structured("{name:[[u,v],...]}", (j, at) => ignore(sections(j, at))),
@@ -564,7 +671,7 @@ fn sweep_entry() -> @forge.Entry {
       "path": @forge.field(
         Structured("[[x,y,z],...]", (j, at) => ignore(sweep_path(j, at))),
         [[0, 0, 0], [0, 0, 1]],
-        "2..257 个局部坐标，折线或三次贝塞尔控制点",
+        "2..257 个局部坐标，折线或三次贝塞尔控制点。闭环首尾点、截面及线宽相同",
       ),
       "bezier": @forge.field(
         Flag,
@@ -628,7 +735,7 @@ pub fn sweep(
   stations~ : Array[(Double, String, Double)],
   steps~ : Int32 = 8,
   bezier~ : Bool = false,
-  up~ : @forge.Vec = @forge.vec(0, 1, 0),
+  up? : @forge.Vec,
   bands~ : Array[String] = [],
   color~ : @forge.Vec = @forge.vec(255, 255, 255),
   region? : String,
@@ -641,14 +748,16 @@ pub fn sweep(
     "path": path.map(v => v.to_json()),
     "steps": steps,
     "bezier": bezier,
-    "up": up.to_json(),
     "bands": bands,
     "color": color.to_json(),
+  }
+  if up is Some(v) {
+    p["up"] = v.to_json()
   }
   let args = sweep_entry().resolve(p, "sweep")
   let keys = regions(args)
   if region is Some(key) && !keys.contains(key) {
     raise @forge.Invalid("unknown sweep region " + key)
   }
-  sweep_guide(args).mesh(color, region)
+  sweep_guide(args, auto_up=up is None).mesh(color, region)
 }

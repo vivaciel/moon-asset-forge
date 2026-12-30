@@ -55,6 +55,9 @@ fn locate_help() -> Unit {
   println(
     "locate 配方 部位名 --params JSON|@文件 --out 新稿.json 只改唯一命中的一件，加 --preview 或 --compare 旧目录 看图",
   )
+  println(
+    "locate 配方 --id ID --local --out 新目录 看这件和周围。改件时加 --local --compare 旧目录 局部对照。",
+  )
   println("locate FILE --check-set SET 只读复验整批选择")
   println("try-edit PICK.json '{\"color\":[10,60,90]}' WORK 先预览")
   println(
@@ -334,10 +337,13 @@ fn locate(
   }
   let edit = options.get("--params")
   let output = options.get("--out")
+  let closeup = view is Some(request) && request.closeup
   if edit is Some(_) || output is Some(_) {
-    guard edit is Some(_) &&
-      output is Some(path) &&
-      path.has_suffix(".json") &&
+    guard output is Some(path) &&
+      (
+        (edit is Some(_) && path.has_suffix(".json")) ||
+        (closeup && edit is None)
+      ) &&
       !options.contains("--save") &&
       !options.contains("--save-set") &&
       !options.contains("--zone") &&
@@ -376,30 +382,62 @@ fn locate(
     options.get("--zone"),
     options.get("--labels"),
     Json::object(q),
-    dest is Some(_) || edit is Some(_),
+    dest is Some(_) || output is Some(_),
     members~,
   )
-  if edit is Some(value) && output is Some(copy) {
+  if output is Some(copy) {
     guard found.result is Object(r) && r.get("zone") is Some(Null) else {
       raise @core.Invalid("分区世界请用 --save 和 try-edit")
     }
     if found.selection is Some(original) &&
-      r.get("hits") is Some(Array([Object(hit)])) {
-      let report = edit_one(book, original, hit, read_params(value), copy, view)
-      reply(report, details)
+      r.get("hits") is Some(Array([Object(hit)])) &&
+      hit.get("id") is Some(String(id)) {
+      let context = r.get_or_default("context", Json::empty_object())
+      let view = if view is Some(req) && req.closeup {
+        Some({ ..req, target: Some((id, context)), })
+      } else {
+        view
+      }
+      if edit is Some(value) {
+        reply(
+          edit_one(book, original, hit, read_params(value), copy, view),
+          details,
+        )
+        return
+      }
+      let report = export_scene(
+        "build",
+        file,
+        copy,
+        original.expanded,
+        false,
+        view,
+        original.scene,
+      )
+      preview_summary(r, report, copy)
+      r["geometry"] = true
+      r["hint"] = Json::string(
+        "改件时加 --compare " +
+        copy +
+        " 沿用这个局部机位。去掉 --local 和 --out 可查完整参数。",
+      )
+      // Keep expanded curves and long profiles out of a visual check.
+      // Leave ordinary locate and saved patch templates untouched.
+      reply(compact_reply(found.result), details)
       return
-    }
-    r["saved"] = Json::null()
-    if !r.contains("hint") {
-      r["hint"] = match r.get("status") {
-        Some(String("external")) =>
-          "外部模型请改原始资产，未写文件。"
-        Some(String("stale")) =>
-          "标签已过期，未写文件。请用 --id 指定目标。"
-        Some(String("none")) =>
-          "没有命中，未写文件。试物件名、零件名或 --id。"
-        _ =>
-          "没有唯一命中，未写文件。加 --in 缩小范围或改用 --id。"
+    } else {
+      r["saved"] = Json::null()
+      if !r.contains("hint") {
+        r["hint"] = match r.get("status") {
+          Some(String("external")) =>
+            "外部模型请改原始资产，未写文件。"
+          Some(String("stale")) =>
+            "标签已过期，未写文件。请用 --id 指定目标。"
+          Some(String("none")) =>
+            "没有命中，未写文件。试物件名、零件名或 --id。"
+          _ =>
+            "没有唯一命中，未写文件。加 --in 缩小范围或改用 --id。"
+        }
       }
     }
   }
@@ -419,6 +457,8 @@ fn locate(
     r.get("zone") is Some(Null) &&
     !r.contains("hint") {
     match r.get("status") {
+      Some(String("unique")) if q.contains("id") =>
+        r["hint"] = "看这件和周围可加 --local --out 新目录。"
       Some(String("multiple")) =>
         r["hint"] = "加 --in 区域或父件名 缩小范围，或用 --id 精确查看。edited 为 true 表示已有单件修改。"
       Some(String("none")) if !q.contains("id") =>

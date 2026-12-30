@@ -107,18 +107,28 @@ def face_probe(ranges, count):
     return np.repeat(np.arange(len(ranges), dtype=np.int32), lengths), [None] * len(ranges)
 
 
-def hidden_samples(probe, ids, ranges):
+def hidden_samples(probe, ids, ranges, capture=None):
     # The last bin absorbs the -1 background. Offscreen and subpixel
     # geometry without a sample is not evidence of occlusion.
     owners, samples = probe
     visible = np.zeros(len(owners) + 1, dtype=bool)
     visible[ids] = True
     seen = set(np.unique(owners[visible[:-1]]))
+    selected = capture.get("selected") if capture is not None else None
+    if selected is not None:
+        if any(ranges[i][1] == selected for i in seen):
+            capture["visibility"] = "visible"
+            return None
+        capture["visibility"] = "unsampled"
     groups = {}
     for i, point in enumerate(samples):
         if point is None or i in seen or ids[point] < 0:
             continue
         name = ranges[i][1]
+        if selected is not None:
+            if name != selected:
+                continue
+            capture["visibility"] = "hidden"
         # Only group the displayed examples, never merge the actual masks.
         # Numbered copies can sit behind several different surfaces.
         family = re.sub(r"(?:[_/-]-?[0-9]+)+$", "", name)
@@ -145,7 +155,7 @@ def render(obj, view, light_view, paint=None, options=None, *, ranges=None, capt
     probe = face_probe(ranges, len(faces)) if ranges is not None else None
     depth, ids, weights = raster(camera, faces, width, height, probe=probe)
     if probe is not None and capture is not None:
-        summary = hidden_samples(probe, ids, ranges)
+        summary = hidden_samples(probe, ids, ranges, capture)
         if summary:
             capture["occlusion"] = summary
     frame = np.full((height, width, 3), [247, 245, 238], dtype=np.uint8)
@@ -298,6 +308,10 @@ def save_preview(args):
     paint = palette(art) if art is not None else None
     options = settings(render_card) if render_card is not None else None
     capture = dict(format="forge-preview@1", art=art, render=render_card)
+    if args.detail_view:
+        detail = args.detail_view
+        view = dict(eye=view["eye"], center=detail["center"], width=detail["width"])
+        capture["selected"] = detail["id"]
     # Relative hints only. A snapshot is never authority to read a recipe.
     capture["model"] = os.path.relpath(args.path, record.parent)
     if args.recipe:
@@ -348,6 +362,7 @@ if __name__ == "__main__":
     parser.add_argument("--art", type=Path, help="art profile, e.g. art/apricot@1.json")
     parser.add_argument("--render", type=Path, help="lighting profile, e.g. render/ink@1.json")
     parser.add_argument("--face-ranges", type=Path, help=argparse.SUPPRESS)
+    parser.add_argument("--detail-view", type=json.loads, help=argparse.SUPPRESS)
     parser.add_argument("--save-view", type=Path, help="save camera and look; compare models or two looks on the same OBJ")
     parser.add_argument("--recipe", type=Path, help="record a source hint with --save-view")
     parser.add_argument("--like", type=Path, help="reuse a saved preview with --save-view")

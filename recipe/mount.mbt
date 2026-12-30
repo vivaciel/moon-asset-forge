@@ -244,32 +244,79 @@ fn read_mount(m : Obj, path : String) -> Mount raise {
 }
 
 ///|
+/// A legacy generator may have no Part in a plain unreserved placement.
+/// Always use the resolved instance, including any edits, for its surface.
+fn Scene::node_surface(self : Scene, node : Node) -> @forge.Surface? raise {
+  match node.part {
+    Some(part) =>
+      if part.surface is Some(_) || part.external is Some(_) {
+        return part.surface
+      }
+    None => {
+      guard self.assets[node.asset].kind is Built(_, _) else { return None }
+    }
+  }
+  guard self.node_source(node) == "forge/lathe@1.0.0" else { return None }
+  Some(@library.lathe_surface(node.config))
+}
+
+///|
 /// Hosts are concrete non-mounted siblings. Their actual parameter edits
-/// have run before any sample is taken. A frame includes the host anchor.
+/// have run before sampling. Reuse the same provider for every station.
+fn Scene::mount_host(
+  self : Scene,
+  mount : Mount,
+  parent : Node?,
+  id : String,
+) -> (Node, @forge.Surface?) raise {
+  let key = match parent {
+    None => mount.guide
+    Some(n) => n.id + "/" + mount.guide
+  }
+  if self.siblings.get(key) is Some(n) {
+    let surface = self.node_surface(n)
+    if surface is Some(_) &&
+      parent is Some(group) &&
+      !fits_replacement(n.pose, n, group.bounds) {
+      raise @forge.Invalid(key + ": surface exceeds group size")
+    }
+    if surface is Some(_) || (n.part is Some(p) && p.guide is Some(_)) {
+      return (n, surface)
+    }
+  }
+  raise @forge.Invalid(
+    id + ".mount: expected non-mounted sibling with guide: " + key,
+  )
+}
+
+///|
 fn Scene::mount_pose(
   self : Scene,
   child : Child,
   mount : Mount,
   at : MountAt,
   adjust : MountAdjust,
-  parent : Node?,
+  host : (Node, @forge.Surface?),
   id : String,
 ) -> @forge.Transform raise {
-  let key = match parent {
-    None => mount.guide
-    Some(n) => n.id + "/" + mount.guide
-  }
-  guard self.siblings.get(key) is Some(n) &&
-    n.part is Some(p) &&
-    (p.guide is Some(_) || p.surface is Some(_)) else {
-    raise @forge.Invalid(
-      id + ".mount: expected non-mounted sibling with guide: " + key,
-    )
-  }
+  let (n, surface) = host
+  let key = n.id
   let (sampled, coordinate) = try {
     match at {
-      Along(t) => (p.frame(t), Json::number(t))
-      UV(u, v) => (p.sample(u, v).frame, ([u, v] : Json))
+      Along(t) => {
+        guard n.part is Some(p) else {
+          raise @forge.Invalid(
+            key + ": 外壁挂接请用 at:[周向比例,高度比例]",
+          )
+        }
+        (p.frame(t), Json::number(t))
+      }
+      UV(u, v) => {
+        guard surface is Some(s) else {
+          raise @forge.Invalid(key + ": no surface provider")
+        }
+        (s.sample(u, v, path=key).frame, ([u, v] : Json))
+      }
     }
   } catch {
     @forge.Invalid(msg) => raise @forge.Invalid(id + ".mount: " + msg)
@@ -289,7 +336,7 @@ fn Scene::mount_pose(
   let binding : Obj = {
     "guide": key,
     "asset": n.asset,
-    "source": p.source,
+    "source": self.node_source(n),
     "at": coordinate,
     "orient": adjust.orient,
     "offset": adjust.offset.to_json(),
@@ -386,13 +433,13 @@ pub fn Scene::surface_frames(
     raise @forge.Invalid(id + ": expected 1..2048 surface points")
   }
   guard self.nodes.iter().find_first(n => n.id == id) is Some(n) &&
-    n.part is Some(p) else {
+    self.node_surface(n) is Some(surface) else {
     raise @forge.Invalid(id + ": expected an instance with a surface provider")
   }
   let rotation = { ..n.world, position: @forge.vec(0, 0, 0), scale: 1, }
   let rows : Array[Json] = []
   for (u, v) in points {
-    let q = p.sample(u, v)
+    let q = surface.sample(u, v, path=id)
     rows.push({
       "at": [u, v],
       "local": transform_json(q.frame),

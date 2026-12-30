@@ -7,6 +7,8 @@ priv struct Preview {
   python : String
   script : String
   flags : Array[String]
+  closeup : Bool
+  target : (String, Json)?
 }
 
 ///|
@@ -235,7 +237,10 @@ fn preview_options(
   while args.length() > index {
     ignore(args.pop())
   }
-  (rough, Some({ viewer, dir, python, script, flags, }))
+  (
+    rough,
+    Some({ viewer, dir, python, script, flags, closeup: false, target: None, }),
+  )
 }
 
 ///|
@@ -293,9 +298,12 @@ fn Preview::render(
     report["view"] = Json::string(view)
     if face_ranges is Some(_) &&
       @fs.kind(view, follow_symlink=false) == @fs.Regular &&
-      read(view) is Object(meta) &&
-      meta.get("occlusion") is Some(summary) {
-      report["occlusion"] = summary
+      read(view) is Object(meta) {
+      for key in ["occlusion", "visibility"] {
+        if meta.get(key) is Some(value) {
+          report[key] = value
+        }
+      }
     }
     report["hint"] = Json::string(
       "下一稿加 --compare " + dir + " 同机位对照。",
@@ -350,7 +358,14 @@ fn drawing_options(args : Array[String]) -> Preview? raise {
   let keep = args[:3].to_owned()
   let mut tail = rest
   let mut output = None
+  let mut closeup = false
   while tail is [key, .. after] {
+    if key == "--local" && args[1] == "locate" {
+      guard !closeup else { raise @core.Invalid("duplicate --local") }
+      closeup = true
+      tail = after
+      continue
+    }
     let count = match key {
       "--preview" => 1
       "--art" | "--render" | "--compare" | "--like" => 2
@@ -372,22 +387,35 @@ fn drawing_options(args : Array[String]) -> Preview? raise {
     }
   }
   if forwarded.is_empty() {
-    return None
+    guard closeup else { return None }
+    forwarded.push("--preview")
   }
+  let inspect = closeup && !keep.contains("--params")
   guard output is Some(file) &&
-    file.strip_suffix(".json") is Some(stem) &&
-    !stem.is_empty() &&
-    !stem.has_suffix("/") else {
+    !file.has_prefix("--") &&
+    file.has_suffix(".json") != inspect else {
+    if inspect {
+      raise @core.Invalid(
+        "局部看图加 --out 新目录。要改件则用 --params JSON --out 新稿.json",
+      )
+    }
     raise @core.Invalid("加 --out 新稿.json，预览写入同名新目录")
   }
-  let dir = stem.to_owned()
+  let dir = if inspect {
+    file
+  } else {
+    file.strip_suffix(".json").unwrap().to_owned()
+  }
+  guard !dir.is_empty() && !dir.has_suffix("/") else {
+    raise @core.Invalid("--out 需要新文件名或目录名")
+  }
   ensure_new(dir)
   let build_args = [args[0], "build", file, dir]
   build_args.append(forwarded)
   let (_, request) = preview_options(build_args, false)
   args.clear()
   args.append(keep)
-  request
+  request.map(req => { ..req, closeup, })
 }
 
 ///|
@@ -411,18 +439,30 @@ fn finish_drawing(
   }
   summary.remove("next")
   summary.remove("provide")
-  for key in ["preview", "view", "refine", "warnings", "occlusion"] {
-    if report.get(key) is Some(value) {
-      summary[key] = value
-    }
-  }
+  preview_summary(summary, report, request.dir)
   if report.contains("refine") {
     summary["provide"] = { "NEW": "换件后对照用的新目录" }
   }
   if !summary.contains("hint") && report.get("hint") is Some(hint) {
     summary["hint"] = hint
   }
-  summary["dir"] = Json::string(request.dir)
+}
+
+///|
+fn preview_summary(
+  summary : @core.Params,
+  report : @core.Params,
+  dir : String,
+) -> Unit {
+  for
+    key in [
+      "preview", "view", "refine", "warnings", "occlusion", "visibility", "localBounds",
+    ] {
+    if report.get(key) is Some(value) {
+      summary[key] = value
+    }
+  }
+  summary["dir"] = Json::string(dir)
 }
 
 ///|
@@ -437,6 +477,72 @@ fn export_recipe(
 ) -> @core.Params raise {
   let data = expand_recipe(raw)
   let scene = @recipe.build(data, book, draft~)
+  export_scene(op, file, dir, data, draft, preview, scene)
+}
+
+///|
+/// Fit only the selected triangles. Send one orthographic window to both
+/// renderers, leaving the complete mesh available for shadows and overlaps.
+fn Preview::frame_local(
+  self : Preview,
+  mesh : @core.Mesh,
+  ranges : Array[(Int32, String)],
+  id : String,
+  context : Json,
+) -> Json raise {
+  let mut lo = @core.vec(1.0e30, 1.0e30, 1.0e30)
+  let mut hi = lo.times(-1)
+  fn include_point(v : @core.Vec) -> Unit {
+    lo = @core.vec(lo.x.min(v.x), lo.y.min(v.y), lo.z.min(v.z))
+    hi = @core.vec(hi.x.max(v.x), hi.y.max(v.y), hi.z.max(v.z))
+  }
+  let mut start = 0
+  for pair in ranges {
+    let (end, owner) = pair
+    if owner == id {
+      for i in start..<end {
+        let (a, b, c) = mesh.faces[i]
+        include_point(mesh.vertices[a])
+        include_point(mesh.vertices[b])
+        include_point(mesh.vertices[c])
+      }
+    }
+    start = end
+  }
+  guard lo.x <= hi.x else {
+    raise @core.Invalid(
+      id + " 没有可预览的面，请选有几何的部件或组合。",
+    )
+  }
+  let bounds : Json = [lo.to_json(), hi.to_json()]
+  // For a move or resize keep the pre-edit footprint in frame as well.
+  if self.flags.any(s => s.has_prefix("--compare=")) &&
+    context is Object(m) &&
+    m.get("box") is Some(Array([a, b])) {
+    include_point(@core.vector(a, id, -1.0e30, 1.0e30))
+    include_point(@core.vector(b, id, -1.0e30, 1.0e30))
+  }
+  let span = hi.plus(lo.times(-1))
+  let width = 2.0 * (span.x * span.x + span.y * span.y + span.z * span.z).sqrt()
+  let frame : Json = {
+    "id": id,
+    "center": lo.plus(hi).times(0.5).to_json(),
+    "width": width.max(1.0e-6),
+  }
+  self.flags.push("--detail-view=" + frame.stringify(escape_slash=false))
+  bounds
+}
+
+///|
+fn export_scene(
+  op : String,
+  file : String,
+  dir : String,
+  data : Json,
+  draft : Bool,
+  preview : Preview?,
+  scene : @recipe.Scene,
+) -> @core.Params raise {
   let report : @core.Params = {
     "instances": scene.count(),
     "warnings": scene.warnings,
@@ -446,7 +552,17 @@ fn export_recipe(
   }
   let face_ranges = if preview is Some(_) { Some([]) } else { None }
   if op != "layout" {
-    let mesh = scene.mesh(face_ranges?)
+    let focus = if preview is Some(req) && req.target is Some((id, _)) {
+      Some(id)
+    } else {
+      None
+    }
+    let mesh = scene.mesh(face_ranges?, focus?)
+    if preview is Some(req) &&
+      req.target is Some((id, context)) &&
+      face_ranges is Some(ranges) {
+      report["localBounds"] = req.frame_local(mesh, ranges, id, context)
+    }
     report["bounds"] = @recipe.bounds(mesh)
     report["vertices"] = Json::number(mesh.vertices.length().to_double())
     report["triangles"] = Json::number(mesh.faces.length().to_double())

@@ -9,10 +9,13 @@ fn drawing_handles(
   let edges = Array::makei(if closed { n } else { n - 1 }, i => {
     points[(i + 1) % n].plus(points[i].times(-1))
   })
-  let lengths = edges.map(d => {
+  let lengths = Array::makei(edges.length(), i => {
+    let d = edges[i]
     let length = (d.x * d.x + d.y * d.y + d.z * d.z).sqrt()
     guard length >= 1.0e-9 else {
-      raise @forge.Invalid("smooth 请去掉相邻重复点")
+      raise @forge.Invalid(
+        "smooth 请去掉相邻重复点 [\{i}] 和 [\{(i + 1) % n}]",
+      )
     }
     length
   })
@@ -26,7 +29,7 @@ fn drawing_handles(
       .times(1 / (3 * (lengths[a] + lengths[b])))
     if handle == @forge.vec(0, 0, 0) {
       raise @forge.Invalid(
-        "smooth 遇到原路折返，请移动转折点或分两笔画",
+        "smooth 遇到原路折返，请移动转折点 [\{i}] 或分两笔画",
       )
     }
     result.push(handle)
@@ -51,13 +54,13 @@ fn draw_outline(p : Obj, smooth : Bool) -> Unit raise {
   guard n >= 3 && n <= 96 else {
     raise @forge.Invalid("outline 需要 3 到 96 个 [x,y] 顶点")
   }
-  let xy = points.map(pt => {
-    guard pt is Array([x, y]) else {
-      raise @forge.Invalid("outline 请用 [x,y] 顶点")
+  let xy = Array::makei(points.length(), i => {
+    guard points[i] is Array([x, y]) else {
+      raise @forge.Invalid("outline 请用 [x,y] 顶点，检查 outline[\{i}]")
     }
     @forge.vec(
-      @forge.number(x, "x", -1000, 1000),
-      @forge.number(y, "y", -1000, 1000),
+      @forge.number(x, "outline[\{i}][0]", -1000, 1000),
+      @forge.number(y, "outline[\{i}][1]", -1000, 1000),
       0,
     )
   })
@@ -123,7 +126,9 @@ fn draw_width(p : Obj, width : Json) -> Unit raise {
         "width 数组需要 2 到 64 个线宽，请勿同时传 stations",
       )
     }
-    let values = rows.map(v => @forge.number(v, "width", 0.00001, 2000))
+    let values = Array::makei(rows.length(), i => {
+      @forge.number(rows[i], "width[\{i}]", 0.00001, 2000)
+    })
     // Two anchors already define a straight stroke. Stations insert the
     // exact width changes without the default eight subdivisions.
     if p.get("path") is Some(Array([_, _])) && !p.contains("steps") {
@@ -147,6 +152,38 @@ fn draw_width(p : Obj, width : Json) -> Unit raise {
   let b = Json::number(size / 2)
   p["profiles"] = { "main": [[a, a], [b, a], [b, b], [a, b]] }
   p.remove("width")
+}
+
+///|
+/// Keep +Y for every previously valid 3D stroke. At a loop seam the
+/// starting tangent bisects the incoming and outgoing segment directions.
+fn drawing_up(p : Obj) -> Unit raise {
+  guard !p.contains("up") &&
+    p.get("path") is Some(Array(rows)) &&
+    rows.length() >= 2 else {
+    return
+  }
+  fn point(i : Int32) -> @forge.Vec raise {
+    @forge.vector(rows[i], "path[\{i}]", -10000, 10000)
+  }
+  // Leave invalid segments to the path validator, which reports the index.
+  fn usable(d : @forge.Vec) -> Bool {
+    d.x * d.x + d.y * d.y + d.z * d.z >= 1.0e-18
+  }
+  let a = point(0)
+  let first = point(1).plus(a.times(-1))
+  guard usable(first) else { return }
+  let mut tangent = first.unit()
+  if rows[0] == rows[rows.length() - 1] && rows.length() >= 4 {
+    let last = a.plus(point(rows.length() - 2).times(-1))
+    guard usable(last) else { return }
+    let both = last.unit().plus(tangent)
+    guard usable(both) else { return }
+    tangent = both.unit()
+  }
+  if tangent.x * tangent.x + tangent.z * tangent.z < 1.0e-18 {
+    p["up"] = [0, 0, 1]
+  }
 }
 
 ///|
@@ -185,9 +222,11 @@ fn sweep_drawing(p : Obj) -> Unit raise {
   if p.get("path") is Some(Array([Array([_, _]), ..])) {
     let rows = arr(p, "path", "--params")
     p["path"] = Json::array(
-      rows.map(pt => {
-        guard pt is Array([x, y]) else {
-          raise @forge.Invalid("path 请统一用 [x,y] 或 [x,y,z]")
+      Array::makei(rows.length(), i => {
+        guard rows[i] is Array([x, y]) else {
+          raise @forge.Invalid(
+            "path 请统一用 [x,y] 或 [x,y,z]，检查 path[\{i}]",
+          )
         }
         [x, y, 0]
       }),
@@ -201,23 +240,31 @@ fn sweep_drawing(p : Obj) -> Unit raise {
     guard rows.length() >= 2 && rows.length() <= 86 else {
       raise @forge.Invalid("平滑曲线需要 2 到 86 个经过点")
     }
-    let points = rows.map(v => @forge.vector(v, "path", -10000, 10000))
-    if !p.contains("up") &&
-      points[0].x == points[1].x &&
-      points[0].z == points[1].z {
-      p["up"] = [0, 0, 1]
+    let points = Array::makei(rows.length(), i => {
+      @forge.vector(rows[i], "path[\{i}]", -10000, 10000)
+    })
+    let closed = points[0] == points[points.length() - 1]
+    if closed {
+      guard points.length() >= 4 else {
+        raise @forge.Invalid(
+          "path[0] 闭环需要至少三个不同点后再回到首点",
+        )
+      }
+      ignore(points.pop())
     }
     if points.length() == 2 {
-      return
+      return drawing_up(p)
     }
-    let h = drawing_handles(points, closed=false)
+    let h = drawing_handles(points, closed~)
     let controls = [rows[0]]
     for i in 1..<rows.length() {
+      let j = i % points.length()
       controls.push(points[i - 1].plus(h[i - 1]).to_json())
-      controls.push(points[i].plus(h[i].times(-1)).to_json())
+      controls.push(points[j].plus(h[j].times(-1)).to_json())
       controls.push(rows[i])
     }
     p["path"] = Json::array(controls)
     p["bezier"] = true
   }
+  drawing_up(p)
 }

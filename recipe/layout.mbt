@@ -129,9 +129,12 @@ fn read_child(
   if m.contains("align") &&
     (
       contact is Some(_) ||
-      (m.get("align") != Some("start") && m.get("align") != Some("drawing"))
+      !(m.get("align") is Some("start" | "drawing" | "center"))
     ) {
-    raise @forge.Invalid(path + ".align: expected start or drawing without at")
+    raise @forge.Invalid(
+      path +
+      ".align: expected start or drawing without at，也可按占地中心用 center",
+    )
   }
   let name = identifier(m, path)
   if names.contains(name) {
@@ -332,20 +335,26 @@ fn Scene::expand_child(
     if count > 20000 - self.nodes.length() {
       raise @forge.Invalid(path + " (" + id + "): instance budget exceeded")
     }
+    let mounted = match child.mount {
+      Some(m) => Some((m, self.mount_host(m, parent, id)))
+      None => None
+    }
     for i in 0..<count {
-      let (id, placement) = match child.mount {
+      let (id, placement) = match mounted {
         None => (id, t)
-        Some(m) => {
+        Some((m, host)) => {
           let (key, at, adjust) = m.points.point(i)
           let target = if key == "" { id } else { id + "/" + key }
           if key != "" {
             self.batches[target] = id
           }
-          (target, self.mount_pose(child, m, at, adjust, parent, target))
+          (target, self.mount_pose(child, m, at, adjust, host, target))
         }
       }
       let (placement, contact) = if child.contact is Some(target) {
         self.contact_pose(target, child, parent, id)
+      } else if child.align == Some("center") {
+        (placement, Some(Contact::{ pin: "center", width: None, }))
       } else {
         (placement, None)
       }

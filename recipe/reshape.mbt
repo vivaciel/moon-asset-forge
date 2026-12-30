@@ -13,7 +13,6 @@ pub fn Scene::reshape(
 ) -> (Json, Array[String])? raise {
   let root = self.node(id)
   guard root.parent is None &&
-    self.siblings.contains(id) &&
     !self.refinements.original.contains(id) &&
     root.invocation is Some(call) &&
     call.reserve is None &&
@@ -22,19 +21,43 @@ pub fn Scene::reshape(
   }
   let base = obj(raw, "recipe", "")
   if base.get("parts") is Some(Object(parts)) {
-    guard parts.get(id) is Some(Object(part)) &&
-      !part.contains("ref") &&
-      !base.contains("repeat") &&
-      root.asset == id &&
-      !parts
-      .values()
-      .any(v => v is Object(p) && p.get("asset") == Some(Json::string(id))) else {
+    guard parts.get(id) is Some(Object(part)) && !base.contains("repeat") else {
       return None
     }
-    let result = self.edit_drawing(base, root, entry.id, obj(input, id, ""))
+    let delta = obj(input, id, "")
+    // The pose lives on this placement even when the shape belongs to
+    // another part or project. Shape edits still need the guarded path.
+    let mounted = part.contains("mount")
+    let pose_only = delta
+      .keys()
+      .all(k => {
+        if mounted {
+          [
+            "at", "orient", "offset", "lift", "pin", "yaw", "pitch", "roll", "scale",
+          ].contains(k)
+        } else {
+          ["position", "yaw", "pitch", "roll", "scale", "fit"].contains(k)
+        }
+      })
+    if !self.siblings.contains(id) &&
+      !(mounted && pose_only && self.mounts.contains(id)) {
+      return None
+    }
+    if !pose_only &&
+      (
+        part.contains("ref") ||
+        root.asset != id ||
+        parts
+        .values()
+        .any(v => v is Object(p) && p.get("asset") == Some(Json::string(id)))
+      ) {
+      return None
+    }
+    let result = self.edit_drawing(base, root, entry.id, delta)
     let next = build(expand(result), book)
     return Some((result, self.check_reshape(next, id)))
   }
+  guard self.siblings.contains(id) else { return None }
   let asset = root.asset
   let mut owned = None
   for item in arr(base, "assets", "recipe") {

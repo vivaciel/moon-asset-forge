@@ -161,6 +161,8 @@ pub fn Project::append_scene(
   offset~ : @forge.Vec = @forge.vec(0, 0, 0),
   attach? : String,
 ) -> Json raise {
+  let original_base = base
+  let incoming_source = addition
   let base = self.drawing(base, book)
   let addition = self.drawing(addition, book)
   let dest = obj(copy_example(base), "base", "")
@@ -298,6 +300,45 @@ pub fn Project::append_scene(
     build(before, book, draft=true).check_addition(
       build(expanded, book, draft=true),
     )
+  }
+  // Preserve one editable definition only when the *authored* shapes
+  // agree and the importer proved that the entire dependency graph matches.
+  // Keep the remapped batch IDs, spaces and individual edits from the merge.
+  if original_base is Object(a) &&
+    incoming_source is Object(b) &&
+    a.contains("parts") &&
+    a.get("parts") == b.get("parts") &&
+    a.get("repeat") is Some(left) &&
+    b.get("repeat") is Some(right) &&
+    base is Object(previous) &&
+    previous.get("assets") == dest.get("assets") {
+    let batches = repeat_rows(left)
+    batches.append(repeat_rows(right))
+    let calls = arr(dest, "scene", "merged")
+    let rows : Array[Json] = []
+    let mut saved_defaults = false
+    for i, call in calls {
+      let row = obj(call, "merged", "").copy()
+      row.remove("asset")
+      if !saved_defaults &&
+        batches[i] is Object(authored) &&
+        authored.get("edits") is Some(patch) {
+        row["edits"] = patch
+        saved_defaults = true
+      }
+      rows.push(Json::object(row))
+    }
+    let short = a.copy()
+    short["repeat"] = Json::array(rows)
+    for field in ["spaces", "edits"] {
+      if dest.get(field) is Some(value) {
+        short[field] = value
+      }
+    }
+    let candidate = copy_example(Json::object(short))
+    if (self.drawing(candidate, book) catch { _ => Json::null() }) == result {
+      return candidate
+    }
   }
   result
 }

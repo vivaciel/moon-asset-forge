@@ -158,6 +158,29 @@ pub fn lookup(book : Catalog, id : String, path : String) -> Entry raise {
 }
 
 ///|
+/// Only fields declared RGB accept a swatch. Leave asset names, tags and
+/// arbitrary structured generator inputs alone. The runtime always gets RGB.
+fn swatch(text : String, path : String) -> Json raise {
+  let start = if text.has_prefix("#") { 1 } else { 0 }
+  let hint = path + ": 颜色用 [R,G,B] 或六位色值 #RRGGBB"
+  guard text.length() == start + 6 else { raise Invalid(hint) }
+  fn digit(i : Int32) -> Int32 raise {
+    let c = text[start + i].to_int()
+    match c {
+      48..<=57 => c - 48
+      65..<=70 => c - 55
+      97..<=102 => c - 87
+      _ => raise Invalid(hint)
+    }
+  }
+  Json::array(
+    Array::makei(3, i => {
+      Json::number((digit(i * 2) * 16 + digit(i * 2 + 1)).to_double())
+    }),
+  )
+}
+
+///|
 pub fn Entry::resolve(
   self : Entry,
   input : Params,
@@ -189,7 +212,12 @@ pub fn Entry::resolve(
           raise Invalid(at + ": expected integer")
         }
       }
-      RGB => ignore(vector(value, at, 0, 255))
+      RGB =>
+        if value is String(text) {
+          result[key] = swatch(text, at)
+        } else {
+          ignore(vector(value, at, 0, 255))
+        }
       Structured(_, validate) => validate(value, at)
       Flag =>
         if !(value is True || value is False) {
@@ -227,7 +255,7 @@ pub fn Entry::describe(self : Entry, full~ : Bool = false) -> Json {
         Numeric(a, b) => "number [\{a}, \{b}]"
         Count(a, b) => "integer [\{a}, \{b}]"
         Flag => "boolean"
-        RGB => "RGB [0, 255]"
+        RGB => "RGB [0, 255] or #RRGGBB"
         Structured(label, _) => label
       }
       specs[name] = {

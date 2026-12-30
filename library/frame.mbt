@@ -2,6 +2,7 @@
 /// Interpolate centres on the actual sampled spine, never on the raw
 /// control polygon. Transport V through the same turn as the ring builder.
 fn Sweep::frame(self : Sweep, fraction : Double) -> @forge.Transform raise {
+  let fraction = if self.looped && fraction == 1.0 { 0.0 } else { fraction }
   let mut lo = 0
   let mut hi = self.frames.length() - 1
   while hi - lo > 1 {
@@ -23,9 +24,14 @@ fn Sweep::frame(self : Sweep, fraction : Double) -> @forge.Transform raise {
     .plus(d)
     .plus(sweep_cross(k, d).times(1 / (1 + sweep_dot(from, z))))
   let u = sweep_cross(v, z).unit()
-  @forge.Transform::from_basis(
+  let (u, v) = turn_section(
     u,
     sweep_cross(z, u).unit(),
+    self.twist * (fraction - a.fraction),
+  )
+  @forge.Transform::from_basis(
+    u,
+    v,
     z,
     mix_point(a.p, b.p, t).plus(self.origin.times(-1)),
   )
