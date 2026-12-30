@@ -18,40 +18,43 @@
   "shape": "用错开的轮廓留出一条水路，层叠大面之间断开几处。",
   "focus": "沙岸和木构留赭金，冷色面分出深青和石绿。",
   "palette": {
-    "paper": "#efce8c",
-    "ink": "#132950",
+    "paper": "#8c8557",
+    "ink": "#221e16",
     "dark": "#102f40",
     "wood": "#8f5523",
-    "ground": "#e7bb68",
-    "leaf": "#076a93",
+    "ground": "#c7a061",
+    "leaf": "#52613f",
     "red": "#a34215",
     "gold": "#ffcf55",
     "light": "#fff1bc",
-    "shade": "#103658"
+    "shade": "#403539"
   },
   "print": {
     "settings": {
       "bands": 4,
-      "line": 0.86,
-      "dots": 0.09,
+      "line": 0.97,
+      "dots": 0,
       "grain": 0.036,
-      "shadow": 0.69,
-      "relief": 0.48
+      "shadow": 0.63,
+      "relief": 0.32
     },
     "sky": [
-      "#b29961",
-      "#fbd486"
+      "#84713f",
+      "#a9925d"
     ],
     "layers": [
-      "#ad763d",
-      "#a79a50",
-      "#269a77",
-      "#128cca",
-      "#07539e"
+      "#654725",
+      "#a77d3c",
+      "#827d42",
+      "#479078",
+      "#497d9e",
+      "#1965aa"
     ],
-    "blend": 0.61,
-    "separation": 0.065,
-    "height": 0.95,
-    "contact": 0.38
+    "blend": 0.68,
+    "separation": 0.2,
+    "height": 0.72,
+    "contact": 0.38,
+    "pigment": 1,
+    "fiber": 0.74
   }
 }

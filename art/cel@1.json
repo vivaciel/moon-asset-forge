@@ -14,10 +14,10 @@
     "cel"
   ],
   "shape": "看清主体剪影，留出能接住投影的大面。",
-  "focus": "沿用模型原色，用两档明暗分开转折，窗棂等小结构避免挤在一起。",
+  "focus": "沿用模型原色，用分档明暗分开转折，窗棂等小结构避免挤在一起。",
   "palette": {
     "paper": "#f8f6ee",
-    "ink": "#241c37",
+    "ink": "#271d33",
     "dark": "#302947",
     "wood": "#b7584c",
     "ground": "#f6c481",
@@ -25,17 +25,18 @@
     "red": "#ee5144",
     "gold": "#feb638",
     "light": "#fff8dd",
-    "shade": "#4e417b"
+    "shade": "#373457"
   },
   "print": {
     "settings": {
-      "bands": 2,
-      "line": 0.98,
-      "dots": 0.18,
-      "grain": 0.014,
-      "shadow": 0.69
+      "bands": 3,
+      "line": 0.85,
+      "dots": 0.26,
+      "grain": 0.026,
+      "shadow": 0.64
     },
     "source": 1,
-    "contact": 0.29
+    "contact": 0.25,
+    "fiber": 0.08
   }
 }

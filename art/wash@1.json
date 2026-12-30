@@ -18,12 +18,12 @@
   "shape": "留一块连贯的空处，枝干、檐角和桥头选一处落重墨。",
   "focus": "近景保留墨线，远景化开，少量朱色点睛。",
   "palette": {
-    "paper": "#f9f7e9",
-    "ink": "#161f21",
+    "paper": "#f4eedc",
+    "ink": "#293238",
     "dark": "#25312f",
     "wood": "#534b42",
     "ground": "#d9d2b7",
-    "leaf": "#486967",
+    "leaf": "#446361",
     "red": "#a0462b",
     "gold": "#d3ae68",
     "light": "#f9f4de",
@@ -38,21 +38,22 @@
       "shadow": 0.65
     },
     "sky": [
-      "#ded1b5",
-      "#f9f7e9"
+      "#d7c7a7",
+      "#f5efdf"
     ],
     "layers": [
-      "#2d4545",
-      "#819d98",
-      "#dfe3cf",
-      "#fff9e8",
-      "#fff9f4"
+      "#2c4042",
+      "#7c8b87",
+      "#d1c9b1",
+      "#f3ecd7",
+      "#fbf5e8"
     ],
-    "blend": 0.43,
+    "blend": 0.41,
     "separation": 0.32,
-    "brush": 0.84,
+    "brush": 0.98,
     "contact": 0.27,
     "source": 0,
-    "valley": 1
+    "valley": 1,
+    "fiber": 0.19
   }
 }

@@ -18,8 +18,8 @@
   "shape": "错开高低轮廓，重复件只在少数地方改颜色。",
   "focus": "让屋檐和把手内暗外亮，保持各个零件的颜色。",
   "palette": {
-    "paper": "#bbdcdf",
-    "ink": "#355463",
+    "paper": "#86bbbd",
+    "ink": "#23394d",
     "dark": "#365269",
     "wood": "#d48152",
     "ground": "#f6d691",
@@ -27,23 +27,24 @@
     "red": "#ed6455",
     "gold": "#ffbd4c",
     "light": "#fff9df",
-    "shade": "#436780"
+    "shade": "#234668"
   },
   "print": {
     "settings": {
       "bands": 6,
-      "line": 0.19,
+      "line": 0.51,
       "dots": 0,
       "grain": 0.01,
-      "shadow": 0.41,
-      "relief": 0.58
+      "shadow": 0.56,
+      "relief": 0.7
     },
-    "source": 0.56,
+    "source": 0.76,
     "sky": [
-      "#76adb4",
-      "#61969d"
+      "#649ea6",
+      "#2c5366"
     ],
-    "contact": 0.92,
-    "edgeLight": 0.32
+    "contact": 1,
+    "edgeLight": 0.13,
+    "fiber": 0.17
   }
 }

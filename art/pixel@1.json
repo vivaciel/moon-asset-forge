@@ -20,22 +20,22 @@
     "dark": "#37304d",
     "wood": "#d46a40",
     "ground": "#ffc956",
-    "leaf": "#1f969a",
+    "leaf": "#15587d",
     "red": "#f04b32",
     "gold": "#ffaf17",
     "light": "#fffbcf",
-    "shade": "#393e87"
+    "shade": "#944045"
   },
   "print": {
     "settings": {
       "bands": 3,
-      "line": 0.63,
+      "line": 0.43,
       "dots": 0,
       "grain": 0,
-      "shadow": 0.67,
-      "relief": 0.31
+      "shadow": 0.47,
+      "relief": 0.12
     },
-    "source": 0.42,
+    "source": 0.69,
     "pixel": 5,
     "sky": [
       "#ffc778",
