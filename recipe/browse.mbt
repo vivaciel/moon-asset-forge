@@ -46,6 +46,13 @@ fn topic_index(
 }
 
 ///|
+fn profile_label(text : String) -> Json {
+  Json::string(
+    String::from_iter(text.split("，").next().unwrap().iter().take(12)),
+  )
+}
+
+///|
 fn browse_map(
   topics : Map[String, Map[String, Array[String]]],
   lookup : (String, String, Int32) -> Json raise,
@@ -62,16 +69,17 @@ fn browse_map(
     let labels = []
     for hit in hits {
       if hit is Object(item) && item["purpose"] is String(text) {
-        labels.push(
-          Json::string(
-            String::from_iter(text.split("，").next().unwrap().iter().take(12)),
-          ),
-        )
+        labels.push(profile_label(text))
+      }
+    }
+    if page.get("otherLooks") is Some(Object(more)) {
+      for _, label in more {
+        labels.push(label)
       }
     }
     index[section] = Json::array(labels)
   }
-  index["hint"] = "可搜一句场景描述，也可搜类名或主题，例如 search 自然植被。换一组用 search 随便看看。"
+  index["hint"] = "可搜一句场景描述，或搜类名加关键词，如 search 画风 古风。换一组用 search 随便看看。"
   index["next"] = ["search", "随便看看"]
   Json::object(index)
 }

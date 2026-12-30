@@ -413,6 +413,7 @@ fn Project::short_page(
       book,
       requested == "工具",
       rows.any(r => r.kind == "render" && r.id == "relief@1"),
+      rows.any(r => r.kind == "art"),
     )
     is Some(tips) {
     return tips
@@ -577,9 +578,24 @@ fn Project::short_page(
     }
   }
   if total > 0 && domain == "画风" {
-    result["hint"] = "试画风用 build 原稿 新目录 --art ID。已有预览可加 --compare 原稿，发同机位对照图给人挑。"
+    // Limit the detailed results and thumbnail requests to one page. For
+    // discovery, a few more ID/name pairs fit without fetching any cards.
+    if needle == "" && offset == 0 && end < total {
+      let more : Obj = Map([])
+      for group in groups[end:(end + 6).min(total)] {
+        if group.first.row.get("purpose") is Some(String(text)) {
+          more[group.first.id] = profile_label(text)
+        }
+      }
+      result["otherLooks"] = Json::object(more)
+    }
+    result["hint"] = "按效果搜 search 画风 关键词。已有初稿预览可直接用 build 初稿 试色 --compare 初稿 --art ID，试色填新目录。"
   } else if total > 0 && domain == "渲染" {
-    result["hint"] = "给 build 或 pack 加 --render ID。可直接用已有 OBJ 或 pack.json。"
+    result["hint"] = if requested == "auto" && all.any(r => r.kind == "art") {
+      "只调光影用 --render ID。想连配色和笔触一起选，用 search 画风 关键词。"
+    } else {
+      "给 build 或 pack 加 --render ID。可直接用已有 OBJ 或 pack.json。"
+    }
   } else if total > 0 && groups[0].first.kind == "scene" {
     result["hint"] = "next 接手场景。整份加入已有稿用 show @场景文件 --into 原稿 --out 新稿.json。"
   }

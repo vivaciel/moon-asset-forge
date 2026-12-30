@@ -78,6 +78,12 @@ globalThis.fetch = async (url, options) => {
         return json.loads((work / path).read_bytes())
 
     index = run('search')
+    looks = run('search', '画风', offline=True)
+    assert len(looks['hits']) == 3 and looks['otherLooks']['pixel@1'] == '像素绘本'
+    assert '分层剪影' in index['画风']
+    assert {h['id'] for h in run('search','画风','古风',offline=True)['hits']} == {'wash@1','mineral@1'}
+    assert run('search','提高完成度',offline=True)['hits'][0]['next'] == ['search','--in','画风']
+    requests()
     assert '随便看看' in run()['library'] and index['next'] == ['search','随便看看']
     assert len(index['工具']) == len(index['资产']) == 4
     assert index['工具']['从零起形'] == ['自由起形', '剪影', '弯线']

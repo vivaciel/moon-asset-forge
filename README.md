@@ -1,18 +1,18 @@
 # MoonAssetForge
 
-给 **Coding Agent 和游戏开发者** 用的 MoonBit 三维建造库与命令行工具。用 JSON 写下部件、摆放规则和种子，生成带顶点色的 OBJ 与可查询的实例布局。改院宽可以重排围墙，改门口那棵树只需指定它的 ID。两次修改都能留下可重建的配方。
+给 **Coding Agent 和游戏开发者** 用的 MoonBit 三维建造库与命令行工具。用 JSON 写下部件、摆放规则和种子，生成带顶点色的 OBJ 与可查询的实例布局。从几笔轮廓起形，也可以复用一棵树铺出林地，再按 ID 单独修改。粗模有了就能[在同一机位试画风](#用同一份模型试画风)，把对照图发给人选。
 
-**[下载轻量试用包 ZIP](https://github.com/vivaciel/moon-asset-forge/releases/download/portable-20261231-3/MoonAssetForge-portable.zip)** · [只下载 forge.mjs](https://github.com/vivaciel/moon-asset-forge/releases/download/portable-20261231-3/forge.mjs) · [发布说明与校验值](https://github.com/vivaciel/moon-asset-forge/releases/tag/portable-20261231-3)
+**[下载轻量试用包 ZIP](https://github.com/vivaciel/moon-asset-forge/releases/download/portable-20261231-4/MoonAssetForge-portable.zip)** · [只下载 forge.mjs](https://github.com/vivaciel/moon-asset-forge/releases/download/portable-20261231-4/forge.mjs) · [发布说明与校验值](https://github.com/vivaciel/moon-asset-forge/releases/tag/portable-20261231-4)
 
 轻量版只需 Node.js 22 或更新版本。在 `forge.mjs` 所在目录用 `node forge.mjs search` 随手逛逛。也可以直接描述场景，选感兴趣的一项继续。
 
 ```sh
 node forge.mjs search "白墙黛瓦间悬挂着布匹，街角有咖啡杯，三渲二"
-node forge.mjs search 百叶窗 --out 窗.json --render ink@1
-node forge.mjs build 窗 远近 --compare 窗 --mist 0.65 --keep 窗/右
+node forge.mjs search 百叶窗 --out 窗.json --preview
+node forge.mjs build 窗 试色 --compare 窗 --art mini@1
 ```
 
-打开 `远近/preview.png`，左边原稿，右边让背景淡下去，保留右窗的对比。上面用的是 GitHub 试用包和 main 的新用法，稳定版仍为 [0.2.2](https://github.com/vivaciel/moon-asset-forge/releases/tag/v0.2.2)。
+打开 `试色/preview.png`，左边原稿，右边彩绘微缩。选中右图后，改稿时加 `--like 试色` 沿用机位和画法。七张新画风卡随 GitHub 轻量版和 main 提供，Mooncakes 稳定版仍为 [0.2.2](https://github.com/vivaciel/moon-asset-forge/releases/tag/v0.2.2)。
 
 内置造型可离线使用，素材和画风按需下载。共用轮廓搜 `包边`，正反面搜 `双面`，重生成后搜 `保留精修`。[轻量包用法](scripts/portable/README.md) · [本地打包与验证](#验证)
 
@@ -20,11 +20,15 @@ node forge.mjs build 窗 远近 --compare 窗 --mist 0.65 --keep 窗/右
 
 ## 用同一份模型试画风
 
-粗模有了轮廓和基本颜色，就可以让画风统一明暗、压住零碎背景，或给屋檐和窗框补上亮边。想让人挑方向，发一张同机位的 `preview.png` 就行。切换画风会复用已有 OBJ，原稿、布局和顶点色都保留。
+[下载七种画风的离线 3D 演示](https://github.com/vivaciel/moon-asset-forge/releases/download/portable-20261231-4/MoonAssetForge-looks.html) · [查看各自搭配的模型](docs/look.md#看画面选方向) · [对比同一条街](docs/looks-street.png)
 
-![同一条街、同一机位，依次为原稿、淡彩水墨、青绿山水、彩绘微缩、色块三渲二、像素绘本、分层剪影、黑白逆光](docs/looks-street.png)
+![淡彩水墨的雾谷、青绿山水的山脊、彩绘微缩的小镇、色块三渲二的街市、像素绘本的渡船、分层剪影的拱桥、黑白逆光的林间栈道](docs/looks-studies.png)
 
-这七种新画风随本次源码提供。页首旧版下载不含这些卡，使用[本地构建的轻量包](#验证)或完整源码。沿用开头的窗户，执行 `node forge.mjs build 窗 试色 --compare 窗 --art cel@1`。左图保留原稿，右图用色块三渲二。想看不同题材的效果，可以[按画面选画风](docs/look.md)。
+**先看手里的模型。** 已有满意的配色，试 `cel@1` 留住原色和硬投影。小零件多，试 `mini@1` 用亮边和暗缝衬出厚度。大形缩小后依然好认，试 `pixel@1`。
+
+**从气氛出发。** `node forge.mjs search 画风 古风` 能找到留白起雾的 `wash@1` 和按海拔分色的 `mineral@1`。换成 `逆光` 可选紫红晚霞 `silhouette@1` 或黑白雾光 `noir@1`。
+
+不知道有什么，就用 `node forge.mjs search 画风`。已知 ID 可直接用 `--art ID`，只试光影用 `--render ID`。换画风复用已有 OBJ，原稿、布局和顶点色都保留。[把自己的模型做成交互稿](docs/look.md#打开交互稿)
 
 ## 只安装已发布的 CLI
 

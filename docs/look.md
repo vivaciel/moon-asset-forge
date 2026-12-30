@@ -1,6 +1,6 @@
 # 用同一份模型试画风
 
-粗模有了大形，先给人看一张能比较的图。完整源码在仓库根运行下列命令，`forge` 代表[源码版 CLI](quick.md)，静帧需要[预览环境](quick.md#预览环境)。本次构建的轻量包把 `forge` 换成 `node forge.mjs` 即可。
+粗模有了大形，先给人看一张能比较的图。完整源码在仓库根运行下列命令，`forge` 代表[源码版 CLI](quick.md)，静帧需要[预览环境](quick.md#预览环境)。[GitHub 轻量包](../README.md)只需 Node.js 22 或更新版本，把 `forge` 换成 `node forge.mjs` 即可。
 
 ```sh
 forge search 自由起形 --out 灯.json --preview
@@ -11,6 +11,8 @@ forge build 灯 像素 --like 灯 --art pixel@1
 把 `试色/preview.png` 发给人看，左边原稿，右边彩绘微缩。`像素/preview.png` 是同机位单图。两次都直接读取灯的 OBJ。选好后，改稿时加 `--like 试色` 复用右图的画法。画风只影响预览，原稿仍可自由建模和着色。
 
 ## 看画面选方向
+
+[下载七种画风的离线演示](https://github.com/vivaciel/moon-asset-forge/releases/download/portable-20261231-4/MoonAssetForge-looks.html)，在支持 WebGL 2 的新版浏览器打开。左边选推荐搭配，右上角在当前模型上切换画风或看原稿。演示单独下载，给模型出图只需要轻量包。
 
 ![七种画风的实渲例子，上排两种山水、微缩小镇与街市，下排渡船、拱桥和林间栈道](looks-studies.png)
 

@@ -389,7 +389,7 @@ fn saved_preview_guide(
     },
     "provide": { "FILE": "新稿或已有 OBJ", "NEW": "新目录" },
     "hint": if compare {
-      "改完源稿再对照。只试画法可用当前目录作输入，加 --render 或 --art。"
+      "改稿后同机位对照。只换画风可搜 search 画风，用当前目录作输入，加 --art ID。只改光影用 --render ID。"
     } else {
       "沿用机位和画法，模型路径请自行核对。"
     },

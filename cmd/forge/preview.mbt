@@ -315,9 +315,19 @@ fn Preview::render(
         }
       }
     }
-    report["hint"] = Json::string(
-      "下一稿加 --compare " + dir + " 同机位对照。",
-    )
+    let has_art = self.flags.any(flag => {
+      flag.has_prefix("--art=") && flag != "--art=none"
+    })
+    let hint = if has_art {
+      "改稿后加 --like " + dir + " 沿用机位和画法。"
+    } else if portable("enabled", "") != "" || @fs.path_exists("art") {
+      "下一稿加 --compare " +
+      dir +
+      " 同机位对照。想换画风可搜 search 画风。"
+    } else {
+      "下一稿加 --compare " + dir + " 同机位对照。"
+    }
+    report["hint"] = Json::string(hint)
   }
 }
 

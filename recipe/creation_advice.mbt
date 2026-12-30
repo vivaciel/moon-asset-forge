@@ -7,6 +7,7 @@ fn creation_advice(
   book : @forge.Catalog,
   tools_only : Bool,
   relief : Bool,
+  has_art : Bool,
 ) -> Json? {
   let choices : Array[Json] = []
   let examples : Obj = Map([])
@@ -621,6 +622,11 @@ fn creation_advice(
     | "优化细节"
     | "不够精致"
     | "太廉价" => {
+      if has_art {
+        palette(
+          "轮廓已定，想快速统一画面就选画风。用已有模型试，不改原稿。",
+        )
+      }
       edge()
       if !relief {
         offer(

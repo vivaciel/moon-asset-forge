@@ -96,6 +96,20 @@ def topics(d):
     assert "search --in" in run("--help") and "search --full" in run("search", "--help")
     index = call("search")
     assert not call("search", cwd=d)["画风"]
+    looks = scoped("画风")
+    assert len(looks["hits"]) == looks["nextOffset"] == 3
+    labels = {h["id"]: h["purpose"].split("，")[0] for h in looks["hits"]}
+    labels.update(looks["otherLooks"])
+    assert list(labels.values()) == index["画风"]
+    assert set(labels) == {p.stem for p in (ROOT / "art").glob("*@*.json")}
+    for key, name in labels.items():
+        assert scoped("画风", name)["hits"][0]["id"] == key
+    assert "otherLooks" not in scoped("画风", "--offset", "3")
+    assert "otherLooks" not in scoped("画风", "古风")
+    assert first("提高完成度") == ["search", "--in", "画风"]
+    assert all(h["id"] != "画风" for h in search("提高完成度", cwd=d)["hits"])
+    assert first("三渲二")[-1] == "render/ink@1.json"
+    assert scoped("画风", "色块")["hits"][0]["id"] == "cel@1"
     assert index["工具"] == scoped("工具")["topics"]
     assert index["资产"] == scoped("资产")["topics"]
     assert first("从零起形") == ["search", "自由起形"]

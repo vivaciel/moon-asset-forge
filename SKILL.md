@@ -5,7 +5,7 @@ description: 在 MoonAssetForge 中查找、编写和复用 MoonBit 部件与布
 
 ## 先拿下一步
 
-有 Node.js 22 或更新版本，直接[下载试用版 forge.mjs](https://github.com/vivaciel/moon-asset-forge/releases/download/portable-20261231-3/forge.mjs)。先逛逛用 `node forge.mjs search`，有构思就加一句带引号的场景描述。直接起稿用 `node forge.mjs search 自由起形 --out 稿.json --preview`，改稿用 `node forge.mjs build 稿.json 二稿 --compare 稿`。已有作品可以从 `guide --short 路径` 开始。
+有 Node.js 22 或更新版本，直接[下载试用版 forge.mjs](https://github.com/vivaciel/moon-asset-forge/releases/download/portable-20261231-4/forge.mjs)。先逛逛用 `node forge.mjs search`，有构思就加一句带引号的场景描述。直接起稿用 `node forge.mjs search 自由起形 --out 稿.json --preview`，改稿用 `node forge.mjs build 稿.json 二稿 --compare 稿`。已有作品可以从 `guide --short 路径` 开始。
 
 [已安装 CLI](README.md#只安装已发布的-cli) 可直接用 `"$forge"`。从源码使用时，在仓库根构建一次，再到项目目录创作。
 
@@ -17,6 +17,8 @@ forge="$PWD/_build/native/debug/build/cmd/forge/forge.exe"
 
 - **画**　`search 自由起形`，加 `--out 稿.json` 保存。已有作品用 `guide --short 路径`。
 - **看**　`build 稿.json 初稿 --preview`。看轮廓、留白和大色块。缺[预览环境](docs/quick.md#预览环境)可先只导模型。
-- **改**　直接改草稿副本。`build 二稿.json 复看 --compare 初稿` 同机位对照。没思路可搜 `search 提高完成度`。已有预览可用 `search 画风` 选 ID，再用 `build 初稿 试色 --compare 初稿 --art ID` 发图给人挑。
+- **改**　改草稿副本，用 `build 二稿.json 复看 --compare 初稿` 同机位对照。没思路可搜 `search 提高完成度`。
+
+**粗模就能试画风。** `search 画风` 看 ID，也可搜 `search 画风 古风`。保留原色试 `cel@1`，小件多试 `mini@1`。直接用 `build 初稿 试色 --compare 初稿 --art mini@1`，把 `试色/preview.png` 发给人选。选定后改稿加 `--like 试色`。需要时再看[七种搭配](docs/look.md#看画面选方向)。
 
 可只借一项，也可继续用自己的代码。[从几笔到复看](docs/quick.md#从几笔轮廓到局部细化) · [按类查找](docs/search.md) · [完整用法](docs/agent-reference.md)
