@@ -342,12 +342,19 @@ pub fn Project::discover_short(
   // Keep exact assets, user tags, explicit IDs and selected rules in charge.
   // No extra entries are added to the four browsable catalogs.
   if with_asset is None &&
-    requested == "auto" &&
+    (requested == "auto" || requested == "工具") &&
     words is [word] &&
-    creation_advice(word, offset) is Some(tips) &&
     !groups.any(g => {
       match_quality(g.first.row, g.first.id, words) is Some(q) && q <= 1
-    }) {
+    }) &&
+    creation_advice(
+      word,
+      offset,
+      book,
+      requested == "工具",
+      rows.any(r => r.kind == "render" && r.id == "relief@1"),
+    )
+    is Some(tips) {
     return tips
   }
   let mut alternatives = None
@@ -487,7 +494,7 @@ pub fn Project::discover_short(
     if [
         "起形", "快速起形", "起稿", "草稿", "粗模", "白盒", "占位",
       ].contains(needle) {
-      result["hint"] = "自由起形可直接改体块。已知实物可搜「物件名 占位」自带换件表。重复物搜「物件名 摆法」。"
+      result["hint"] = "想自己画搜「自由起形」。已有实物搜「物件名 占位」，重复物搜「物件名 摆法」。"
     } else if ["细化", "精修", "换件"].contains(needle) {
       result["hint"] = "FILE 填当前配方。已有 refine 可直接换件，只动一处用 locate FILE 部位。想找画面取舍可搜 提高完成度。"
     }

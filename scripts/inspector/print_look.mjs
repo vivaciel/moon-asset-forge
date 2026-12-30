@@ -5,7 +5,7 @@ export function createPrintLook(T) {
   const fields = ['paper','ink','dark','wood','ground','leaf','red','gold','light','shade'];
   const defaults = {paper:'#f7f5ee', ink:'#271d33', shade:'#373457'};
   const u = {
-    inkArt:{value:false}, inkBands:{value:0}, inkLine:{value:0},
+    inkArt:{value:false}, inkBands:{value:0}, inkLine:{value:0}, inkRelief:{value:0},
     inkShadow:{value:0}, inkDots:{value:0}, inkGrain:{value:0},
     inkColors:{value:fields.map(()=>new T.Vector3())}
   };
@@ -17,7 +17,7 @@ export function createPrintLook(T) {
   const declarations = `
     uniform vec3 inkColors[10];
     uniform bool inkArt;
-    uniform float inkBands,inkShadow,inkDots,inkGrain,inkLine;
+    uniform float inkBands,inkShadow,inkDots,inkGrain,inkLine,inkRelief;
     vec3 toPaper(vec3 rgb){return sRGBTransferOETF(vec4(max(rgb,vec3(0.)),1.)).rgb;}
     vec3 toLight(vec3 rgb){return sRGBTransferEOTF(vec4(clamp(rgb,0.,1.),1.)).rgb;}
     float paperNoise(vec2 xy){
@@ -92,8 +92,10 @@ export function createPrintLook(T) {
     const values=fields.map(k=>colors ? colors[k] : defaults[k] || '#000000');
     if(values.some(v=>typeof v!=='string'||!/^#[0-9a-f]{6}$/i.test(v)))
       throw Error('Expected a complete #RRGGBB palette');
+    const weights=['shadow','line','grain','dots'];
+    if(settings?.relief!==undefined) weights.push('relief');
     if(settings && (!Number.isInteger(settings.bands)||settings.bands<2||settings.bands>8||
-      ['shadow','line','grain','dots'].some(k=>!Number.isFinite(settings[k])||settings[k]<0||settings[k]>1)))
+      weights.some(k=>!Number.isFinite(settings[k])||settings[k]<0||settings[k]>1)))
       throw Error('Invalid print settings');
     values.forEach((c,i)=>{
       const value=parseInt(c.slice(1),16);
@@ -102,6 +104,7 @@ export function createPrintLook(T) {
     u.inkArt.value=!!colors;
     u.inkBands.value=settings?.bands??0;
     u.inkLine.value=settings?.line??0;
+    u.inkRelief.value=settings?.relief??0;
     u.inkDots.value=settings?.dots??0;
     u.inkGrain.value=settings?.grain??0;
     u.inkShadow.value=settings?.shadow??0;
@@ -134,20 +137,33 @@ export function createPrintLook(T) {
           vec3 color=inkColors[0];
           if(texture2D(printDepth,uv0).r<.999999){
             color=toPaper(texture2D(printImage,uv0).rgb);
-            if(inkLine>0.){
+            if(inkLine>0.||inkRelief>0.){
               float z=distanceAt(uv0);
               float pixel=max(.000001,z*texel.y*2.*printInverse[1][1]);
-              float edge=0.;
+              float edge=0.,rim=0.;
               for(int i=0;i<4;i++){
                 float a=float(i)*.785398;
-                vec2 d=vec2(cos(a),sin(a))*texel*1.25;
+                vec2 axis=vec2(cos(a),sin(a));
+                vec2 d=axis*texel*1.25;
                 float front=(distanceAt(uv0+d)-z)/pixel;
                 float back=(distanceAt(uv0-d)-z)/pixel;
                 float gap=max(front,back);
                 float crease=abs(front+back);
-                edge=max(edge,smoothstep(.85,3.,crease)*smoothstep(.2,3.6,gap));
+                float mark=smoothstep(.85,3.,crease)*smoothstep(.2,3.6,gap);
+                edge=max(edge,mark);
+                if(inkRelief>0.){
+                  // UV y points up, unlike image rows in the OBJ viewer.
+                  float value=mark*sign(front-back)*dot(axis,vec2(-.55,.83));
+                  if(abs(value)>abs(rim))rim=value;
+                }
               }
-              color=mix(color,inkColors[1],inkLine*edge);
+              if(inkRelief>0.){
+                float light=dot(clamp(color,0.,1.),vec3(.28,.58,.14));
+                float accent=inkRelief*rim;
+                color=mix(color,vec3(1.),max(0.,accent)*(.36+.64*light));
+                color*=1.+.54*min(0.,accent);
+              }
+              if(inkLine>0.)color=mix(color,inkColors[1],inkLine*edge);
             }
           }
           color+=inkGrain*paperNoise(gl_FragCoord.xy);

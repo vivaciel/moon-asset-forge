@@ -31,23 +31,31 @@ def color_blocks(colors, paint):
     return np.clip(out * (0.89 + .13 * weight[:, None]) + .05 * (rgb - out), 0, 255)
 
 
-def contour(depth, ids, normals):
+def contour(depth, ids, normals, rim=None, *, line=True):
     """Front-side discontinuities and sharp creases, skipping triangle seams."""
-    marks = np.zeros(depth.shape, np.float32)
+    marks = np.zeros(depth.shape, np.float32) if line else None
     for axis in (0, 1):
         for step in (1, 2):
             start = (slice(step, None), slice(None))
             end = (slice(None, -step), slice(None))
             if axis == 1:
                 start, end = start[::-1], end[::-1]
-            for front, back in [(start, end), (end, start)]:
+            for front, back, sign in [(start, end, 1), (end, start, -1)]:
                 a, b = ids[front], ids[back]
                 mask = (a >= 0) & (a != b)
                 y, x = np.where(mask)
                 gap = depth[front][y, x] - depth[back][y, x]
                 kink = (normals[a[y, x]] * normals[b[y, x]]).sum(axis=1) < .58
                 edge = np.where(gap > step * 3.5, 1., np.where((gap >= 0) & kink, .52, 0.))
-                marks[front][y, x] = np.maximum(marks[front][y, x], edge * (1 if step == 1 else .72))
+                edge *= 1 if step == 1 else .72
+                if line:
+                    marks[front][y, x] = np.maximum(marks[front][y, x], edge)
+                if rim is not None:
+                    # Graphic light from the top left of the page. Select the
+                    # strongest edge only, so corners don't get a double coat.
+                    value = edge * sign * (0.83 if axis == 0 else 0.55)
+                    old = rim[front][y, x]
+                    rim[front][y, x] = np.where(np.abs(value) > np.abs(old), value, old)
     return marks
 
 
@@ -57,7 +65,9 @@ def paint_pixels(out, ids, depth, normals, strengths, paint, options, samples):
                          else (np.array([247, 245, 238]), np.array([39, 29, 51]), np.array([55, 52, 87])))
     out[:] = paper
     line = options["line"]
-    edges = contour(depth, ids, normals) if line else None
+    relief = options.get("relief", 0)
+    rim = np.zeros(depth.shape, np.float32) if relief else None
+    edges = contour(depth, ids, normals, rim, line=line) if line or relief else None
     rng = np.random.default_rng(41)
     steps = options["bands"] - 1
     for block, mask, index, visible, rgb in samples:
@@ -71,6 +81,11 @@ def paint_pixels(out, ids, depth, normals, strengths, paint, options, samples):
         dots = options["dots"] * (grid > .65) * dark
         tint = (dark + dots)[:, None]
         tone = rgb * (1.06 - .89 * tint) + shade * (.71 * tint)
+        if relief:
+            accent = relief * rim[block][mask]
+            # Lift only the lit side. Darken in the local hue on the other side.
+            tone += (255 - tone) * (np.maximum(accent, 0) * (.36 + .64 * light))[:, None]
+            tone *= (1 + .54 * np.minimum(accent, 0))[:, None]
         if line:
             edge = (line * edges[block][mask])[:, None]
             tone += (ink - tone) * edge

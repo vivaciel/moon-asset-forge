@@ -64,6 +64,10 @@ forge build fine/scene.obj another --like rough --render flat@1
 | 同机位对照 | `--compare 旧构建目录` 自动沿用其中的预览设置，两边用同一套画法。直接给旧 OBJ 则联合取景。显式 `--like` 优先 |
 | 重新构图 | `--eye 0.52 0.78 1` 重定方向并重新取景。固定机位时新加的内容可能在画外 |
 
+**想让粗模读出厚度**　新增的 [relief@1](../render/relief@1.json) 待实跑。已有模型可试 `forge build rough/scene.obj light --like rough --render relief@1`。保持两档明暗，在可见轮廓与明显转折处提亮左上侧、压暗右下侧，不改网格。只有 OBJ 时省略 `--like rough`。希望边缘更干净可换 `flat@1`。手画局部亮边或需要真实圆角，见[局部细化](quick.md#从几笔轮廓到局部细化)。
+
+`settings.relief` 是可选的 0 到 1 强度，省略为零。它跟随画面方向，转动时亮边会移动。静帧借深度和面法线，交互预览借深度差。贴得很近的面或很薄的小件可能漏边。既有画风与光影可独立选择。
+
 静帧写 `preview.png` 和 `preview.json`。设置快照保存画法数据，不用回读旧画风文件。光影范围不足时两侧共同扩大投影范围。只换画面直接传原 OBJ，不会重新计算布局。预览失败时已导出的模型可以继续使用。
 
 **按实例保色或转动查看**　`forge pack examples/cafe.json room --preview --three out/review/three-0.174.0.tgz --art dusk@1 --render ink@1 --keep tables/r1c0/left/seat` 输出 `preview.html`。已有包可以把配方换成 `pack.json`。沿用[交互预览](look.md)的 `--model`、`--views` 和多选画法。`--keep` 只保护底色，需配合 `--art`。可用 `FORGE_THREE` 指定本地归档。

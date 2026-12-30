@@ -52,6 +52,9 @@ fn locate_help() -> Unit {
   println(
     "--in 逐级按名称限域，--id 精查。--save 只存唯一命中，--save-set 存全部命中。",
   )
+  println(
+    "locate 配方 部位名 --params JSON|@文件 --out 新稿.json 只改唯一命中的一件",
+  )
   println("locate FILE --check-set SET 只读复验整批选择")
   println("try-edit PICK.json '{\"color\":[10,60,90]}' WORK 先预览")
   println(
@@ -286,7 +289,8 @@ fn locate(
       options[flag] = value
     }
     match flag {
-      "--zone" | "--labels" | "--save" | "--save-set" => ()
+      "--zone" | "--labels" | "--save" | "--save-set" | "--params" | "--out" =>
+        ()
       "--in" => names.push(value)
       "--under"
       | "--children"
@@ -313,6 +317,27 @@ fn locate(
   if !names.is_empty() {
     q["in"] = Json::array(names.map(Json::string))
   }
+  let edit = options.get("--params")
+  let output = options.get("--out")
+  if edit is Some(_) || output is Some(_) {
+    guard edit is Some(_) &&
+      output is Some(path) &&
+      path.has_suffix(".json") &&
+      !options.contains("--save") &&
+      !options.contains("--save-set") &&
+      !options.contains("--zone") &&
+      !options.contains("--offset") &&
+      !options.contains("--style") &&
+      details is None &&
+      !q.is_empty() &&
+      !(q.length() == 1 && q.contains("limit")) else {
+      raise @core.Invalid(
+        "普通配方用 locate FILE 部位名或 --id ID --params JSON|@文件 --out 新稿.json。分区或外观绑定用 --save 和 try-edit",
+      )
+    }
+    ensure_new(path)
+    check_destination(path)
+  }
   let members = options.contains("--save-set")
   if members &&
     (
@@ -336,9 +361,33 @@ fn locate(
     options.get("--zone"),
     options.get("--labels"),
     Json::object(q),
-    dest is Some(_),
+    dest is Some(_) || edit is Some(_),
     members~,
   )
+  if edit is Some(value) && output is Some(copy) {
+    guard found.result is Object(r) && r.get("zone") is Some(Null) else {
+      raise @core.Invalid("分区世界请用 --save 和 try-edit")
+    }
+    if found.selection is Some(original) &&
+      r.get("hits") is Some(Array([Object(hit)])) {
+      let report = edit_one(book, original, hit, read_params(value), copy)
+      reply(report, details)
+      return
+    }
+    r["saved"] = Json::null()
+    if !r.contains("hint") {
+      r["hint"] = match r.get("status") {
+        Some(String("external")) =>
+          "外部模型请改原始资产，未写文件。"
+        Some(String("stale")) =>
+          "标签已过期，未写文件。请用 --id 指定目标。"
+        Some(String("none")) =>
+          "没有命中，未写文件。试物件名、零件名或 --id。"
+        _ =>
+          "没有唯一命中，未写文件。加 --in 缩小范围或改用 --id。"
+      }
+    }
+  }
   if dest is Some(path) &&
     (members || found.selection is Some(_)) &&
     found.pick is Some(pick) &&
@@ -388,7 +437,13 @@ fn locate(
         r["colorHelp"] = Json::object(colors)
       }
     }
-    r["editHint"] = "只改这一件，把要改的字段填进 params，再将这条放进配方副本的顶层 edits。同一 id 更新原条目，保留其他字段。"
+    r["editHint"] = "只改这一件可加 --params JSON或@文件 --out 新稿.json。只填要改的字段，或手动合并 edits。"
+    if hit.get("source") == Some("forge/block@1") &&
+      hit.get("parent") is Some(Null) &&
+      hit.get("edited") == Some(false) &&
+      !hit.contains("placement") {
+      r["editHint"] = "只改这一件可加 --params JSON或@文件 --out 新稿.json。填 bevel 可把这个白盒换成同尺寸圆角体，半径小于最短边一半。"
+    }
   }
   reply(found.result, details)
 }

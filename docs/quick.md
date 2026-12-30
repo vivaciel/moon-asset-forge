@@ -2,11 +2,26 @@
 
 [首次安装](../README.md#第一次运行) · [设置 forge 路径](../SKILL.md#先拿下一步) · [按需查用法](agent-reference.md)
 
-- **从零开始**　搜 `forge search 松树 林地`。有单件就借摆法，如 `forge search 砌墙 --with paving:blue@1`。只想找一类看[短检索](search.md)。
+- **从零开始**　搜 `forge search 自由起形` 或 `forge search 松树 林地`。有单件就借摆法，如 `forge search 砌墙 --with paving:blue@1`。只想找一类看[短检索](search.md)。
 - **已有稿**　用 `forge guide --short 路径`，可以给配方、Forge OBJ、pack.json 或输出目录。想先试画面直接用现有输出。改造型回可编辑源。
 - **拿不准改哪里**　试 `forge search 提高完成度`。先在主视角缩小看。贴在一起先拉开空隙，转过来会穿帮再补实体。复查要保留的部位，够用就停。
 
 从 `hits` 选一项，按 `provide` 替换 `next` 中用到的值。将数组逐项传给 forge，以 `python3` 开头时直接运行。路径含空格也保留为一个参数。配方存为 FILE，`layout FILE DIR` 只出布局，`build FILE DIR` 同时出 OBJ。每稿用不同目录。`build` 和 `pack` 成功后的 `next` 可直接拿去预览。只要模型就到这里，导出本身无需 Python。
+
+## 从几笔轮廓到局部细化
+
+本地新增，以下示意待实跑。任选需要的一步。
+
+```sh
+forge show forge/sweep@1 --params '{"outline":[[-0.6,0],[0.6,0],[0.4,0.9],[0,0.65],[-0.55,1]],"depth":0.12,"color":[84,119,145]}' --out shape.json
+forge build shape.json rough --render relief@1
+forge locate shape.json --id sample/rim --params '{"color":[48,73,98]}' --out trim.json
+forge build trim.json fine --compare rough
+```
+
+这几笔画出一片有缺口的剪影。用 `search 自由起形` 换成弯线或半边旋转。只想试明暗，可以把第二行的配方换成已有 OBJ。想把侧面压暗才用第三行，正面继续沿用原色。想手画一小段收尖的亮边或暗缝，可搜 `亮边` 或 `暗缝`，按自己的机位放置。
+
+**只想给一个白盒倒角**　`forge locate room.json --id desk --params '{"bevel":0.02}' --out soft.json`。此例假定 desk 是未单独改过的顶层白盒，最短边大于 0.04 米。它会沿用当前尺寸和颜色，在 `refine` 里只换这一件。用 `--draft` 还能看原占位。[参数与适用范围](agent-reference.md#用点起形和局部改稿) · [只试渲染](look.md#出图和复用机位)
 
 ## 把自己的物件加进现有场景
 
@@ -27,7 +42,7 @@ forge build suitcase.json fine
 forge locate suitcase.json 锁扣中心
 ```
 
-普通配方只命中一件时，`locate` 的 `edits` 给出带已有覆盖的模板。把要改的字段放进这条的 `params`，在副本中按 ID 更新或追加，保留其他条目。有多个颜色字段时，`colorHelp` 提示各自用途。例如这颗锁扣的 profile 中辅色权重全是零，只改 color 即可。用 `guide --short fine` 可取预览命令，改形仍用配方。正交预览的 `--eye 0.15 0.45 2` 指从物件朝向相机的方向，Y 向上，三个数只取比例。
+普通配方只命中一件时，`locate` 的 `edits` 给出带已有覆盖的模板。可用上面的 `--params` 直接写副本，也可手动在副本中按 ID 更新或追加，保留其他条目。有多个颜色字段时，`colorHelp` 提示各自用途。例如这颗锁扣的 profile 中辅色权重全是零，只改 color 即可。用 `guide --short fine` 可取预览命令，改形仍用配方。正交预览的 `--eye 0.15 0.45 2` 指从物件朝向相机的方向，Y 向上，三个数只取比例。
 
 改 `scene` 中的 `position`（米）和 `yaw`（绕 Y 轴的角度）。两稿同源，`refine` 是占位与实物的替换表。要做街角可用 `forge show cafe:table@1 cafe:table@1 harbor:boulevard@1 --draft`，两组桌椅共用一套定义。起始沿 X 轴依次放置，相邻留 0.25 米。改过摆位请自行检查物件间距。
 

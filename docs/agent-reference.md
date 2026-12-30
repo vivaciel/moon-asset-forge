@@ -2,7 +2,7 @@
 
 按[短入口](../SKILL.md#先拿下一步)配置 `"$forge"`。以下 `forge` 代表这个可执行文件，项目根由当前工作目录决定。用 `search --full` 保留[旧脚本格式](search.md)。
 
-[最小配方](#从白盒到精修) · [已有场景](#接手已有场景) · [单件精修](#单件精修) · [跨配方](#在另一份配方引用已有路段) · [按任务查案例](guide.md)
+[用点起形](#用点起形和局部改稿) · [最小配方](#从白盒到精修) · [已有场景](#接手已有场景) · [单件精修](#单件精修) · [跨配方](#在另一份配方引用已有路段) · [按任务查案例](guide.md)
 
 需要真实分区边界、邻区、道路接触和批次依赖时用 `world-plan PLAN NEW --snapshot` 读 NEW/topology.json。带分片缓存的 [Atlas](atlas.md) 和观察器另用 Python。
 
@@ -104,6 +104,22 @@ forge=_build/native/debug/build/cmd/forge/forge.exe
 - `refine` 只换顶层摆位。按原资产名换一类，按 `id` 给例外。用 `find FILE --id ID` 复制 `refine` 模板，只改 `use` 为本配方内的资产名。保留原名可排除这一件。保留 `at` 能拦截位置漂移。槽位默认按原占地检查上限，锚点必须一致。只改一件可用下方的 `focus`。
 - `build` 同时写 `layout.json` 与 `scene.obj`。只取布局用 `layout`。尾参 `--draft` 从同一配方导出白盒对照，先校验精修，再跳过替换及其分支上的编辑。用不同输出目录保留两版。
 - 世界清单先用 `overview WORLD` 看分区概况，再用 `overview WORLD ZONE` 看一个区。用 `world-find WORLD ZONE --id ID` 取区内模板，`at` 是区内坐标。只精修一个区时把 `refine` 或 `edits` 放到对应分区。
+
+## 用点起形和局部改稿
+
+本地新增，[示意待实跑](quick.md#从几笔轮廓到局部细化)。`show 单件ID --params JSON` 接受普通参数对象或 `@参数文件`，可直接接 `--into 原稿 --at X Y Z --out 新稿.json`。项目预设保留 `ref`。下面的简写只在传参时展开，落盘的是原生成器字段，尺寸用米。可随时直接写完整配方。
+
+| 想画什么 | 给 `--params` 的内容 | 放在哪里改 |
+| --- | --- | --- |
+| 轮廓拉厚 | `forge/sweep@1` 用 `outline` 的正面 [x,y] 点和 `depth` | `profiles.main` 与 Z 向 `path`。支持凹多边形，顺逆时针均可，首尾可重复一次 |
+| 一笔线 | 同一生成器用 `path` 的 [x,y] 点和 `width`，弯线加 `bezier:true` | 折线或三次贝塞尔的控制点，方形截面。二维路径在 XY 平面，也可直接给三维点 |
+| 半边旋转 | `forge/lathe@1.0.0` 的 `profile` 写 [高度比例,半径比例]，另给 `height` 和 `radius` 控总尺寸 | 高度从 0 增至 1。可加第三列辅色权重，省略为 0 |
+
+扫掠以成形后的底面中心为锚点。轮廓需 3 至 96 个顶点，无自交、连续共线点或孔洞。尖弯折叠时减小线宽或放缓转弯。默认端面 `face` 和侧面 `rim` 可分别调色。多截面、材质分边等仍看[扫掠](sweep.md)。SDK 可用 `shape_params(source, input)` 取得展开参数，连同 `source` 和 `id` 交给 `Project::piece_example`。
+
+`locate 配方 部位名 --params JSON --out 新稿.json` 只接收要改的字段，也可用 `--id ID` 精确选件。普通配方唯一命中才会写出副本，已有覆盖按 ID 合并。作用范围、锚点和占地沿用精修检查。要自由改变外形尺寸，可直接改配方副本的定义和摆位。分区、外观绑定、跨部件联动或需要先审阅时沿用[单件精修](#单件精修)。
+
+给没有实例编辑或摆放覆盖的顶层 `forge/block@1` 传 `bevel` 会用 `forge/rounded-box@1` 做单件替换，可同传 `color`、`segments` 和 `smooth`。半径小于最短边一半，尺寸须在圆角体范围内，换件仍受占位和对齐条件约束。共享定义保留。
 
 ## 接手已有场景
 

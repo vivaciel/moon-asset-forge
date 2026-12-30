@@ -154,11 +154,11 @@ fn dispatch(args : Array[String], details : ReplyFile?) -> Unit raise {
       ) => short_search(book, text, flags)
     [_, "search", "--help"] | [_, "search", "--short", "--help"] =>
       println(
-        "search 关键词 [做法]，也可搜 太平、太碎、出图。限定一类用 search --in 工具|资产|画风|渲染 [关键词]。用 --with ID|@FILE 指定排布对象。--offset N 翻页。旧版完整目录用 search --full 关键词。",
+        "search 关键词 [做法]，也可搜 自由起形、太平、太碎、出图。限定一类用 search --in 工具|资产|画风|渲染 [关键词]。用 --with ID|@FILE 指定排布对象。--offset N 翻页。旧版完整目录用 search --full 关键词。",
       )
     [_, "show", "--help"] =>
       println(
-        "show ID --brief 看说明，--example 取配方，show ID [ID ...] --draft 取占位与换件表。规则加 --with ID|@配方 [--asset 定义名] [--size 宽 深]，墙用宽高。加 --into 原稿 [--at X Y Z] --out 新稿 可直接加入场景，整份稿用 show @场景 --into 原稿。",
+        "show ID --brief 看说明，--example 取配方，--params JSON|@文件 自定单件参数（可搜 自由起形），show ID [ID ...] --draft 取占位与换件表。规则加 --with ID|@配方 [--asset 定义名] [--size 宽 深]，墙用宽高。加 --into 原稿 [--at X Y Z] --out 新稿 可直接加入场景，整份稿用 show @场景 --into 原稿。",
       )
     [_, "pack", "--help"] =>
       println(

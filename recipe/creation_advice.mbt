@@ -1,7 +1,13 @@
 ///|
 /// Short answers to a visual problem. These are entry points to existing
 /// actions, never catalog entries, automatic edits or judgments on a model.
-fn creation_advice(word : String, offset : Int32) -> Json? {
+fn creation_advice(
+  word : String,
+  offset : Int32,
+  book : @forge.Catalog,
+  tools_only : Bool,
+  relief : Bool,
+) -> Json? {
   let choices : Array[Json] = []
   fn offer(id : String, purpose : String, next : Json) -> Unit {
     choices.push({
@@ -30,7 +36,102 @@ fn creation_advice(word : String, offset : Int32) -> Json? {
       ["detail", "FILE", "NEW", "--level", "far"],
     )
   }
+  fn draw(
+    label : String,
+    id : String,
+    purpose : String,
+    params : Json,
+  ) -> Unit {
+    if book.contains(id) {
+      offer(label, purpose, [
+        "show",
+        id,
+        "--params",
+        params.stringify(escape_slash=false),
+      ])
+    }
+  }
+  fn outline() -> Unit {
+    draw(
+      "剪影",
+      "forge/sweep@1",
+      "画闭合剪影。改正面 [x,y] 和厚度，凹形也可以。",
+      {
+        "outline": [[-0.6, 0], [0.6, 0], [0.4, 0.9], [0, 0.65], [-0.55, 1]],
+        "depth": 0.12,
+        "color": [84, 119, 145],
+      },
+    )
+  }
+  fn stroke(accent : Json?) -> Unit {
+    let p : Obj = {
+      "path": [[0, 0], [0.3, 0.6], [0.72, 0.2], [1, 0.5]],
+      "bezier": true,
+      "width": 0.04,
+      "color": [84, 119, 145],
+    }
+    let hint = if accent is Some(rgb) {
+      p["color"] = rgb
+      p["stations"] = [
+        { "at": 0, "profile": "main", "scale": 0.1 },
+        { "at": 0.45, "profile": "main" },
+        { "at": 1, "profile": "main", "scale": 0.1 },
+      ]
+      "手画一小段收尖的色条。改控制点和颜色，放到需要强调的一侧。"
+    } else {
+      "画一笔弯线。改四个 [x,y] 控制点和线宽，去掉 bezier 可画折线。"
+    }
+    draw("弯线", "forge/sweep@1", hint, Json::object(p))
+  }
+  fn turn() -> Unit {
+    draw(
+      "旋转剖面",
+      "forge/lathe@1.0.0",
+      "画半边再旋转。由下到上改 [高度比例,半径比例]。",
+      { "profile": [[0, 0.7], [0.38, 1], [0.8, 0.38], [1, 0.48]] },
+    )
+  }
+  fn edge() -> Unit {
+    if relief {
+      offer(
+        "亮暗边",
+        "试一侧亮边和背侧暗边，保留原模型和配色。",
+        ["build", "输入", "NEW", "--render", "relief@1"],
+      )
+    }
+  }
   match word {
+    "自由起形"
+    | "自由造型"
+    | "原创起形"
+    | "怎么起形"
+    | "自定义造型" => {
+      outline()
+      stroke(None)
+      turn()
+    }
+    "剪影"
+    | "画剪影"
+    | "轮廓拉厚"
+    | "自由轮廓"
+    | "画轮廓"
+    | "挤出" => outline()
+    "画线" | "弯线" | "画弧线" | "笔触" | "画曲线" => stroke(None)
+    "半边旋转" | "画瓶身" | "旋转剖面" | "上窄下宽" => turn()
+    "拱面" | "翘起" | "画曲面" =>
+      draw(
+        "曲面",
+        "forge/surface@1",
+        "抬起薄片两侧。改跨度、进深和前后翘起量。",
+        {
+          "span": 1.4,
+          "depth": 0.8,
+          "lift": 0.22,
+          "backLift": 0.05,
+          "rise": 0.1,
+        },
+      )
+    _ if tools_only => return None
     "优化" | "优化模型" | "优化粗模" => {
       offer(
         "细化",
@@ -48,15 +149,23 @@ fn creation_advice(word : String, offset : Int32) -> Json? {
     | "优化细节"
     | "不够精致"
     | "太廉价" => {
+      edge()
       inspect(
         "缩小看轮廓。主体和背景粘在一起，先挪出一条空隙。",
       )
-      light("物件像漂着，先看接地处的投影和朝向。")
+      if !relief {
+        light("物件像漂着，先看接地处的投影和朝向。")
+      }
       part(
         "转面会露馅就补实体。只看正面可先试一条亮边或一小块跳色。",
       )
     }
-    "太平" | "太平了" | "没层次" | "缺乏层次" | "暗缝" => {
+    "暗缝" | "画暗缝" => {
+      stroke(Some([67, 52, 64]))
+      edge()
+    }
+    "太平" | "太平了" | "没层次" | "缺乏层次" => {
+      edge()
       light(
         "先分亮面和暗面。桌底、檐下留一块连起来的暗形，少描几条缝。",
       )
@@ -81,14 +190,11 @@ fn creation_advice(word : String, offset : Int32) -> Json? {
       )
     }
     "亮边" | "局部亮边" | "边缘太硬" => {
-      offer("圆角", "近景只给迎光的主形留一条窄倒角。", [
-        "search", "--in", "工具", "圆角",
-      ])
-      offer(
-        "扫掠",
-        "想手画一段高光，可沿短弧扫一条细截面，两端收窄。",
-        ["search", "--in", "工具", "扫掠"],
+      edge()
+      part(
+        "近景要真圆角，选一个未单独改过的顶层白盒，用 bevel 调倒角。",
       )
+      stroke(Some([255, 239, 193]))
     }
     "太空了" | "太空旷" | "太整齐" | "重复感" => {
       offer(
@@ -99,7 +205,9 @@ fn creation_advice(word : String, offset : Int32) -> Json? {
       part("只改靠近镜头的几件。远处沿用已有组合。")
     }
     "上色" | "怎么上色" | "着色" => {
-      part("只改一件，在配方副本按 ID 改它的颜色字段。")
+      part(
+        "只改一件，找到部位后加 --params 和 --out 写出副本。",
+      )
       palette("想看全图配色，就在预览里试一版。")
       offer(
         "外观",
@@ -117,6 +225,9 @@ fn creation_advice(word : String, offset : Int32) -> Json? {
     _ => return None
   }
   let total = choices.length()
+  if total == 0 {
+    return None
+  }
   let hits = choices[offset.min(total):].to_owned()
   let out : Obj = {
     "section": "工具",
@@ -134,12 +245,21 @@ fn creation_advice(word : String, offset : Int32) -> Json? {
         provide["FILE"] = "源配方"
         provide["部位"] = "物件或零件名"
       }
+      Some(String("亮暗边")) => {
+        provide["输入"] = "配方或已有 Forge OBJ"
+        provide["NEW"] = "新目录"
+      }
       Some(String("detail")) => {
         provide["FILE"] = "源配方"
         provide["NEW"] = "新目录"
       }
       _ => ()
     }
+  }
+  if hits.any(hit => {
+      hit is Object(m) && m.get("next") is Some(Array([String("show"), ..]))
+    }) {
+    out["hint"] = "改参数后加 --out 新稿.json。拼进旧稿可加 --into 原稿.json --at X Y Z，按底面中心放置。"
   }
   if !provide.is_empty() {
     out["provide"] = Json::object(provide)

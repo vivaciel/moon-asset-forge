@@ -1,4 +1,138 @@
 ///|
+fn read_params(patch : String) -> Json raise {
+  let delta = if patch.strip_prefix("@") is Some(file) {
+    read(file.to_owned())
+  } else {
+    @json.parse(patch, reject_duplicate_keys=true)
+  }
+  guard delta is Object(m) && !m.is_empty() else {
+    raise @core.Invalid("expected nonempty parameter object")
+  }
+  delta
+}
+
+///|
+/// Fill the same workspace in memory. A short edit cannot widen its selection
+/// or discard an incompatible edit on the draft.
+fn edit_one(
+  book : @core.Catalog,
+  original : Selection,
+  hit : @core.Params,
+  patch : Json,
+  copy : String,
+) -> Json raise {
+  guard original.region is None &&
+    original.context is Object(context) &&
+    context.get("focus") is Some(snapshot) &&
+    hit.get("id") is Some(String(id)) &&
+    hit.get("source") is Some(String(source)) else {
+    raise @core.Invalid("请用普通配方和唯一的部件 ID")
+  }
+  let mut swap = None
+  if source == "forge/block@1" && patch is Object(m) && m.contains("bevel") {
+    swap = Some(rounded_swap(original.source, hit, m))
+  }
+  let delta : Json = if swap is Some(_) {
+    Json::empty_object()
+  } else {
+    { ".": @recipe.shape_params(source, patch) }
+  }
+  let job : Workspace = {
+    original,
+    zone: None,
+    id,
+    copy,
+    snapshot,
+    swap,
+    delta,
+  }
+  let trial = evaluate_edit(book, job, false) catch {
+    @core.Invalid(reason) if reason.contains("outside selection") =>
+      raise @core.Invalid(
+        reason +
+        "。改动会牵连其他部件，未写副本。可用 focus-scope 查看影响范围。",
+      )
+    @core.Invalid(reason) if reason.contains("footprint") ||
+      reason.contains("strict slot") =>
+      raise @core.Invalid(
+        reason +
+        "。单件修改超出原占位，未写副本。调整尺寸可改配方副本的定义和摆位。",
+      )
+    err => raise err
+  }
+  save_new(copy, trial.result)
+  let report : @core.Params = {
+    "saved": copy,
+    "id": id,
+    "next": ["build", copy, "NEW", "--preview"],
+    "provide": {
+      "NEW": "新目录。已有预览时可把 --preview 换成 --compare 旧目录",
+    },
+  }
+  if swap is Some(_) {
+    report["hint"] = "只替换此处。加 --draft 仍可查看原占位。"
+  }
+  Json::object(report)
+}
+
+///|
+/// Derive the replacement from the resolved dimensions. Keep the live block
+/// definition for all other instances and for --draft.
+fn rounded_swap(
+  doc : Json,
+  hit : @core.Params,
+  patch : @core.Params,
+) -> Json raise {
+  guard hit.get("parent") is Some(Null) &&
+    hit.get("edited") == Some(false) &&
+    !hit.contains("placement") &&
+    hit.get("params") is Some(Object(p)) &&
+    p.get("size") is Some(Array([w, h, d])) &&
+    doc is Object(root) &&
+    root.get("assets") is Some(Array(defs)) else {
+    raise @core.Invalid(
+      "白盒快捷倒角适用于没有单件覆盖的顶层占位。保留现有编辑可用 focus 换件，或只试渲染亮边。",
+    )
+  }
+  let params : @core.Params = {
+    "width": w,
+    "height": h,
+    "depth": d,
+    "color": p["color"],
+  }
+  for key, value in patch {
+    if !["bevel", "segments", "smooth", "color"].contains(key) {
+      raise @core.Invalid(
+        "白盒倒角保留原尺寸，可一起调 segments、smooth 和 color",
+      )
+    }
+    params[key] = value
+  }
+  let used : Map[String, Bool] = Map([])
+  for item in defs {
+    if item is Object(m) && m.get("id") is Some(String(key)) {
+      used[key] = true
+    }
+  }
+  let mut name = "rounded"
+  let mut i = 1
+  while used.contains(name) {
+    i += 1
+    name = "rounded-" + i.to_string()
+  }
+  {
+    "use": name,
+    "assets": [
+      {
+        "id": name,
+        "source": "forge/rounded-box@1",
+        "params": Json::object(params),
+      },
+    ],
+  }
+}
+
+///|
 /// Re-resolve the saved query, including the optional labels, uniqueness
 /// across pages, exact asset, inherited values, parent poses and overrides.
 fn try_edit(
@@ -11,14 +145,7 @@ fn try_edit(
   ensure_new(work)
   let picked = read(path)
   let (original, id, _) = resolve_pick(book, path, picked)
-  let delta = if patch.strip_prefix("@") is Some(file) {
-    read(file.to_owned())
-  } else {
-    @json.parse(patch, reject_duplicate_keys=true)
-  }
-  guard delta is Object(m) && !m.is_empty() else {
-    raise @core.Invalid("expected nonempty parameter object")
-  }
+  let delta = read_params(patch)
   let report = original.scene.focus_scope(
     original.expanded,
     id,

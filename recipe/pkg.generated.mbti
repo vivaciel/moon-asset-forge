@@ -39,6 +39,8 @@ pub fn revise_zone(@json.Json, @json.Json, String, String, Array[@json.Json], sw
 
 pub fn search_section(String) -> String raise
 
+pub fn shape_params(String, @json.Json) -> @json.Json raise
+
 pub fn slots_json(Array[@moon_asset_forge.Placement]) -> @json.Json raise
 
 pub fn style_info(@json.Json) -> Map[String, @json.Json] raise

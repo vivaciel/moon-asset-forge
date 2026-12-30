@@ -17,7 +17,7 @@ fn guide_short(file : String?) -> Json raise {
       "unchecked": ["project files", "dependencies"],
       "next": ["search", "--short", "关键词"],
       "provide": {
-        "关键词": "如 松树 林地、提高完成度、出图。只查一类用 search --in 工具|资产|画风|渲染",
+        "关键词": "如 自由起形、松树 林地、提高完成度。只查一类用 search --in 工具|资产|画风|渲染",
       },
       "model": ["mount", "--example"],
       "plan": ["land", "--example"],
@@ -202,7 +202,7 @@ fn recipe_steps(
       card["provide"] = { "NEW": "新目录" }
     }
     card["hint"] = if blocks {
-      "没有换件表。改体块的 size、position 和 yaw（度）看比例。想换实物可搜「物件名 占位」，也可保留色块。"
+      "没有换件表。改 size、position 和 yaw（度）看比例。试亮暗搜「提高完成度」，局部倒角用 locate 配方 部位。"
     } else {
       "没有换件表。build 直接出当前造型，NEW 用新目录。只改一处用 locate 配方 部位，想试画法可搜 提高完成度。"
     }
@@ -227,7 +227,7 @@ fn recipe_steps(
       card["hint"] = if swaps {
         "next 查第一处 edits。也可改 position 和 yaw（度），draft 看占位，build 按 refine 换件。各用新目录。"
       } else {
-        "next 查第一处 edits。按 ID 更新副本，保留其他字段。build 直接出当前造型，NEW 用新目录。"
+        "next 查第一处 edits。加 --params JSON --out 新稿.json 只改这一件。build 直接出当前造型，NEW 用新目录。"
       }
     }
   }

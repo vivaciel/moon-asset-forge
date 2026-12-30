@@ -17,7 +17,7 @@ fn read_piece(path : String) -> Json raise {
 /// Keep --example and --draft composable. Only --out writes a file, and
 /// it never overwrites the source or registers an unreviewed catalog entry.
 fn show_recipe(book : @core.Catalog, args : ArrayView[String]) -> Unit raise {
-  let usage = "show ID --example | show ID ... --draft | show RULE --with ID|@FILE [--asset NAME] [--size WIDTH DEPTH] | show @FILE [--asset NAME]. 可加 --into FILE [--at X Y Z] --out NEW.json"
+  let usage = "show ID [--params JSON|@FILE] | show ID ... --draft | show RULE --with ID|@FILE [--asset NAME] [--size WIDTH DEPTH] | show @FILE [--asset NAME]. 可加 --into FILE [--at X Y Z] --out NEW.json"
   let ids : Array[String] = []
   let mut rest = args
   while rest is [id, .. tail] && !id.has_prefix("--") {
@@ -35,7 +35,8 @@ fn show_recipe(book : @core.Catalog, args : ArrayView[String]) -> Unit raise {
     flags[flag] = ""
     match rest {
       ["--example" | "--draft", .. tail] => rest = tail
-      ["--out" | "--into" | "--with" | "--asset", key, .. tail] if key != "" &&
+      ["--out" | "--into" | "--with" | "--asset" | "--params", key, .. tail] if key !=
+        "" &&
         !key.has_prefix("--") => {
         flags[flag] = key
         rest = tail
@@ -63,6 +64,7 @@ fn show_recipe(book : @core.Catalog, args : ArrayView[String]) -> Unit raise {
       _ => raise @core.Invalid(usage)
     }
   }
+  let patch = flags.get("--params")
   let draft = flags.contains("--draft")
   let selected = flags.get("--asset")
   let with_asset = flags.get("--with")
@@ -75,6 +77,10 @@ fn show_recipe(book : @core.Catalog, args : ArrayView[String]) -> Unit raise {
         flags.contains("--example") ||
         first.has_prefix("@")
       )
+    ) ||
+    (
+      patch is Some(_) &&
+      (draft || first.has_prefix("@") || with_asset is Some(_))
     ) ||
     (!draft && ids.length() != 1) ||
     (size is Some(_) && with_asset is None) ||
@@ -103,6 +109,14 @@ fn show_recipe(book : @core.Catalog, args : ArrayView[String]) -> Unit raise {
   }
   let doc = if draft {
     index.draft_example(ids, book)
+  } else if patch is Some(value) {
+    let params = @recipe.shape_params(first, read_params(value))
+    let unit : Json = if first.contains(":") {
+      { "id": "unit", "ref": first, "params": params }
+    } else {
+      { "id": "unit", "source": first, "params": params }
+    }
+    index.piece_example(unit, book)
   } else if with_asset is Some(key) {
     if key == "@" {
       raise @core.Invalid(usage)
@@ -160,6 +174,19 @@ fn show_recipe(book : @core.Catalog, args : ArrayView[String]) -> Unit raise {
   }
   if draft {
     summary["next"] = ["build", file, "NEW", "--draft"]
+  }
+  if patch is Some(_) &&
+    target is None &&
+    doc is Object(piece) &&
+    piece.get("scene") is Some(Array([Object(call)])) {
+    summary["placements"] = [call["id"]]
+    if first == "forge/sweep@1" && call.get("id") is Some(String(id)) {
+      summary["hint"] = Json::string(
+        "用 locate 配方 --children " +
+        id +
+        " 找端面和侧边，可分开调色。",
+      )
+    }
   }
   if target is Some(Object(base)) &&
     base.get("scene") is Some(Array(old)) &&
