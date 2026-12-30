@@ -254,11 +254,21 @@ function draw(){
   id('metrics').textContent=pretty(state.calls)+' 次绘制 · '+pretty(state.triangles)+' 三角形 · '+pretty(state.meshes)+' 网格';
 }
 const schedule=()=>{if(!pending){pending=true;requestAnimationFrame(draw)}};
+// Coarse looks sample the actual geometry and depth at one point per cell.
+// Restore the original multisampled target for all other looks.
+let cellSize=1;
+function sizeTarget(){
+  const {width,height}=gl.domElement;
+  const step=cellSize>1?Math.max(2,Math.round(width*cellSize/1200)):1;
+  const samples=step===1?4:0;
+  if(target.samples!==samples){target.dispose();target.samples=samples}
+  target.setSize(Math.ceil(width/step),Math.ceil(height/step));
+}
 function size(){
   camera.aspect=innerWidth/innerHeight;
   camera.updateProjectionMatrix();
   gl.setSize(innerWidth,innerHeight);
-  target.setSize(gl.domElement.width,gl.domElement.height);
+  sizeTarget();
   schedule();
 }
 size();
@@ -362,8 +372,8 @@ addEventListener('keydown',e=>{
 });
 if(options.prints){
   const profiles=options.prints;
-  const look=createPrintLook(T);
-  const colorPass=look.post(target,camera);
+  const look=createPrintLook(T,bounds);
+  const colorPass=look.post(target,camera,orbit.target);
   for(const mesh of renderables) look.bind(mesh,mesh.userData.items[0].row.protectInk);
   const panel=document.createElement('section');
   panel.id='prints';
@@ -388,7 +398,10 @@ if(options.prints){
   const reset=document.createElement('button');
   panel.append(reset);
   function refresh(){
-    const active=look.set(...['art','render'].map(k=>profiles[k][selectors[k].value]?.value));
+    const [art,light]=['art','render'].map(k=>profiles[k][selectors[k].value]?.value);
+    const active=look.set(art,light);
+    cellSize=art?.print?.pixel??1;
+    sizeTarget();
     screenQuad.material=active?colorPass:finishing;
     reset.setAttribute('aria-pressed',String(!active));
     reset.textContent=active?'看原稿':'恢复选择';

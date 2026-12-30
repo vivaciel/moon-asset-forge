@@ -1,4 +1,4 @@
-// Optional real WebGL check. Run on a page made with two palettes and two
+// Optional real WebGL check. Run on a page made with at least two palettes and two
 // render settings. The page stays offline and uses its bundled pack.
 const {chromium} = require('playwright-core');
 const {pathToFileURL} = require('node:url');
@@ -23,6 +23,20 @@ async function verify(browser,file) {
       const capture=()=>{draw();return canvas.toDataURL()};
       const pose=()=>JSON.stringify([camera.position, camera.quaternion, camera.fov, orbit.target]);
       const snapshots=[];
+      // Exercise every bundled card with its own light. In particular, a
+      // coarse target must not leak into the next card or the original.
+      const originalPose=pose(), initial=capture(), geometry=JSON.stringify(stats());
+      choose(light,'');
+      const frames=new Set();
+      for(const option of [...art.options].slice(1)){
+        choose(art,option.value);
+        frames.add(capture());
+        if(originalPose!==pose() || JSON.stringify(stats())!==geometry)
+          throw Error('changing the look changed the camera or meshes');
+      }
+      if(frames.size!==art.options.length-1)throw Error('indistinguishable art cards');
+      choose(art,'0');choose(light,'0');
+      if(initial!==capture())throw Error('original render target was not restored');
       for(const i of [0,1,2]){
         view(i);
         const original=pose();
@@ -61,7 +75,7 @@ async function verify(browser,file) {
         timings[name]={medianMs:+ticks[12].toFixed(1),p95Ms:+ticks[22].toFixed(1)};
       }
       toggle.click();
-      return {snapshots,timings};
+      return {looks:frames.size,snapshots,timings};
     });
     let selected=null;
     for(const [x,y] of [[530,380],[490,320],[500,455],[633,484],[436,396]]) {

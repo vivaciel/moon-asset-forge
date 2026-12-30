@@ -39,7 +39,7 @@ forge build 灯 像素 --like 灯 --art pixel@1
 
 可选的 `print` 包含与渲染卡同格式的 `settings`。可用 `sky` 两色设定背景上下端，`layers` 两到八色配合 `blend` 做深度分色，`height` 和 `separation` 控制高度、朝向。其余按需调整，`source` 保留原色，`contact` 压暗接缝，`edgeLight` 提亮侧缘，`brush` 控制干笔，`pigment` 控制矿物色沉积，`fiber` 控制纸绢纤维，`haze` 控制逆光雾气，`glow` 让画面中可见的亮窗等向周围散光，`valley` 控制低处雾量，`defocus` 控制远景虚焦。强度取 0 到 1，`pixel` 是 2 到 16 的整数。省略整个 `print` 就是传统色板。
 
-完整规则用于 `build` 静帧。交互稿可转动并切换色板、原色保留比例和基础光影。WebGL 使用独立的实时采样，静帧的地形积雾、分层、接触遮蔽、虚焦和像素栅格等不随模型导出。
+交互稿也读这组参数。色料、干笔和谷雾随模型的世界坐标、坡向和高度计算，景深分层、接缝、虚焦和亮点散光随视角更新。像素绘本会降低三维场景的采样分辨率，再按方格放大。WebGL 用透视镜头和实时阴影，和 `build` 的正交静帧会有差异。这些画法不写进网格。
 
 </details>
 
@@ -51,12 +51,13 @@ forge build 灯 像素 --like 灯 --art pixel@1
 forge pack examples/cafe.json out/cafe-pack
 python3 scripts/inspector/preview_pack.py out/cafe-pack/pack.json \
   --three out/review/three-0.174.0.tgz --views worlds/cafe/views.json \
-  --art art/dusk@1.json --art art/apricot@1.json \
-  --render render/ink@1.json --render render/flat@1.json \
+  --art art/mini@1.json --art art/cel@1.json --art art/pixel@1.json \
   --keep tables/r1c0/left/seat -o out/cafe-look.html
 ```
 
-每项都可单独省略。只用渲染时不传 `--keep`。传多个卡片后，按文件顺序提供选项，首项作为初始值。单件可把 `--views 文件` 换成 `--model`。点“看原稿”再点“恢复选择”，相机不动。点实物看路径。H 隐藏操作栏。
+右上角选画风，默认使用第一张卡及其光影。点“看原稿”再点“恢复选择”，相机不动。点实物看路径。H 隐藏操作栏。单件可把 `--views 文件` 换成 `--model`。
+
+要单独选光影，可再传 `--render render/ink@1.json --render render/flat@1.json`。此时先用第一张渲染卡，在下拉框选“随画风”即可恢复画风自带的光影。只用渲染时不传 `--keep`。
 
 **保护的是固有色。** `--keep ID` 跳过所选实例及其子树的色板映射。受光、阴影色、材质纹理与边线仍起作用。跨区重名请写 `区名/实例路径`。找不到或重名会停止生成。保护同一批里的部分实例，可能使该批拆为两次绘制。使用独立的 pack 作输入，不会反写实例、材质或网格。
 
@@ -74,13 +75,15 @@ look.bind(mesh)
 look.set(art, render)
 ```
 
-这样可用画风的配色与主要光照分档。只用色板时传 `look.set(art.palette, null)`，让光影跟着画风时传 `look.set(art, null)`。轮廓、纸张底色及颗粒需要全屏通道。已有线性颜色纹理、普通透视深度纹理与全屏四边形时，可用 `look.post(target, camera)` 取得该四边形的材质。需要直射光。自定义着色器改掉标准颜色或输出段时不能直接套用。透明、物理扩展材质、对数深度和 WebGPU 未支持。
+只用色板时传 `look.set(art.palette, null)`，让光影跟着画风时传 `look.set(art, null)`。先绑定网格再选画风，默认按它们的整体包围盒计算高度。已有世界坐标包围盒时可以传给 `createPrintLook(THREE, bounds)`。
+
+轮廓、纸纹、接触阴影、虚焦和散光需要全屏通道。已有线性颜色纹理、普通透视深度纹理与全屏四边形时，用 `look.post(target, camera, orbit.target)` 取得该四边形的材质。最后一项可省，景深默认以包围盒中心为准。远景虚焦用半浮点颜色目标的 Alpha 通道标记受保护物体。像素画需要宿主同步缩小渲染目标并关闭多重采样，见[检查器的 sizeTarget](../scripts/inspector/inspect.mjs)。需要直射光。自定义着色器改掉标准颜色或输出段时不能直接套用。透明、物理扩展材质、对数深度和 WebGPU 未支持。
 
 临时关闭用 `look.set(null, null)` 并切回自己的全屏材质。完成后调用 `look.dispose()`，恢复保存的原始材质引用，释放派生材质。源几何、光源、原材质、渲染目标和相机归宿主管理。完整接线见[检查器](../scripts/inspector/inspect.mjs)。
 
 ## 验证
 
-`python3 scripts/sections_test.py` 验证了单件、整组保护与失败路径。可选真实浏览器复测使用能加载 playwright-core 的 Node 和本机 Chrome，CHROME 变量为可执行文件路径。运行 `node scripts/inspector/print_probe.cjs out/cafe-look.html`。探针用双画风、双渲染，在三个机位切换，核对回原稿、选取、绘制统计与窄屏控件。测得的帧间隔受设备、窗口与刷新率影响。
+`python3 scripts/sections_test.py` 验证了单件、整组保护与失败路径。可选浏览器复测使用能加载 playwright-core 的 Node 和本机 Chrome，CHROME 变量为可执行文件路径。生成上面的交互稿时加上两张渲染卡，再运行 `node scripts/inspector/print_probe.cjs out/cafe-look.html`。探针逐张切换画风，然后在三个机位核对回原稿、选取、绘制统计与窄屏控件。测得的帧间隔受设备、窗口与刷新率影响。
 
 ## 出图和复用机位
 
