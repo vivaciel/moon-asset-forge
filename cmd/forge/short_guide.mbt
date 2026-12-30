@@ -91,11 +91,19 @@ fn guide_input(file : String?) -> Json raise {
       "kind": "sketch",
       "status": "input",
       "currentInput": path,
-      "scope": "named parts only",
+      "scope": if m.contains("repeat") {
+        "named parts and placement"
+      } else {
+        "named parts only"
+      },
       "unchecked": ["parameters", "links", "layout", "geometry"],
       "next": ["build", path, "NEW", "--preview"],
       "provide": { "NEW": "新目录" },
-      "hint": "直接改 parts。下一稿把 --preview 换成 --compare 旧目录。",
+      "hint": if m.contains("repeat") {
+        "改 parts 更新整组，改 repeat 调摆法。只改一处用 locate 查 ID。"
+      } else {
+        "直接改 parts。下一稿把 --preview 换成 --compare 旧目录。"
+      },
       "more": "docs/quick.md",
     }
   }

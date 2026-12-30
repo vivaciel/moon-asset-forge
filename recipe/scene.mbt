@@ -188,7 +188,12 @@ pub fn build(
   book : @forge.Catalog,
   draft~ : Bool = false,
 ) -> Scene raise {
-  build_scene(recipe_source(data), book, draft, _ => ())
+  let source = if data is Object(doc) && doc.contains("repeat") {
+    Project::new().drawing(data, book)
+  } else {
+    recipe_source(data)
+  }
+  build_scene(source, book, draft, _ => ())
 }
 
 ///|

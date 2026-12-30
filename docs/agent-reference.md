@@ -107,7 +107,7 @@ forge=_build/native/debug/build/cmd/forge/forge.exe
 
 ## 用点起形和局部改稿
 
-[草稿示例](quick.md#从几笔轮廓到局部细化)可直接改。`show 单件ID --params JSON` 接受普通参数对象或 `@参数文件`，可直接接 `--into 原稿 --at X Y Z --out 新稿.json`。项目预设保留 `ref`。尺寸用米。`show` 输出完整配方，直接编辑 `parts` 则能保留原笔画。
+[草稿示例](quick.md#从几笔轮廓到局部细化)可直接改。`show 单件ID --params JSON` 接受普通参数对象或 `@参数文件`，可直接接 `--into 原稿 --at X Y Z --out 新稿.json`。项目预设保留 `ref`。尺寸用米。`show @草稿.json` 可展开完整配方，直接编辑 `parts` 能保留原笔画。
 
 | 想画什么 | 给 `--params` 或完整配方 `assets[].params` 的内容 | 展开后对应的参数 |
 | --- | --- | --- |
@@ -121,9 +121,11 @@ forge=_build/native/debug/build/cmd/forge/forge.exe
 
 扫掠以成形后的底面中心为锚点。SDK 可直接把简写定义交给 `Project::piece_example`。草稿和完整配方解析时都将 `rim` 转成 `childDefaults.rim`，两者只能写一个。圆角体 `forge/rounded-box@1` 也可直接填 `size:[宽,高,深]`，不要与分项尺寸混写。
 
-**直接用草稿**　`build 灯.json 初稿 --preview` 读取 [命名部件](quick.md#从几笔轮廓到局部细化)，继续改同一份源稿。需要完整配方时才用 `show @灯.json --out 配方.json`。成组和拼入场景也会输出完整配方。
+**直接用草稿**　`build 灯.json 初稿 --preview` 读取 [命名部件](quick.md#从几笔轮廓到局部细化)，继续改同一份源稿。需要完整配方时才用 `show @灯.json --out 配方.json`。显式 `--group` 和拼入场景也会输出完整配方。
 
 - `parts` 的名字同时用作定义和摆位 ID。可混画 `path`、`outline`、`profile`、`size` 白盒、`size` 加 `bevel` 圆角体和 `span` 曲面。也可直接指定 `source` 或 `ref`，与摆位字段重名的参数放进 `params`。完整配方仍可直接写。
+- **一份形状，多处摆放**　在 `parts` 里写 `"左砖":{"size":[1,0.4,0.5]}` 和 `"右砖":{"asset":"左砖","at":[1,0,0],"color":[180,97,76]}`。右砖直接引用左砖的定义，位置和局部参数自己定。脚本用稳定的部件名，无需另外编号。想让两块完全独立就分别定义，`pack` 仍可复用相同网格。
+- **把草稿排一组**　规则的 `--with @灯.json` 默认保留原笔画。多件草稿按实际占地成组，单件沿用原来的槽位路径。输出的 `repeat` 沿用配方摆位字段，自动补足原型和默认批次名 `group`。修改这份副本里的 `parts` 会重算原型。成组前已有的局部修改保存在 `repeat.edits`，摆放后只改一处用 `locate` 写入顶层 `edits`。点位或尺寸改变后仍需检查摆放空间。
 - 未指定摆位的线与剪影共用绘图坐标，配方中为 `align:"drawing"`。若要按底面中心放置，用 `at:[x,y,z]` 或 `position`。从起点对齐用 `align:"start"`。
 - 摆位先绕 Z 轴转 `roll`，再绕 X 轴转 `pitch`，最后绕 Y 轴转 `yaw`，单位为度。`scale` 用一个数等比缩放。
 - `at:"灯杆.end"` 优先取部件声明的连接点，也可对齐占地的 `top`、`bottom`、`center`、`left`、`right`、`front`（+Z）、`back` 或 `frontTop` 等上下沿。默认用相对的面接触，命名连接点默认接自身原点。`pin` 可改自身对齐面，`position` 在连接点坐标系内偏移。`fit:0.76` 按参照件局部 X 宽度的 76% **等比缩放整件**，可再乘 `scale`。曲面取点仍用 [mount](mount.md)。草稿自动排好依赖，手写普通配方时先放同层的参照件。

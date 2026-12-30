@@ -22,7 +22,13 @@ pub fn Scene::reshape(
   }
   let base = obj(raw, "recipe", "")
   if base.get("parts") is Some(Object(parts)) {
-    guard parts.get(id) is Some(Object(part)) && !part.contains("ref") else {
+    guard parts.get(id) is Some(Object(part)) &&
+      !part.contains("ref") &&
+      !base.contains("repeat") &&
+      root.asset == id &&
+      !parts
+      .values()
+      .any(v => v is Object(p) && p.get("asset") == Some(Json::string(id))) else {
       return None
     }
     let result = self.edit_drawing(base, root, entry.id, obj(input, id, ""))

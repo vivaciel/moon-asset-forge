@@ -547,8 +547,12 @@ fn Project::short_page(
       result["hint"] = "FILE 填当前配方。已有 refine 可直接换件，只动一处用 locate FILE 部位。想找画面取舍可搜 提高完成度。"
     }
   }
-  if selected is Some(_) && total > 0 {
-    result["hint"] = "next 可加 --into 原稿 --out 新稿.json。矩形加 --size 宽 深，墙用宽 高。多件配方加 --asset 定义名。"
+  if selected is Some(key) && total > 0 {
+    result["hint"] = if key.has_prefix("@") {
+      "多件 parts 默认整组摆放。只取一个用 --asset 定义名，完整配方成组用 --group 组名。加 --out 新稿.json 保存。"
+    } else {
+      "next 可加 --into 原稿 --out 新稿.json。矩形加 --size 宽 深，墙用宽 高。"
+    }
   }
   if total > 0 && domain == "画风" {
     result["hint"] = "用 next 看形状取舍。试配色可给 build 或 pack 加 --art ID，光影另选。"

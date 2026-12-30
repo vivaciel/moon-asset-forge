@@ -120,6 +120,9 @@ function portableHost({revision, entries}) {
       }
       unit(value('--with'));
       if (value('--into')) inputs.add(value('--into'));
+    } else if (command === 'reapply') {
+      inputs.add(args[0]);
+      inputs.add(args[1]);
     } else if (['build','check','layout','freeze','locate','find','pack','collect','focus'].includes(command)) {
       inputs.add(args[0]);
     } else if (command === 'list' && args.length===2) inputs.add(args[1]);

@@ -77,7 +77,7 @@ fn Project::placement_unit(
   selected : String?,
   book : @forge.Catalog,
 ) -> (String, Array[Json], Obj) raise {
-  let source = recipe_source(source)
+  let source = self.drawing(source, book)
   let empty : Obj = Map([])
   if source is Object(doc) && (doc.contains("assets") || doc.contains("scene")) {
     if doc.contains("format") && doc.get("format") != Some(1) {
@@ -93,6 +93,15 @@ fn Project::placement_unit(
       !call.contains("rule") &&
       !call.contains("slots") &&
       !call.contains("mount") else {
+      if doc.get("scene") is Some(Array([Object(batch)])) &&
+        batch.get("asset") is Some(String(key)) &&
+        (batch.contains("rule") || batch.contains("slots")) {
+        raise @forge.Invalid(
+          "expected one asset definition. 已有排布。复用原型加 --asset " +
+          key +
+          "，原排布的单件修改不会带入。",
+        )
+      }
       let choices : Array[String] = []
       if doc.get("assets") is Some(Array(items)) {
         for item in items {
@@ -154,6 +163,29 @@ fn Project::placement_unit(
 }
 
 ///|
+/// A single part keeps its original slot IDs. Only a multi-part drawing
+/// implies a group. An arbitrary scene still needs an explicit selection.
+fn Project::drawing_unit(
+  self : Project,
+  prototype : Json,
+  book : @forge.Catalog,
+) -> (String, Array[Json], Obj) raise {
+  let source = obj(prototype, "sketch", "")
+  if arr(source, "scene", "sketch") is [_] {
+    return self.placement_unit(prototype, None, book)
+  }
+  let renamed = import_names(
+    source,
+    { "assets": [{ "id": "原型" }] },
+    "assets",
+    Map([]),
+  )
+  let name = renamed.get("原型").unwrap_or("原型")
+  let group = self.group_piece(prototype, name, book)
+  self.placement_unit(group, None, book)
+}
+
+///|
 /// Select a local asset plus dependencies for a standalone placement.
 pub fn Project::piece_example(
   self : Project,
@@ -190,7 +222,16 @@ pub fn Project::example_with(
 ) -> Json raise {
   let entry = @forge.lookup(book, rule, "show")
   let space = example_space(entry)
-  let (name, defs, about) = self.placement_unit(asset, selected, book)
+  let mut sketch = None
+  let (name, defs, about) = if selected is None &&
+    asset is Object(raw) &&
+    raw.contains("parts") &&
+    !raw.contains("repeat") {
+    sketch = Some(raw)
+    self.drawing_unit(recipe_source(asset), book)
+  } else {
+    self.placement_unit(asset, selected, book)
+  }
   let batch : Obj = { "id": "group", "asset": name, "rule": rule }
   let doc : Obj = {
     "format": 1,
@@ -202,6 +243,25 @@ pub fn Project::example_with(
     doc["about"] = Json::object(about)
   }
   let draft = Json::object(doc)
+  fn output() -> Json {
+    guard sketch is Some(raw) else { return copy_example(draft) }
+    let short = raw.copy()
+    let repeat = batch.copy()
+    repeat.remove("asset")
+    repeat.remove("id")
+    if raw.get("edits") is Some(edits) {
+      short.remove("edits")
+      repeat["edits"] = edits
+    }
+    short["repeat"] = Json::object(repeat)
+    if doc.get("spaces") is Some(spaces) {
+      short["spaces"] = spaces
+    }
+    copy_example(Json::object(short))
+  }
+  if sketch is Some(raw) {
+    doc["seed"] = raw.get_or_default("seed", 42)
+  }
   fn rectangle(width : Double, depth : Double) -> Unit {
     batch["width"] = Json::number(width)
     batch["depth"] = Json::number(depth)
@@ -230,7 +290,7 @@ pub fn Project::example_with(
       err => raise err
     }
     if fits {
-      return copy_example(draft)
+      return output()
     }
     let probe = doc.copy()
     probe["scene"] = []
@@ -248,5 +308,5 @@ pub fn Project::example_with(
       "; check footprint and available space",
     )
   }
-  copy_example(draft)
+  output()
 }

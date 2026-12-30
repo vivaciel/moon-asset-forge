@@ -299,7 +299,7 @@ pub fn Project::collect(
   if names.is_empty() {
     raise @forge.Invalid("collect FILE NAMESPACE ASSET [ASSET ...]")
   }
-  let doc = obj(recipe_source(data), "recipe", "")
+  let doc = obj(self.drawing(data, book), "recipe", "")
   if doc.get("format") is Some(format) {
     ignore(@forge.number(format, "recipe.format", 1, 1))
   }

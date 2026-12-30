@@ -394,6 +394,7 @@ fn search(
   section~ : String = "auto",
   with_asset? : String,
   output~ : Array[String] = [],
+  placement~ : Array[String] = [],
   thumbnails~ : Bool = false,
 ) -> Unit raise {
   let sample = if short && text == "随便看看" {
@@ -495,8 +496,19 @@ fn search(
     m["hint"] = "搜类名、主题或例词。search 随便看看 换一组。想看小图用 search 自然植被 --preview，按需取本页内容。"
   }
   if !output.is_empty() {
-    draw_hit(result, output)
+    draw_hit(result, output + placement)
     return
+  }
+  if !placement.is_empty() &&
+    result is Object(page) &&
+    page.get("hits") is Some(Array(hits)) {
+    for hit in hits {
+      if hit is Object(item) &&
+        item.get("next")
+        is Some(Array(["show", _, "--example", "--with", _] as next)) {
+        item["next"] = Json::array(next + placement.map(Json::string))
+      }
+    }
   }
   println(result.stringify(escape_slash=false))
 }
@@ -518,25 +530,53 @@ fn short_search(
     [second, .. rest] if !second.has_prefix("--") => (text + " " + second, rest)
     _ => (text, flags)
   }
-  let (with_asset, tail) : (String?, ArrayView[String]) = match rest {
-    ["--with", key, .. tail] => (Some(key), tail)
-    _ => (None, rest)
+  // Leave file reading and placement validation to show. A text search
+  // carries the author's selection in next without opening the drawing.
+  let mut tail = rest
+  let mut with_asset = None
+  let mut offset = None
+  let placement = []
+  while !tail.is_empty() {
+    match tail {
+      ["--with", key, .. more] if with_asset is None && !key.has_prefix("--") => {
+        with_asset = Some(key)
+        tail = more
+      }
+      ["--offset", n, .. more] if offset is None => {
+        offset = Some(shelf_offset(n))
+        tail = more
+      }
+      ["--asset" | "--group" | "--id", key, .. more] if key != "" &&
+        !key.has_prefix("--") => {
+        placement.push(tail[0])
+        placement.push(key)
+        tail = more
+      }
+      ["--size", w, d, .. more] if !w.has_prefix("--") && !d.has_prefix("--") => {
+        placement.append(["--size", w, d])
+        tail = more
+      }
+      _ =>
+        raise @core.Invalid(
+          "search 关键词 [--with @文件 [--asset 定义名 | --group 组名]] [--offset N] [--out 新稿.json]",
+        )
+    }
   }
-  let offset = match tail {
-    [] => 0
-    ["--offset", n] => shelf_offset(n)
-    _ =>
-      raise @core.Invalid("search TEXT [ACTION] [--with ID|@FILE] [--offset N]")
+  if !placement.is_empty() && (with_asset is None || thumbnails) {
+    raise @core.Invalid(
+      "指定摆法请用 --with 对象。生成预览请加 --out 新稿.json。",
+    )
   }
   let (domain, needle) = @recipe.creator_query(section, query)
   search(
     book,
     needle,
-    offset,
+    offset.unwrap_or(0),
     short=true,
     section=domain,
     with_asset?,
     output~,
+    placement~,
     thumbnails~,
   )
 }

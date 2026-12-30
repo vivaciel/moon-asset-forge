@@ -7,17 +7,12 @@ fn read_piece(
   book : @core.Catalog,
   group : String?,
   picks : Array[String],
-  standalone~ : Bool = false,
 ) -> Json raise {
-  let source = @recipe.recipe_source(read_recipe_piece(path))
+  let input = read_recipe_piece(path)
   if group is Some(name) {
-    index.group_piece(source, name, book, ids=picks)
+    index.group_piece(input, name, book, ids=picks)
   } else {
-    // Only an untouched recipe lacks a validation step of its own.
-    if standalone && source is Object(doc) && doc.contains("scene") {
-      ignore(@recipe.build(index.expand(source), book))
-    }
-    source
+    input
   }
 }
 
@@ -104,6 +99,12 @@ fn show_recipe(
         )
         rest = tail
       }
+      ["--group", ..] =>
+        raise @core.Invalid(
+          "--group 后填组名。整份 parts 草稿可以省去 --group。",
+        )
+      ["--asset", ..] =>
+        raise @core.Invalid("--asset 后填要单取的定义名。")
       _ => raise @core.Invalid(usage)
     }
   }
@@ -149,19 +150,19 @@ fn show_recipe(
     ensure_new(file)
     check_destination(file)
   }
-  let target = match into {
-    Some(file) => Some(@recipe.recipe_source(read(file)))
-    None => None
-  }
   // Plain compiled samples still work without reading project catalogs.
   let index = if draft ||
-    target is Some(_) ||
+    into is Some(_) ||
     with_asset is Some(_) ||
     first.contains(":") ||
     first.has_prefix("@") {
     discover()
   } else {
     @recipe.Project::new()
+  }
+  let target = match into {
+    Some(file) => Some(recipe_input(read(file), book, project=index))
+    None => None
   }
   let doc = if draft {
     index.draft_example(ids, book)
@@ -198,17 +199,16 @@ fn show_recipe(
     }
     index.example_with(first, asset, book, size?, selected?)
   } else if first.strip_prefix("@") is Some(file) {
-    let source = read_piece(
-      file.to_owned(),
-      index,
-      book,
-      group,
-      picks,
-      standalone=selected is None && target is None,
-    )
+    let input = read_piece(file.to_owned(), index, book, group, picks)
+    let source = recipe_input(input, book, project=index)
     if selected is Some(_) || !(source is Object(m) && m.contains("scene")) {
       index.piece_example(source, book, selected?)
     } else {
+      if group is None &&
+        target is None &&
+        !(input is Object(d) && d.contains("parts") && d.contains("repeat")) {
+        ignore(@recipe.build(index.expand(source), book))
+      }
       source
     }
   } else {
@@ -283,6 +283,9 @@ fn show_recipe(
     } else {
       "已整理为普通组合。用 --with @文件 复用，随机部件按新路径重新取种。"
     }
+  }
+  if result is Object(saved) && saved.contains("repeat") {
+    summary["hint"] = "改 parts 会更新整组。只改其中一件，用 locate 找到它的 ID。"
   }
   finish_drawing(book, file, result, summary, view, draft)
   println(Json::object(summary).stringify(escape_slash=false))

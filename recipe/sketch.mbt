@@ -90,7 +90,15 @@ fn drawing_definition(raw : Obj, at : String) -> Obj raise {
 /// Ordinary recipes pass through untouched, including unresolved project refs.
 pub fn recipe_source(input : Json) -> Json raise {
   guard input is Object(doc) && doc.contains("parts") else { return input }
-  let raw = obj(copy_example(input), "sketch", "parts seed edits")
+  let raw = obj(
+    copy_example(input),
+    "sketch",
+    if doc.contains("repeat") {
+      "parts seed repeat spaces edits"
+    } else {
+      "parts seed edits"
+    },
+  )
   let parts = params(raw, "parts", "sketch")
   if parts.is_empty() {
     raise @forge.Invalid("parts 需要至少一个命名部件")
@@ -129,7 +137,7 @@ pub fn recipe_source(input : Json) -> Json raise {
   }
   for id in order {
     let item = parts[id]
-    let fields = obj(item, id, "")
+    let fields = obj(item, id, "").copy()
     let call : Obj = { "id": id, "asset": id }
     for
       key in [
@@ -156,11 +164,38 @@ pub fn recipe_source(input : Json) -> Json raise {
         fields.remove(key)
       }
     }
+    // Borrow the shape, not its pose. A generator's own asset parameter
+    // remains available with an explicit source/ref or inside params.
+    if fields.contains("asset") &&
+      !def.contains("source") &&
+      !def.contains("ref") {
+      let name = str(fields, "asset", id)
+      guard name != id &&
+        parts.get(name) is Some(Object(shape)) &&
+        (
+          !shape.contains("asset") ||
+          shape.contains("source") ||
+          shape.contains("ref")
+        ) else {
+        raise @forge.Invalid(
+          id + ": asset 请指向 parts 中直接定义的形状 " + name,
+        )
+      }
+      call["asset"] = Json::string(name)
+      fields.remove("asset")
+    }
     for k, v in fields {
       if p.contains(k) {
         raise @forge.Invalid(id + ": 重复参数 " + k)
       }
       p[k] = v
+    }
+    if call["asset"] != Json::string(id) {
+      if !p.is_empty() {
+        call["override"] = Json::object(p)
+      }
+      rows.push(Json::object(call))
+      continue
     }
     if !def.contains("source") && !def.contains("ref") {
       def["source"] = if p.contains("outline") || p.contains("path") {
@@ -197,11 +232,53 @@ pub fn recipe_source(input : Json) -> Json raise {
     "assets": assets,
     "scene": rows,
   }
-  // Generated children (e.g. rim on a sweep) keep their normal sparse edits.
-  if raw.get("edits") is Some(edits) {
-    result["edits"] = edits
+  // Project expansion can resolve refs before a catalog is available.
+  // Leave measurement to the same group_piece path used by explicit groups.
+  for key in ["repeat", "spaces", "edits"] {
+    if raw.get(key) is Some(v) {
+      result[key] = v
+    }
   }
   Json::object(result)
+}
+
+///|
+fn Project::drawing(
+  self : Project,
+  input : Json,
+  book : @forge.Catalog,
+) -> Json raise {
+  let data = recipe_source(input)
+  guard data is Object(doc) && doc.get("repeat") is Some(value) else {
+    return data
+  }
+  let prototype = obj(
+    data, "sketch", "format seed assets scene repeat spaces edits",
+  ).copy()
+  let batch = obj(value, "repeat", "").copy()
+  guard batch.contains("rule") || batch.contains("slots") else {
+    raise @forge.Invalid("repeat 需要 rule 或 slots")
+  }
+  prototype.remove("repeat")
+  prototype.remove("spaces")
+  prototype.remove("edits")
+  // Explicit edits made before placement are defaults of the prototype.
+  // Subsequent edits live on the outer recipe at their full instance paths.
+  if batch.get("edits") is Some(edits) {
+    prototype["edits"] = edits
+    batch.remove("edits")
+  }
+  let (name, defs, _) = self.drawing_unit(Json::object(prototype), book)
+  batch["id"] = batch.get_or_default("id", "group")
+  if batch.contains("asset") {
+    raise @forge.Invalid("repeat 直接复用 parts，无需指定 asset")
+  }
+  batch["asset"] = Json::string(name)
+  let out = doc.copy()
+  out.remove("repeat")
+  out["assets"] = Json::array(defs)
+  out["scene"] = [Json::object(batch)]
+  Json::object(out)
 }
 
 ///|
@@ -214,7 +291,7 @@ pub fn Project::sketch(
   guard input is Object(m) && m.contains("parts") else {
     raise @forge.Invalid("parts 需要至少一个命名部件")
   }
-  let result = recipe_source(input)
+  let result = self.drawing(input, book)
   ignore(build(self.expand(result), book))
   result
 }
@@ -237,7 +314,7 @@ fn Scene::edit_drawing(
   let nested = params(item, "params", id).copy()
   let edits = self.overrides.get_or_default(id, Map([]))
   for key, value in delta {
-    if ["ref", "source", "params"].contains(key) {
+    if ["ref", "source", "params", "asset"].contains(key) {
       raise @forge.Invalid(
         id + ": 更换定义请直接编辑草稿中的同名部件",
       )

@@ -108,7 +108,42 @@ fn load_recipe(path : String) -> Json raise {
 }
 
 ///|
+fn input_project(input : Json) -> @recipe.Project raise {
+  fn linked(item : Json) -> Bool {
+    item is Object(p) && p.contains("ref")
+  }
+  if input is Object(m) &&
+    (
+      (m.get("assets") is Some(Array(items)) && items.any(linked)) ||
+      (m.get("parts") is Some(Object(parts)) && parts.values().any(linked))
+    ) {
+    return discover(missing=[])
+  }
+  @recipe.Project::new()
+}
+
+///|
+/// Keep the original drawing for saving, and a regular recipe with live
+/// references for focus, freeze, composition and placement inspection.
+fn recipe_input(
+  input : Json,
+  book : @core.Catalog,
+  project? : @recipe.Project,
+) -> Json raise {
+  if input is Object(m) && m.contains("repeat") && m.contains("parts") {
+    let index = if project is Some(index) {
+      index
+    } else {
+      input_project(input)
+    }
+    return index.sketch(input, book)
+  }
+  @recipe.recipe_source(input)
+}
+
+///|
 fn expand_recipe(input : Json) -> Json raise {
+  // Plain builds can resolve the draft once, after expanding live refs.
   let doc = @recipe.recipe_source(input)
   if doc is Object(m) && m.get("assets") is Some(Array(items)) {
     if m.contains("namespace") ||

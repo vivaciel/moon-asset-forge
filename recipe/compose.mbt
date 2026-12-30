@@ -161,8 +161,8 @@ pub fn Project::append_scene(
   offset~ : @forge.Vec = @forge.vec(0, 0, 0),
   attach? : String,
 ) -> Json raise {
-  let base = recipe_source(base)
-  let addition = recipe_source(addition)
+  let base = self.drawing(base, book)
+  let addition = self.drawing(addition, book)
   let dest = obj(copy_example(base), "base", "")
   let src = obj(copy_example(addition), "incoming", "")
   if dest.contains("zones") || src.contains("zones") {

@@ -57,7 +57,7 @@ forge build grove.json grove
 | 分区想法 | `forge search 大地图 分区` | 将 `land --example` 存为 PLAN，用 `land PLAN --preflight` 验证 |
 | 一片松林想换季 | `forge search 给树林换个颜色` | 按 `next` 查卡，确认适用的源版本，再从自己的原稿派生[新副本](style.md) |
 
-[本地新增的组合用法](reuse.md#把自己的物件加进现有场景)支持直接传整份单件稿，多件稿加 `--asset` 选择。
+用 `--with @灯.json` 可以直接排整份 [parts 草稿](quick.md#把自己的物件加进现有场景)。只取一个定义用 `--asset`，完整场景选几件组合见[成组用法](reuse.md#把自己的物件加进现有场景)。
 
 已有外部模型时，`--with @FILE` 也可读取一个 JSON 对象。比如从[外部植被](../examples/vegetation-external.json)的 `assets` 中取出松树那一项，保留 `id`。只交占地和锚点就能取布局。
 
@@ -79,7 +79,7 @@ forge layout external.json positions
 - 项目预设沿用自身与引用链上的名称、用途和标签。底层生成器的标签只进入完整检索。新素材把易用的短名写在 [about.tags](discovery.md)，即可参与组合和短语匹配。
 - 搜单词、带空格的两个词，或已知词能完整拆开的短句。可以试 `用蓝砖砌墙`。只有明确的排布动作和物件才会组合，存在多种物件时 `otherAssets` 给出复查命令。用 `--with` 指定确切资产。长句含未知词时，`trySeparately` 仅提供可单搜的线索。`full` 可回到原文字面检索。
 - 检索读目录元数据，`show RULE --example --with ...` 才校验资产、占地和实际布局。默认空间放不下时，矩形按单件占地与默认数量再估算一次。显式 `--size` 不会自动放大。墙用宽和高，其他矩形用宽和深，单位为米。路径改折线。与规则不兼容时会报错，例如松树缺少砌墙要求的堆叠尺寸。出稿后检查 `warnings`。外部网格留给宿主加载。
-- SDK 使用 `project.discover_short(query, book, terms=@project.creator_terms(), tools=@project.creator_tools(), section="工具")` 和 `project.example_with(rule, asset, book, size=(2.4, 1.2))`。后者的 `asset` 为 JSON 字符串或单件对象，尺寸可省。SDK 由调用方显式传入场景、画风和渲染的 JSON 数组 `profiles`。省略 section 则自动判断。要显示主题可传 `topics=@project.creator_topics()`，随机浏览可传整数 `sample` 复现同一组。项目可传自己的 `SearchTerms`，内含同义词、排布动作、代码物件名与连接词。示例见[检索测试](../tests/short_search_test.mbt)和[组合测试](../tests/example_with_test.mbt)。原检索与默认示例独立保留。
+- SDK 使用 `project.discover_short(query, book, terms=@project.creator_terms(), tools=@project.creator_tools(), section="工具")` 和 `project.example_with(rule, asset, book, size=(2.4, 1.2))`。后者接受 ID、单件对象或 `parts` 草稿，尺寸可省。草稿排布仍返回短稿，需完整配方可用 `project.sketch(短稿, book)`。SDK 由调用方显式传入场景、画风和渲染的 JSON 数组 `profiles`。省略 section 则自动判断。要显示主题可传 `topics=@project.creator_topics()`，随机浏览可传整数 `sample` 复现同一组。项目可传自己的 `SearchTerms`，内含同义词、排布动作、代码物件名与连接词。示例见[检索测试](../tests/short_search_test.mbt)和[组合测试](../tests/example_with_test.mbt)。原检索与默认示例独立保留。
 
 ## 查看旧版完整目录
 

@@ -39,7 +39,7 @@ export FORGE_PYTHON="$PWD/out/viewer/bin/python"
 
 ## 把自己的物件加进现有场景
 
-- **反复摆同一盏灯**　`forge show forge/field@1 --with @灯.json --group 路灯 --size 24 24 --out 灯阵.json`。`forge build 灯阵.json 灯阵` 生成布局和模型。多件稿只取一个定义用 `--asset 定义名`。
+- **反复摆同一盏灯**　从 `forge search 环排 --with @灯.json` 开始。加 `--out 灯阵.json` 保存。灯杆和灯罩一起摆。灯阵里改 `parts` 调所有灯，改 `repeat` 调摆法。只改一盏用 `locate` 查它的 ID。只想排灯罩可以在搜索时指定 `--asset 灯罩`。
 - **把树铺进旧场景**　[用一棵树排出林地](reuse.md#把自己的物件加进现有场景)。项目资产和画风按当前目录查找。想用仓库的松树、蓝砖或咖啡馆示例，先回工具仓库根目录。
 
 ## 先占位再换成选好的物件

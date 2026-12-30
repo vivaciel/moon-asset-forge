@@ -166,7 +166,7 @@ fn dispatch(args : Array[String], details : ReplyFile?) -> Unit raise {
     }
     [_, "show", "--help"] =>
       println(
-        "show ID --brief 看说明，--example 取配方。--params JSON [--id 名称] 自定单件，show @草稿.json 展开完整配方。加 --into 原稿 --at X Y Z 或 --at 部件.top 拼入。--out 新稿.json [--preview] 保存。多件复用加 --group 名称。规则用 --with ID|@文件 [--asset 定义名] [--size 宽 深]。占位用 show ID [ID ...] --draft。",
+        "show ID --brief 看说明，--example 取配方。--params JSON [--id 名称] 自定单件，show @草稿.json 展开完整配方。加 --into 原稿 --at X Y Z 或 --at 部件.top 拼入。--out 新稿.json [--preview] 保存。规则用 --with ID|@文件 [--size 宽 深]，parts 默认整件摆。单取用 --asset 定义名，完整配方成组用 --group 名称。占位用 show ID [ID ...] --draft。",
       )
     [_, "pack", "--help"] if portable("enabled", "") != "" =>
       println(
@@ -462,7 +462,7 @@ fn dispatch(args : Array[String], details : ReplyFile?) -> Unit raise {
     }
     [_, "show", .. rest] => show_recipe(book, rest, view)
     [_, "find", file, query] | [_, "find", file, "--id", query] => {
-      let raw = read(file)
+      let raw = recipe_input(read(file), book)
       let scene = @recipe.build(expand_recipe(raw), book)
       let found = find_hits(scene, query, args.length() == 5, raw, book)
       if found.is_empty() {
@@ -504,7 +504,7 @@ fn dispatch(args : Array[String], details : ReplyFile?) -> Unit raise {
       }
     }
     [_, "freeze", file] => {
-      let expanded = load_recipe(file)
+      let expanded = expand_recipe(recipe_input(read(file), book))
       ignore(@recipe.build(expanded, book))
       println(expanded.stringify(indent=2, escape_slash=false))
     }

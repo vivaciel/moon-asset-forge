@@ -151,17 +151,12 @@ fn locate_request(
     Some(key) => Some(@recipe.World::new(source).zone(key))
     None => None
   }
-  let raw = match region {
+  let input = match region {
     Some(z) => read(folder(file) + z.file)
-    None => @recipe.recipe_source(source)
+    None => source
   }
-  let project = if raw is Object(doc) &&
-    doc.get("assets") is Some(Array(assets)) &&
-    assets.any(item => item is Object(m) && m.contains("ref")) {
-    discover(missing=[])
-  } else {
-    @recipe.Project::new()
-  }
+  let project = input_project(input)
+  let raw = recipe_input(input, book, project~)
   let expanded = project.expand(raw)
   let scene = match region {
     Some(z) => z.build(expanded, book)
@@ -209,7 +204,14 @@ fn locate_request(
     hit.get("id") is Some(String(id)) &&
     parts.get(id) is Some(Object(part)) &&
     !part.contains("ref") {
-    r["editHint"] = "直接改草稿 parts 里的同名部件，或加 --params JSON --out 新稿.json。"
+    r["editHint"] = if part.contains("asset") ||
+      parts
+      .values()
+      .any(v => v is Object(p) && p.get("asset") == Some(Json::string(id))) {
+      "这件复用了形状。只改它用 --params JSON --out 新稿.json。一起改请编辑 parts 中的原型。"
+    } else {
+      "直接改草稿 parts 里的同名部件，或加 --params JSON --out 新稿.json。"
+    }
   }
   if members {
     if result is Object(r) && r.get("members") is Some(ids) {
