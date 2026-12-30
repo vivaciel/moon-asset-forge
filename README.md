@@ -11,14 +11,16 @@
 ```sh
 export PATH="$HOME/.moon/bin:$PATH"
 moon update
-moon install vivaciel/moon_asset_forge/cmd/forge@0.2.0 --bin "$PWD/bin"
+moon install vivaciel/moon_asset_forge/cmd/forge@0.2.1 --bin "$PWD/bin"
 forge="$PWD/bin/forge"
 "$forge" search 自由起形
 ```
 
-只把返回的 `example` 存成 `灯.json`。运行 `"$forge" build 灯.json 初稿` 就能得到 OBJ 和布局。已装[预览依赖](https://github.com/vivaciel/moon-asset-forge/blob/main/docs/quick.md#预览环境)时，可直接给这条命令加 `--preview`。改点后用 `"$forge" build 二稿.json 复看 --compare 初稿` 同机位对照。
+把返回的 `example` 存成 `灯.json`。运行 `"$forge" build 灯.json 初稿` 就能得到 OBJ 和布局。已装[预览依赖](https://github.com/vivaciel/moon-asset-forge/blob/main/docs/quick.md#预览环境)时，初次构建加 `--preview`，改稿后用 `"$forge" build 二稿.json 复看 --compare 初稿` 同机位对照。
 
-**[0.2.0](https://mooncakes.io/docs/vivaciel/moon_asset_forge@0.2.0)**　用 `search --in 工具`、`资产`、`画风` 或 `渲染` [分开查找](docs/search.md)。默认最多三组，旧脚本用 `search --full 关键词`。独立 CLI 随带预览脚本和三种渲染。画风和项目素材随工作目录切换。需要松树、蓝砖、画风示例和完整文档时，用下方完整项目。在 MoonBit 模块里用库可执行 `moon add vivaciel/moon_asset_forge@0.2.0`，见 [SDK 入口](docs/guide.md#从-moonbit-调用)。
+**从草稿到细化**　`search 剪影` 和 `search 弯线` 的笔画参数可直接写进完整配方中 `forge/sweep@1` 的 `params`。装饰贴斜面用 `search 贴在上面`。用配方出图时，`occlusion` 会提示当前机位完全被遮住的部件，保留哪些细节由你决定。
+
+**[0.2.1](https://mooncakes.io/docs/vivaciel/moon_asset_forge@0.2.1)**　用 `search --in 工具`、`资产`、`画风` 或 `渲染` [分开查找](docs/search.md)。默认最多三组，旧脚本用 `search --full 关键词`。独立 CLI 随带预览脚本和三种渲染。画风和项目素材随工作目录切换。需要松树、蓝砖、画风示例和完整文档时，用下方完整项目。在 MoonBit 模块里用库可执行 `moon add vivaciel/moon_asset_forge@0.2.1`，见 [SDK 入口](docs/guide.md#从-moonbit-调用)。
 
 ![同一机位看院宽从 6.24 米变为 7.20 米，围墙随地基延长，入口仍接着路面](docs/yard-width.png)
 
@@ -87,7 +89,7 @@ moon check --target native --deny-warn
 moon test --target native
 ```
 
-`sh scripts/verify.sh core` 还会执行默认后端测试、最小配方和树的两版重放，无需 Python。用 Python 3.9+ 标准库运行 `sh scripts/verify.sh` 可再独立读取 OBJ、检查实例和回放场景。后者会更新 `out/` 下的研究样例，建议在新克隆中执行。CLI 推荐 native。0.2.0 的 wasm-gc 仅支持库，原因及其他目标见[验证记录](docs/verification.md#后端与文件系统)。
+`sh scripts/verify.sh core` 还会执行默认后端测试、最小配方和树的两版重放，无需 Python。用 Python 3.9+ 标准库运行 `sh scripts/verify.sh` 可再独立读取 OBJ、检查实例和回放场景。后者会更新 `out/` 下的研究样例，建议在新克隆中执行。CLI 推荐 native。0.2.1 的 wasm-gc 仅支持库，原因及其他目标见[验证记录](docs/verification.md#后端与文件系统)。
 
 输出单位为米。布局可引用宿主已有模型，合并 OBJ 需要所有可见模型的网格。未承诺引擎插件、实时流送或跨平台文件逐字节相同。
 

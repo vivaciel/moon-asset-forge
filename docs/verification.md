@@ -1,8 +1,10 @@
 # 验收记录
 
-## 0.2.0 安装检查
+## 0.2.1 安装检查
 
 从[首页](../README.md#只安装已发布的-cli)安装后，在空目录运行 `"$forge" search 自由起形`，应有带 `parts` 的 `example`。`search --in 渲染` 有三项，`search --in 画风` 在空项目为零。按[起稿步骤](quick.md#从几笔轮廓到局部细化)试光。切到完整项目再搜画风、松树和蓝砖。默认检索和旧脚本的差异见[迁移说明](search.md)。
+
+用 `"$forge" search 贴在上面` 取带斜板和饰片的 `example`。改底板的 `roll` 后，饰片应跟着旋转。用完整配方的 `forge/sweep@1` 也可以直接填入 `outline`、`depth` 和 `rim`。带预览的构建会在有遮挡时返回 `occlusion`，同机位对照只检查新稿。
 
 `scripts/guide_test.py` 会把单个可执行文件复制到新目录，核对分类、渲染卡、空目录覆盖和文档入口。`scripts/sections_test.py --images` 在旁边放一个会退出的同名脚本，对比安装形态和源码构建的 PNG 及预览记录。构建时由 MoonBit 从现有脚本和渲染卡生成嵌入文件。独立程序只在请求预览时临时写出所需文件。
 

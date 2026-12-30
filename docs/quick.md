@@ -35,7 +35,7 @@ out/viewer/bin/python -m pip install trimesh==4.12.2 numpy==2.0.2 pillow==11.3.0
 export FORGE_PYTHON="$PWD/out/viewer/bin/python"
 ```
 
-若出图失败但已生成 OBJ，装好依赖后直接用 `forge build 初稿/scene.obj 重看 --preview`。
+补装依赖后，用 `forge build 灯.json 重看 --preview` 重新出图。只有 OBJ 时也可用 `forge build 初稿/scene.obj 重看 --preview`，但缺少部件 ID，无法提示遮挡。
 
 ## 把自己的物件加进现有场景
 
