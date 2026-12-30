@@ -15,9 +15,9 @@ moon build --target native --debug
 forge="$PWD/_build/native/debug/build/cmd/forge/forge.exe"
 ```
 
-- **起形**　`search 自由起形` 拿能改的点。也可搜 `旅行箱 占位` 或 `松树 林地`。按需选一条 `next`，接手旧稿用 `guide --short 路径`。
-- **复用**　给 `show` 加 `--out 新稿.json` 保存，加 `--into 原稿.json` 拼入场景。重复物先做一件，规则用 `--with @树.json` 借它。
-- **看图**　`build 配方 新目录 --preview` 也能传已有 OBJ。画风和渲染分开选。下一稿加 `--compare 旧目录` 同机位复看。
-- **细化**　主视角试色块或亮边，转面穿帮再补实体。搜 `提高完成度` 或 `太碎`。只改一件用 `locate 配方 部位 --params JSON --out 新稿.json`。
+- **起形**　`search 自由起形` 拿能改的点，`search 连续起形` 在同一张稿里画多件。已有稿用 `guide --short 路径`。
+- **细化**　先看大色块，局部试亮边。只改一件用 `locate 配方 部位 --params JSON --out 新稿.json`。没思路可用 `search 提高完成度`。
+- **看图**　`show` 和 `locate` 保存新稿时加 `--preview` 或 `--compare 旧目录`。已有配方或 OBJ 用 `build 输入 新目录 --preview`。画风和渲染分开选。
+- **复用**　`show @草稿.json --out 新稿.json` 可加 `--into 原稿.json` 拼入场景，或加 `--group 名称` 合成一件。规则用 `--with @树.json` 借它。
 
 [本地新增用法，待实跑](docs/quick.md#从几笔轮廓到局部细化) · [最小配方](docs/agent-reference.md#从白盒到精修) · [完整用法](docs/agent-reference.md)

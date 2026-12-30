@@ -87,7 +87,10 @@ fn pose(m : Obj, path : String) -> @forge.Transform raise {
 
 ///|
 priv struct Child {
-  align_start : Bool
+  align : String?
+  contact : String?
+  fit : Double?
+  pin : String?
   mount : Mount?
   name : String
   asset : String

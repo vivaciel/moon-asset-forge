@@ -104,7 +104,7 @@ fn Project::placement_unit(
         }
       }
       raise @forge.Invalid(
-        "expected one asset definition. 完整配方有多个目标或含排布。加 --asset 选择 assets 中的定义" +
+        "expected one asset definition. 完整配方有多个目标或含排布。加 --group 名称 合成一件，或加 --asset 选择 assets 中的定义" +
         (if choices.is_empty() {
           ""
         } else {

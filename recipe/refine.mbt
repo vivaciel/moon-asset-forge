@@ -158,11 +158,12 @@ fn Scene::place(
   strict~ : Bool = false,
   reserve? : @forge.Footprint,
   pin_top~ : Bool = false,
+  contact~ : Contact? = None,
 ) -> Unit raise {
   // A positional refinement must select on a known draft anchor. These
-  // two modes determine that anchor only after resolving the real part.
+  // modes determine that anchor only after resolving the real part.
   if parent is None &&
-    (pin_top || self.starts.contains(id)) &&
+    (pin_top || self.alignments.contains(id)) &&
     (
       self.refinements.singles.contains(id) ||
       self.refinements.kinds.contains(name)
@@ -172,7 +173,16 @@ fn Scene::place(
     )
   }
   let replacement = if parent is None {
-    self.refinements.choose(id, name, t)
+    let draft_pose = if contact is Some(_) &&
+      (
+        self.refinements.singles.contains(id) ||
+        self.refinements.kinds.contains(name)
+      ) {
+      contact_adjust(t, asset_at(self.assets, name, path).bounds, contact, id)
+    } else {
+      t
+    }
+    self.refinements.choose(id, name, draft_pose)
   } else {
     None
   }
@@ -188,6 +198,7 @@ fn Scene::place(
       strict~,
       reserve?,
       pin_top~,
+      contact~,
     )
   }
   let proxy = asset_at(self.assets, name, path).bounds
@@ -214,6 +225,7 @@ fn Scene::place(
     at,
     strict=true,
     reserve=limit,
+    contact~,
   )
   let placed = self.nodes[first]
   ignore(replacement_limit(placed.bounds, proxy, slot, at))

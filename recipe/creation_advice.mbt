@@ -77,7 +77,7 @@ fn creation_advice(
         { "at": 0.45, "profile": "main" },
         { "at": 1, "profile": "main", "scale": 0.1 },
       ]
-      "手画一小段收尖的色条。改控制点和颜色，放到需要强调的一侧。"
+      "手画收尖的色条。可加 --into 原稿.json --at 门板.frontTop 贴在上沿。"
     } else {
       "画一笔弯线。改四个 [x,y] 控制点和线宽，去掉 bezier 可画折线。"
     }
@@ -101,6 +101,26 @@ fn creation_advice(
     }
   }
   match word {
+    "连续起形"
+    | "多件起形"
+    | "相对摆放"
+    | "挂在上面"
+    | "画多笔" => {
+      if !book.contains("forge/block@1") {
+        return None
+      }
+      offer(
+        "连续起形",
+        "多件共用坐标，at 跟着前一件，fit 按它的宽度等比缩放。",
+        ["show", "@草稿.json", "--out", "NEW.json", "--preview"],
+      )
+    }
+    "成组" | "打组" | "组合复用" | "拼成一件" =>
+      offer(
+        "成组",
+        "把整稿变成一件。只取几件可重复加 --id，复用时用 --with @新稿。",
+        ["show", "@草稿.json", "--group", "名称", "--out", "NEW.json"],
+      )
     "自由起形"
     | "自由造型"
     | "原创起形"
@@ -192,7 +212,7 @@ fn creation_advice(
     "亮边" | "局部亮边" | "边缘太硬" => {
       edge()
       part(
-        "近景要真圆角，选一个未单独改过的顶层白盒，用 bevel 调倒角。",
+        "近景要真圆角，选一个顶层白盒，用 bevel 调倒角。",
       )
       stroke(Some([255, 239, 193]))
     }
@@ -239,6 +259,26 @@ fn creation_advice(
   for hit in hits {
     guard hit is Object(row) else { continue }
     match row.get("id") {
+      Some(String("连续起形")) => {
+        provide["@草稿.json"] = "将 example 存为草稿文件，保留 @"
+        provide["NEW.json"] = "新配方，预览在同名新目录"
+        out["example"] = {
+          "parts": {
+            "门板": { "size": [1, 1.6, 0.12], "color": [96, 120, 149] },
+            "亮边": {
+              "size": [1, 0.025, 0.008],
+              "color": [255, 234, 182],
+              "at": "门板.frontTop",
+              "fit": 0.76,
+            },
+          },
+        }
+      }
+      Some(String("成组")) => {
+        provide["@草稿.json"] = "带 @ 的源配方路径"
+        provide["NEW.json"] = "新的组合配方"
+        provide["名称"] = "未被占用的组合名"
+      }
       Some(String("guide")) =>
         provide["路径"] = "配方、Forge OBJ 或 pack.json"
       Some(String("locate")) => {
@@ -257,9 +297,10 @@ fn creation_advice(
     }
   }
   if hits.any(hit => {
-      hit is Object(m) && m.get("next") is Some(Array([String("show"), ..]))
+      hit is Object(m) &&
+      m.get("next") is Some(Array([String("show"), _, String("--params"), ..]))
     }) {
-    out["hint"] = "改参数后加 --out 新稿.json。拼进旧稿可加 --into 原稿.json --at X Y Z，按底面中心放置。"
+    out["hint"] = "加 --out 新稿.json 保存，想看图再加 --preview。拼入旧稿用 --into 原稿.json --at X Y Z。画多件搜「连续起形」。"
   }
   if !provide.is_empty() {
     out["provide"] = Json::object(provide)

@@ -118,9 +118,9 @@ fn guide_creator(path : String, doc : Json) -> Json raise {
     "unchecked": ["Python packages", "OBJ", "settings"],
     "next": ["python3", preview, "OBJ", flag, path, "--output", "NEW.png"],
     "hint": if art {
-      "起形可先借 shape 和 focus。光影另用 search --in 渲染。viewer 加 --keep ID 只保底色。"
+      "可直接给 build 或 pack 加 --art 和该卡 ID。先看 shape 和 focus。用 pack 时可加 --keep ID 保底色。"
     } else {
-      "草稿也能试光。可加 --art 画风文件，或用 --frame-with 另一稿.obj 统一取景。"
+      "可直接给 build 或 pack 加 --render 和该卡 ID。已有 OBJ 用 build 旧目录 新目录 --compare 旧目录 --render ID 对照画法。"
     },
     "more": "docs/look.md",
   }

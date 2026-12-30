@@ -1,7 +1,30 @@
 ///|
 /// A scene search returns a profile path. Follow only an indexed project
 /// recipe, exactly as the existing creator guide does.
-fn read_piece(path : String) -> Json raise {
+fn read_piece(
+  path : String,
+  index : @recipe.Project,
+  book : @core.Catalog,
+  group : String?,
+  picks : Array[String],
+  standalone~ : Bool = false,
+) -> Json raise {
+  let raw = read_recipe_piece(path)
+  let sketch = raw is Object(m) && m.contains("parts") && !m.contains("assets")
+  let source = if sketch { index.sketch(raw, book) } else { raw }
+  if group is Some(name) {
+    index.group_piece(source, name, book, ids=picks)
+  } else {
+    // Only an untouched recipe lacks a validation step of its own.
+    if standalone && !sketch && source is Object(doc) && doc.contains("scene") {
+      ignore(@recipe.build(index.expand(source), book))
+    }
+    source
+  }
+}
+
+///|
+fn read_recipe_piece(path : String) -> Json raise {
   let data = read(path)
   if data is Object(m) && m.get("format") == Some("forge-scene@1") {
     guard @recipe.creator_info(data).get("recipe") is Some(String(file)) &&
@@ -16,8 +39,12 @@ fn read_piece(path : String) -> Json raise {
 ///|
 /// Keep --example and --draft composable. Only --out writes a file, and
 /// it never overwrites the source or registers an unreviewed catalog entry.
-fn show_recipe(book : @core.Catalog, args : ArrayView[String]) -> Unit raise {
-  let usage = "show ID [--params JSON|@FILE] | show ID ... --draft | show RULE --with ID|@FILE [--asset NAME] [--size WIDTH DEPTH] | show @FILE [--asset NAME]. 可加 --into FILE [--at X Y Z] --out NEW.json"
+fn show_recipe(
+  book : @core.Catalog,
+  args : ArrayView[String],
+  view : Preview?,
+) -> Unit raise {
+  let usage = "show ID [--params JSON|@FILE] | show ID ... --draft | show RULE --with ID|@FILE [--asset NAME] [--size WIDTH DEPTH] | show @FILE [--asset NAME | --group NAME]. 可加 --into FILE [--at X Y Z 或 部件名.top] --out NEW.json [--preview]"
   let ids : Array[String] = []
   let mut rest = args
   while rest is [id, .. tail] && !id.has_prefix("--") {
@@ -27,17 +54,30 @@ fn show_recipe(book : @core.Catalog, args : ArrayView[String]) -> Unit raise {
   guard ids is [first, ..] else { raise @core.Invalid(usage) }
   let flags : Map[String, String] = Map([])
   let mut size = None
+  let picks : Array[String] = []
   let mut shift = None
+  let mut attach = None
   while rest is [flag, ..] {
-    if flags.contains(flag) {
+    if flag != "--id" && flags.contains(flag) {
       raise @core.Invalid("duplicate " + flag)
     }
     flags[flag] = ""
     match rest {
       ["--example" | "--draft", .. tail] => rest = tail
-      ["--out" | "--into" | "--with" | "--asset" | "--params", key, .. tail] if key !=
-        "" &&
-        !key.has_prefix("--") => {
+      [
+        "--out"
+        | "--into"
+        | "--with"
+        | "--asset"
+        | "--params"
+        | "--group"
+        | "--id",
+        key,
+        .. tail,
+      ] if key != "" && !key.has_prefix("--") => {
+        if flag == "--id" {
+          picks.push(key)
+        }
         flags[flag] = key
         rest = tail
       }
@@ -48,6 +88,11 @@ fn show_recipe(book : @core.Catalog, args : ArrayView[String]) -> Unit raise {
             @core.number(@json.parse(d), "depth", 0, 10000),
           ),
         )
+        rest = tail
+      }
+      ["--at", target, .. tail] if target.contains(".") &&
+        (tail is [] || (tail is [option, ..] && option.has_prefix("--"))) => {
+        attach = Some(target)
         rest = tail
       }
       ["--at", x, y, z, .. tail] => {
@@ -65,6 +110,7 @@ fn show_recipe(book : @core.Catalog, args : ArrayView[String]) -> Unit raise {
     }
   }
   let patch = flags.get("--params")
+  let group = flags.get("--group")
   let draft = flags.contains("--draft")
   let selected = flags.get("--asset")
   let with_asset = flags.get("--with")
@@ -84,7 +130,19 @@ fn show_recipe(book : @core.Catalog, args : ArrayView[String]) -> Unit raise {
     ) ||
     (!draft && ids.length() != 1) ||
     (size is Some(_) && with_asset is None) ||
-    (shift is Some(_) && into is None) ||
+    ((shift is Some(_) || attach is Some(_)) && into is None) ||
+    (
+      !picks.is_empty() &&
+      group is None &&
+      (patch is None || picks.length() != 1)
+    ) ||
+    (
+      group is Some(_) &&
+      (
+        selected is Some(_) ||
+        !(first.has_prefix("@") || (with_asset is Some(k) && k.has_prefix("@")))
+      )
+    ) ||
     (selected is Some(_) && !first.has_prefix("@") && with_asset is None) ||
     (with_asset is Some(_) && first.has_prefix("@")) {
     raise @core.Invalid(usage)
@@ -111,18 +169,26 @@ fn show_recipe(book : @core.Catalog, args : ArrayView[String]) -> Unit raise {
     index.draft_example(ids, book)
   } else if patch is Some(value) {
     let params = @recipe.shape_params(first, read_params(value))
+    let name = flags.get("--id").unwrap_or("unit")
     let unit : Json = if first.contains(":") {
-      { "id": "unit", "ref": first, "params": params }
+      { "id": name, "ref": first, "params": params }
     } else {
-      { "id": "unit", "source": first, "params": params }
+      { "id": name, "source": first, "params": params }
     }
-    index.piece_example(unit, book)
+    let example = index.piece_example(unit, book)
+    if flags.get("--id") is Some(key) &&
+      example is Object(m) &&
+      m.get("scene") is Some(Array([Object(row)])) {
+      row["id"] = Json::string(key)
+      ignore(@recipe.build(index.expand(example), book))
+    }
+    example
   } else if with_asset is Some(key) {
     if key == "@" {
       raise @core.Invalid(usage)
     }
     let asset = if key.strip_prefix("@") is Some(file) {
-      let input = read_piece(file.to_owned())
+      let input = read_piece(file.to_owned(), index, book, group, picks)
       guard input is Object(_) else {
         raise @core.Invalid(
           "--with @FILE expects a single JSON asset object or a recipe",
@@ -134,13 +200,17 @@ fn show_recipe(book : @core.Catalog, args : ArrayView[String]) -> Unit raise {
     }
     index.example_with(first, asset, book, size?, selected?)
   } else if first.strip_prefix("@") is Some(file) {
-    let source = read_piece(file.to_owned())
+    let source = read_piece(
+      file.to_owned(),
+      index,
+      book,
+      group,
+      picks,
+      standalone=selected is None && target is None,
+    )
     if selected is Some(_) || !(source is Object(m) && m.contains("scene")) {
       index.piece_example(source, book, selected?)
     } else {
-      if target is None {
-        ignore(@recipe.build(index.expand(source), book))
-      }
       source
     }
   } else if first.contains(":") {
@@ -158,6 +228,7 @@ fn show_recipe(book : @core.Catalog, args : ArrayView[String]) -> Unit raise {
       doc,
       book,
       offset=shift.unwrap_or(@core.vec(0, 0, 0)),
+      attach?,
     )
   } else {
     doc
@@ -166,7 +237,6 @@ fn show_recipe(book : @core.Catalog, args : ArrayView[String]) -> Unit raise {
     println(result.stringify(escape_slash=false))
     return
   }
-  save_new(file, result)
   let summary : @core.Params = {
     "saved": file,
     "next": ["build", file, "NEW"],
@@ -206,5 +276,22 @@ fn show_recipe(book : @core.Catalog, args : ArrayView[String]) -> Unit raise {
     )
     summary["hint"] = "保留原场景。新增排布用目标种子和新 ID，可能重新采样。按需改位置，未检查相互遮挡。"
   }
+  if first.has_prefix("@") &&
+    target is None &&
+    group is None &&
+    doc is Object(source) &&
+    source.get("scene") is Some(Array(calls)) &&
+    calls.length() > 1 {
+    summary["hint"] = "只改一处用 locate。要一起复用，给 show @文件 加 --group 名称。"
+  }
+  if group is Some(name) {
+    summary["group"] = Json::string(name)
+    summary["hint"] = if with_asset is Some(_) || target is Some(_) {
+      "已用组合摆放。随机部件按新路径重新取种。"
+    } else {
+      "已整理为普通组合。用 --with @文件 复用，随机部件按新路径重新取种。"
+    }
+  }
+  finish_drawing(book, file, result, summary, view, draft)
   println(Json::object(summary).stringify(escape_slash=false))
 }

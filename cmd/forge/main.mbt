@@ -50,6 +50,7 @@ fn dispatch(args : Array[String], details : ReplyFile?) -> Unit raise {
   if draft {
     ignore(args.pop())
   }
+  let view = drawing_options(args)
   let (draft, preview) = preview_options(args, draft)
   if preview is Some(request) &&
     request.reuse(args[2], args[3], draft, args.length() == 5) {
@@ -154,11 +155,11 @@ fn dispatch(args : Array[String], details : ReplyFile?) -> Unit raise {
       ) => short_search(book, text, flags)
     [_, "search", "--help"] | [_, "search", "--short", "--help"] =>
       println(
-        "search 关键词 [做法]，也可搜 自由起形、太平、太碎、出图。限定一类用 search --in 工具|资产|画风|渲染 [关键词]。用 --with ID|@FILE 指定排布对象。--offset N 翻页。旧版完整目录用 search --full 关键词。",
+        "search 关键词 [做法]，也可搜 自由起形、连续起形、成组、太平、太碎。限定一类用 search --in 工具|资产|画风|渲染 [关键词]。用 --with ID|@FILE 指定排布对象。--offset N 翻页。旧版完整目录用 search --full 关键词。",
       )
     [_, "show", "--help"] =>
       println(
-        "show ID --brief 看说明，--example 取配方，--params JSON|@文件 自定单件参数（可搜 自由起形），show ID [ID ...] --draft 取占位与换件表。规则加 --with ID|@配方 [--asset 定义名] [--size 宽 深]，墙用宽高。加 --into 原稿 [--at X Y Z] --out 新稿 可直接加入场景，整份稿用 show @场景 --into 原稿。",
+        "show ID --brief 看说明，--example 取配方。--params JSON [--id 名称] 自定单件，show @草稿.json 画多件。加 --into 原稿 --at X Y Z 或 --at 部件.top 拼入。--out 新稿.json [--preview] 保存。多件复用加 --group 名称。规则用 --with ID|@文件 [--asset 定义名] [--size 宽 深]。占位用 show ID [ID ...] --draft。",
       )
     [_, "pack", "--help"] =>
       println(
@@ -224,7 +225,7 @@ fn dispatch(args : Array[String], details : ReplyFile?) -> Unit raise {
       check_edit(book, work, pack, None, Some(copy), details?)
     [_, "check-edit", work, pack, style, "--copy", copy] =>
       check_edit(book, work, pack, Some(style), Some(copy), details?)
-    [_, "locate", file, .. flags] => locate(book, file, flags, details?)
+    [_, "locate", file, .. flags] => locate(book, file, flags, view, details?)
     [_, "refine", "--help"] | [_, "refine", "--example"] =>
       raise @core.Invalid(
         "refine 是配方里的换件表。用 show ID [ID ...] --draft 生成配方，保存为 FILE 后看 guide --short FILE。",
@@ -430,7 +431,7 @@ fn dispatch(args : Array[String], details : ReplyFile?) -> Unit raise {
         }
       }
     }
-    [_, "show", id] if id.has_prefix("@") => show_recipe(book, args[2:])
+    [_, "show", id] if id.has_prefix("@") => show_recipe(book, args[2:], view)
     [_, "show", id] | [_, "show", id, "--brief"] => {
       let detail = if id.contains(":") {
         discover().show(id, book)
@@ -446,7 +447,7 @@ fn dispatch(args : Array[String], details : ReplyFile?) -> Unit raise {
         println(detail.stringify(indent=2, escape_slash=false))
       }
     }
-    [_, "show", .. rest] => show_recipe(book, rest)
+    [_, "show", .. rest] => show_recipe(book, rest, view)
     [_, "find", file, query] | [_, "find", file, "--id", query] => {
       let raw = read(file)
       let scene = @recipe.build(expand_recipe(raw), book)
@@ -525,56 +526,7 @@ fn dispatch(args : Array[String], details : ReplyFile?) -> Unit raise {
           " DIR to check all zone layouts",
         )
       }
-      let data = expand_recipe(raw)
-      let scene = @recipe.build(data, book, draft~)
-      let report : @core.Params = {
-        "instances": scene.count(),
-        "warnings": scene.warnings,
-      }
-      if op != "check" && !@fs.path_exists(dir) {
-        @fs.create_dir(dir)
-      }
-      if op != "layout" {
-        let mesh = scene.mesh()
-        report["bounds"] = @recipe.bounds(mesh)
-        report["vertices"] = Json::number(mesh.vertices.length().to_double())
-        report["triangles"] = Json::number(mesh.faces.length().to_double())
-        if op == "build" {
-          let path = dir + "/scene.obj"
-          write_export(path, @recipe.export_obj(mesh), preview is Some(_))
-          report["obj"] = Json::string(path)
-          if preview is None {
-            obj_preview(report, path)
-          }
-          report["hint"] = "预览可选。加 --compare 另一稿.obj 同机位对照，或用 search --in 渲染 试光。"
-          if draft {
-            if data is Object(m) && m.get("refine") is Some(Array([_, ..])) {
-              report["refine"] = ["build", file, "NEW"]
-              report["hint"] = "可先试光看轮廓。要换实物用 refine，NEW 换新目录。"
-            } else {
-              report["hint"] = "没有换件表，去掉 --draft 不会自动补细节。可先试光，或搜 提高完成度。"
-            }
-          }
-        }
-      }
-      if op != "check" {
-        let path = dir + "/layout.json"
-        write_export(
-          path,
-          scene.layout().stringify(escape_slash=false),
-          preview is Some(_),
-        )
-        report["layout"] = Json::string(path)
-      }
-      if preview is Some(request) {
-        request.render(dir + "/scene.obj", dir, report)
-        if report.contains("refine") {
-          report["refine"] = ["build", file, "NEW", "--compare", dir]
-          report["hint"] = "需要换件时，refine 用同一机位和画法对比两稿。NEW 用新目录。"
-        } else if draft {
-          report["hint"] = "没有换件表，普通构建不会补细节。改形后用 --compare 旧目录 对照。"
-        }
-      }
+      let report = export_recipe(book, op, file, dir, raw, draft, preview)
       println(Json::object(report).stringify(escape_slash=false))
     }
     _ =>

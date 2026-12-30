@@ -96,4 +96,7 @@ forge show forge/field@1 --with @tree.json --into examples/cafe.json --at 16 0 0
 - **只拿一件或组合**　给 `show` 的取稿命令追加 `--out 新稿.json`。多件稿用 `show @多件稿.json --asset 定义名`，也能给规则的 `--with @多件稿.json` 加同样的 `--asset`。取的是 `assets[].id` 对应的定义及依赖，不会把某次摆放的例外推广到所有实例。
 - **复用手改**　单个独立摆位的配方用于 `--with` 时，取换件后的实物。存在摆位参数或单件修改时会将生效的定义和局部修改带进新稿，可能固化项目引用。原位置、旋转和摆放尺度由新排布接管。需要精确复用一棵带实例修改和材质的复杂子树，仍可用[已有收录](handoff.md)。
 - **整份加入**　`show @树林.json --into 山谷.json --out 山谷二稿.json`。也能用项目场景卡。`--at X Y Z` 是以米计的相对平移。省略它就沿用源坐标。省略 `--out` 时只输出 JSON。`--into` 接普通配方，大地图可选区内配方。
+- **跟着已有物件摆**　加单件时可把 `--at X Y Z` 换成 `--at 灯杆.end` 或 `--at 桌面.top`，保留[连接关系](agent-reference.md#用点起形和局部改稿)。给 `show 单件ID --params JSON` 加 `--id 灯杆` 可直接命名。
+- **把几件变成一件**　`forge show @room.json --group lamp --id 灯杆 --id 灯罩 --out lamp.json`。省去所有 `--id` 就取整稿。选有已知高度的顶层独立摆位，带上依附对象。成组会带入已生效的换件和局部修改，保留子件与相对位置。批量排布可另取 `--asset`。改名后随机结果可能变化。
+- **直接批量复用**　`forge show forge/field@1 --with @room.json --group lamp --id 灯杆 --id 灯罩 --size 24 24 --out park.json`。也可直接用已有的 `--with @lamp.json`，省去成组和选择参数。
 - **原稿保护**　同名且依赖一致的定义可以共用。冲突时给新内容改名，并同步改引用、挂接、换件表和实例修改。目标原有位置、姿态、种子和参数必须保留。新增排布使用目标种子和实际 ID，可能重新采样。不会自动挪动其他物件让路，几何相交和遮挡由作者判断。要保留既有点位可先用 [slots](slots.md)。

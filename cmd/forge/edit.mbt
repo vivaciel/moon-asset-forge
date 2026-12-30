@@ -20,6 +20,7 @@ fn edit_one(
   hit : @core.Params,
   patch : Json,
   copy : String,
+  view : Preview?,
 ) -> Json raise {
   guard original.region is None &&
     original.context is Object(context) &&
@@ -28,17 +29,69 @@ fn edit_one(
     hit.get("source") is Some(String(source)) else {
     raise @core.Invalid("请用普通配方和唯一的部件 ID")
   }
+  let report : @core.Params = {
+    "saved": copy,
+    "id": id,
+    "next": ["build", copy, "NEW", "--preview"],
+    "provide": {
+      "NEW": "新目录。已有预览时可把 --preview 换成 --compare 旧目录",
+    },
+  }
+  let params = @recipe.shape_params(source, patch)
+  if original.scene.reshape(
+      original.source,
+      original.expanded,
+      id,
+      params,
+      book,
+    )
+    is Some((result, followers)) {
+    report["hint"] = "已重算独立部件和挂接位置，未检查相互遮挡。"
+    if !followers.is_empty() {
+      report["moved"] = Json::number(followers.length().to_double())
+      report["following"] = Json::array(
+        followers[:followers.length().min(4)].map(Json::string),
+      )
+    }
+    finish_drawing(book, copy, result, report, view, false)
+    return Json::object(report)
+  }
+  let mut selected = original
   let mut swap = None
   if source == "forge/block@1" && patch is Object(m) && m.contains("bevel") {
-    swap = Some(rounded_swap(original.source, hit, m))
+    let request = rounded_swap(original.source, hit, m)
+    swap = Some(request)
+    // A prior colour edit belongs to the same visible instance. Carry it
+    // onto the new asset without changing the protected draft or neighbours.
+    if request is Object(r) &&
+      original.template is Object(doc) &&
+      doc.get("edits") is Some(Array(edits)) &&
+      hit.get("edited") == Some(true) {
+      let updated = doc.copy()
+      updated["edits"] = Json::array(
+        edits.map(item => {
+          if item is Object(row) && row.get("id") == Some(Json::string(id)) {
+            let edit = row.copy()
+            edit["asset"] = r["use"]
+            if m.get("color") is Some(color) {
+              edit["params"] = { "color": color }
+            }
+            Json::object(edit)
+          } else {
+            item
+          }
+        }),
+      )
+      selected = { ..original, template: Json::object(updated), }
+    }
   }
   let delta : Json = if swap is Some(_) {
     Json::empty_object()
   } else {
-    { ".": @recipe.shape_params(source, patch) }
+    { ".": params }
   }
   let job : Workspace = {
-    original,
+    original: selected,
     zone: None,
     id,
     copy,
@@ -60,18 +113,10 @@ fn edit_one(
       )
     err => raise err
   }
-  save_new(copy, trial.result)
-  let report : @core.Params = {
-    "saved": copy,
-    "id": id,
-    "next": ["build", copy, "NEW", "--preview"],
-    "provide": {
-      "NEW": "新目录。已有预览时可把 --preview 换成 --compare 旧目录",
-    },
-  }
   if swap is Some(_) {
     report["hint"] = "只替换此处。加 --draft 仍可查看原占位。"
   }
+  finish_drawing(book, copy, trial.result, report, view, false)
   Json::object(report)
 }
 
@@ -84,14 +129,15 @@ fn rounded_swap(
   patch : @core.Params,
 ) -> Json raise {
   guard hit.get("parent") is Some(Null) &&
-    hit.get("edited") == Some(false) &&
+    hit.get("edit") is Some(Object(edit)) &&
+    edit.keys().all(k => k == "color") &&
     !hit.contains("placement") &&
     hit.get("params") is Some(Object(p)) &&
     p.get("size") is Some(Array([w, h, d])) &&
     doc is Object(root) &&
     root.get("assets") is Some(Array(defs)) else {
     raise @core.Invalid(
-      "白盒快捷倒角适用于没有单件覆盖的顶层占位。保留现有编辑可用 focus 换件，或只试渲染亮边。",
+      "白盒快捷倒角适用于仅改过颜色或未改过的顶层占位。保留现有编辑可用 focus 换件，或只试渲染亮边。",
     )
   }
   let params : @core.Params = {

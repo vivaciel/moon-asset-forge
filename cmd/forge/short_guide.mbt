@@ -17,7 +17,7 @@ fn guide_short(file : String?) -> Json raise {
       "unchecked": ["project files", "dependencies"],
       "next": ["search", "--short", "关键词"],
       "provide": {
-        "关键词": "如 自由起形、松树 林地、提高完成度。只查一类用 search --in 工具|资产|画风|渲染",
+        "关键词": "如 自由起形、连续起形、松树 林地、提高完成度。只查一类用 search --in 工具|资产|画风|渲染",
       },
       "model": ["mount", "--example"],
       "plan": ["land", "--example"],
@@ -62,8 +62,23 @@ fn guide_short(file : String?) -> Json raise {
   guard doc is Object(m) else {
     raise @core.Invalid(path + ": expected JSON object")
   }
+  if m.get("parts") is Some(Object(parts)) &&
+    !m.contains("assets") &&
+    !parts.is_empty() {
+    return {
+      "kind": "sketch",
+      "status": "input",
+      "currentInput": path,
+      "scope": "named parts only",
+      "unchecked": ["parameters", "links", "layout", "geometry"],
+      "next": ["show", "@" + path, "--out", "NEW.json", "--preview"],
+      "provide": { "NEW.json": "新配方，预览写入同名新目录" },
+      "hint": "去掉 --preview 只留配方。要当成一件复用可加 --group 名称。",
+      "more": "docs/quick.md",
+    }
+  }
   if m.get("format") == Some("forge-preview@1") {
-    return saved_preview_guide(path, None)
+    return saved_preview_guide(path, None, doc~)
   }
   if m.contains("packVersion") {
     return short_pack(path, doc)
@@ -280,7 +295,7 @@ fn short_obj(obj : String, paired~ : Bool) -> Json {
       "OBJ path only"
     },
     "unchecked": ["layout", "geometry", "Python packages"],
-    "hint": "也可用 build OBJ 新目录 --preview，试光加 --render ID。改形回配方，按 ID 保色用 pack。预览需 NumPy、Pillow、trimesh。",
+    "hint": "直接用 build OBJ 新目录 --preview，试光加 --render ID。改形回配方。下方脚本也可单独用。",
     "more": "docs/quick.md",
   }
   obj_preview(card, obj)
@@ -296,7 +311,7 @@ fn pack_preview(card : @core.Params, path : String) -> Unit {
   let script = preview_script(provide, viewer=true)
   card["next"] = ["python3", script, path, "--three", "THREE", "-o", "NEW.html"]
   card["provide"] = Json::object(provide)
-  card["hint"] = "可转动看剪影，或加 --render 渲染文件。用 --art 画风文件 时可加 --keep ID 保留指定件底色，光影仍会变化。"
+  card["hint"] = "直接用 pack 清单 新目录 --preview --three 归档。加 --art 画风 时可用 --keep ID 保留底色。"
 }
 
 ///|
@@ -323,22 +338,38 @@ fn short_pack(path : String, doc : Json) -> Json raise {
 }
 
 ///|
-fn saved_preview_guide(path : String, model : String?) -> Json {
+fn saved_preview_guide(
+  path : String,
+  model : String?,
+  doc? : Json,
+) -> Json raise {
   let provide : @core.Params = { "NEW": "新目录" }
   if model is None {
     provide["FILE"] = "配方或已有 OBJ"
   }
-  {
+  let meta = if doc is Some(data) { data } else { read(path) }
+  let card : @core.Params = {
     "kind": "preview",
     "status": "output",
     "currentInput": null,
     "scope": "preview paths only",
-    "unchecked": ["camera", "profiles", "model"],
+    "unchecked": ["camera", "profiles", "model", "source"],
     "next": ["build", model.unwrap_or("FILE"), "NEW", "--like", path],
     "provide": Json::object(provide),
-    "hint": "复用机位和画法。可另选 --art 或 --render。想改形请传源配方。",
+    "hint": "沿用机位和画法。改形回配方，改画面用 OBJ。来源路径只供核对。",
     "more": "docs/quick.md",
   }
+  if meta is Object(m) && m.get("format") == Some("forge-preview@1") {
+    // Do not open historical paths or turn them into executable next steps.
+    for key in ["recipe", "model"] {
+      if m.get(key) is Some(String(name)) &&
+        !name.has_prefix("/") &&
+        !name.contains("\u0000") {
+        card[key + "Hint"] = Json::string(folder(path) + name)
+      }
+    }
+  }
+  Json::object(card)
 }
 
 ///|

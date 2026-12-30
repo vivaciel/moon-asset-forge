@@ -99,11 +99,39 @@ fn read_child(
     } else if follow is Some(_) {
       common + " follow reserve mix"
     } else {
-      common + " align"
+      common + " align at pin fit"
     },
   )
-  if m.contains("align") && m.get("align") != Some("start") {
-    raise @forge.Invalid(path + ".align: expected start")
+  let contact = if m.contains("at") && !m.contains("mount") {
+    let target = str(m, "at", path)
+    ignore(contact_key(target))
+    Some(target)
+  } else {
+    None
+  }
+  let fit = if m.get("fit") is Some(ratio) {
+    guard contact is Some(_) else {
+      raise @forge.Invalid(path + ".fit: 先用 at 选择参照部件")
+    }
+    Some(@forge.number(ratio, path + ".fit", 0.00001, 1000))
+  } else {
+    None
+  }
+  let pin = if m.contains("pin") && !m.contains("mount") {
+    let name = str(m, "pin", path)
+    guard contact is Some(_) && name != "drawing" else {
+      raise @forge.Invalid(path + ".pin: 请指定 at 和自身对齐面")
+    }
+    Some(name)
+  } else {
+    None
+  }
+  if m.contains("align") &&
+    (
+      contact is Some(_) ||
+      (m.get("align") != Some("start") && m.get("align") != Some("drawing"))
+    ) {
+    raise @forge.Invalid(path + ".align: expected start or drawing without at")
   }
   let name = identifier(m, path)
   if names.contains(name) {
@@ -183,7 +211,14 @@ fn read_child(
   }
   {
     name,
-    align_start: m.contains("align"),
+    align: if m.get("align") is Some(String(mode)) {
+      Some(mode)
+    } else {
+      None
+    },
+    contact,
+    fit,
+    pin,
     mount: if m.contains("mount") {
       Some(read_mount(m, path))
     } else {
@@ -309,9 +344,14 @@ fn Scene::expand_child(
           (target, self.mount_pose(child, m, at, adjust, parent, target))
         }
       }
+      let (placement, contact) = if child.contact is Some(target) {
+        self.contact_pose(target, child, parent, id)
+      } else {
+        (placement, None)
+      }
       let first = self.nodes.length()
-      if child.align_start {
-        self.starts[id] = placement
+      if child.align is Some(mode) {
+        self.alignments[id] = (mode, placement)
       }
       self.place(
         id,
@@ -322,8 +362,12 @@ fn Scene::expand_child(
         patch,
         path,
         pin_top=child.mount is Some(m) && m.pin_top,
+        contact~,
       )
       let actual = self.nodes[first]
+      if child.mount is None {
+        self.siblings[id] = actual
+      }
       if child.mount is None &&
         actual.part is Some(p) &&
         (p.guide is Some(_) || p.surface is Some(_)) {
@@ -332,9 +376,8 @@ fn Scene::expand_child(
           !fits_replacement(actual.pose, actual, group.bounds) {
           raise @forge.Invalid(id + ": surface exceeds group size")
         }
-        self.guides[id] = actual
       }
-      if child.align_start &&
+      if (child.align is Some(_) || child.contact is Some(_)) &&
         parent is Some(group) &&
         !fits_replacement(actual.pose, actual, group.bounds) {
         raise @forge.Invalid(id + ": aligned guide exceeds group size")

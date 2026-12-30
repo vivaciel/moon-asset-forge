@@ -159,6 +159,7 @@ pub fn Project::append_scene(
   addition : Json,
   book : @forge.Catalog,
   offset~ : @forge.Vec = @forge.vec(0, 0, 0),
+  attach? : String,
 ) -> Json raise {
   let dest = obj(copy_example(base), "base", "")
   let src = obj(copy_example(addition), "incoming", "")
@@ -174,6 +175,20 @@ pub fn Project::append_scene(
     raise @forge.Invalid(
       "没有可加入的摆位。请选定资产或提供场景配方",
     )
+  }
+  if attach is Some(target) {
+    guard arr(src, "scene", "incoming") is [Object(row)] &&
+      !["mount", "at", "rule", "slots", "follow", "align"].any(k => {
+        row.contains(k)
+      }) &&
+      !src.contains("refine") &&
+      offset == @forge.vec(0, 0, 0) else {
+      raise @forge.Invalid(target + ": 相对摆放请使用一件独立物件")
+    }
+    let (host, _) = contact_key(target)
+    guard original.siblings.contains(host) else {
+      raise @forge.Invalid(target + ": 未找到目标单件 " + host)
+    }
   }
   let shared = shareable_assets(dest, src)
   let assets = import_names(dest, src, "assets", shared)
@@ -226,7 +241,16 @@ pub fn Project::append_scene(
           for key in ["id", "follow", "mount"] {
             remap_field(row, key, calls)
           }
-          if !row.contains("space") &&
+          if attach is Some(target) {
+            row["at"] = Json::string(target)
+            row.remove("position")
+          } else if !row.contains("mount") &&
+            row.get("at") is Some(String(target)) {
+            let (host, face) = contact_key(target)
+            row["at"] = Json::string(
+              calls.get(host).unwrap_or(host) + "." + face,
+            )
+          } else if !row.contains("space") &&
             !row.contains("follow") &&
             !row.contains("mount") {
             translate_field(row, "position", offset)

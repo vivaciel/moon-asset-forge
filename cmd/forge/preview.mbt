@@ -3,6 +3,7 @@
 /// for ordinary builds, layout-only use or library calls.
 priv struct Preview {
   viewer : Bool
+  dir : String
   python : String
   script : String
   flags : Array[String]
@@ -169,7 +170,7 @@ fn preview_options(
   while args.length() > index {
     ignore(args.pop())
   }
-  (rough, Some({ viewer, python, script, flags, }))
+  (rough, Some({ viewer, dir, python, script, flags, }))
 }
 
 ///|
@@ -178,6 +179,7 @@ fn Preview::render(
   input : String,
   dir : String,
   report : @core.Params,
+  source? : String,
 ) -> Unit raise {
   let output = dir +
     (if self.viewer { "/preview.html" } else { "/preview.png" })
@@ -187,6 +189,9 @@ fn Preview::render(
     argv.push("--quiet")
   } else {
     argv.push("--save-view=" + dir + "/preview.json")
+    if source is Some(file) {
+      argv.push("--recipe=" + file)
+    }
   }
   argv.append(["--output=" + output, "--", input])
   let data = @utf8.encode(argv.join("\u0000") + "\u0000")
@@ -202,7 +207,7 @@ fn Preview::render(
   report["preview"] = Json::string(output)
   if !self.viewer {
     report["view"] = Json::string(dir + "/preview.json")
-    report["hint"] = "下一稿用 --like 上次目录 沿用机位与画法。只换画面时直接传 OBJ。"
+    report["hint"] = "改稿用 --compare 旧目录。只换画法用 build 旧目录 新目录 --compare 旧目录 --render ID。"
   }
 }
 
@@ -242,4 +247,149 @@ fn Preview::reuse(
   self.render(path, dir, report)
   println(Json::object(report).stringify(escape_slash=false))
   true
+}
+
+///|
+/// show/locate may pass their output straight to the existing static build.
+/// Reuse build's parser and keep the extras out of selection and shape fields.
+fn drawing_options(args : Array[String]) -> Preview? raise {
+  guard args is [_, "show" | "locate", _, .. rest] else { return None }
+  let forwarded : Array[String] = []
+  let keep = args[:3].to_owned()
+  let mut tail = rest
+  let mut output = None
+  while tail is [key, .. after] {
+    let count = match key {
+      "--preview" => 1
+      "--art" | "--render" | "--compare" | "--like" => 2
+      "--eye" => 4
+      _ => 0
+    }
+    if count > 0 {
+      guard tail.length() >= count else {
+        raise @core.Invalid("缺少预览参数 " + key)
+      }
+      forwarded.append(tail[:count].to_owned())
+      tail = tail[count:]
+    } else {
+      if key == "--out" && after is [path, ..] {
+        output = Some(path)
+      }
+      keep.push(key)
+      tail = after
+    }
+  }
+  if forwarded.is_empty() {
+    return None
+  }
+  guard output is Some(file) &&
+    file.strip_suffix(".json") is Some(stem) &&
+    !stem.is_empty() &&
+    !stem.has_suffix("/") else {
+    raise @core.Invalid("加 --out 新稿.json，预览写入同名新目录")
+  }
+  let dir = stem.to_owned()
+  ensure_new(dir)
+  let build_args = [args[0], "build", file, dir]
+  build_args.append(forwarded)
+  let (_, request) = preview_options(build_args, false)
+  args.clear()
+  args.append(keep)
+  request
+}
+
+///|
+fn finish_drawing(
+  book : @core.Catalog,
+  file : String,
+  doc : Json,
+  summary : @core.Params,
+  view : Preview?,
+  draft : Bool,
+) -> Unit raise {
+  save_new(file, doc)
+  guard view is Some(request) else { return }
+  let report = export_recipe(book, "build", file, request.dir, doc, draft, view) catch {
+    err =>
+      raise @core.Invalid(
+        "配方已保存到 " + file + "。预览未完成，" + err.to_string(),
+      )
+  }
+  summary.remove("next")
+  summary.remove("provide")
+  for key in ["preview", "view", "refine", "warnings"] {
+    if report.get(key) is Some(value) {
+      summary[key] = value
+    }
+  }
+  if report.contains("refine") {
+    summary["provide"] = { "NEW": "换件后对照用的新目录" }
+  }
+  if !summary.contains("hint") && report.get("hint") is Some(hint) {
+    summary["hint"] = hint
+  }
+  summary["dir"] = Json::string(request.dir)
+}
+
+///|
+fn export_recipe(
+  book : @core.Catalog,
+  op : String,
+  file : String,
+  dir : String,
+  raw : Json,
+  draft : Bool,
+  preview : Preview?,
+) -> @core.Params raise {
+  let data = expand_recipe(raw)
+  let scene = @recipe.build(data, book, draft~)
+  let report : @core.Params = {
+    "instances": scene.count(),
+    "warnings": scene.warnings,
+  }
+  if op != "check" && !@fs.path_exists(dir) {
+    @fs.create_dir(dir)
+  }
+  if op != "layout" {
+    let mesh = scene.mesh()
+    report["bounds"] = @recipe.bounds(mesh)
+    report["vertices"] = Json::number(mesh.vertices.length().to_double())
+    report["triangles"] = Json::number(mesh.faces.length().to_double())
+    if op == "build" {
+      let path = dir + "/scene.obj"
+      write_export(path, @recipe.export_obj(mesh), preview is Some(_))
+      report["obj"] = Json::string(path)
+      if preview is None {
+        obj_preview(report, path)
+      }
+      report["hint"] = "预览可选。加 --compare 另一稿.obj 同机位对照，或用 search --in 渲染 试光。"
+      if draft {
+        if data is Object(m) && m.get("refine") is Some(Array([_, ..])) {
+          report["refine"] = ["build", file, "NEW"]
+          report["hint"] = "可先试光看轮廓。要换实物用 refine，NEW 换新目录。"
+        } else {
+          report["hint"] = "没有换件表，去掉 --draft 不会自动补细节。可先试光，或搜 提高完成度。"
+        }
+      }
+    }
+  }
+  if op != "check" {
+    let path = dir + "/layout.json"
+    write_export(
+      path,
+      scene.layout().stringify(escape_slash=false),
+      preview is Some(_),
+    )
+    report["layout"] = Json::string(path)
+  }
+  if preview is Some(request) {
+    request.render(dir + "/scene.obj", dir, report, source=file)
+    if report.contains("refine") {
+      report["refine"] = ["build", file, "NEW", "--compare", dir]
+      report["hint"] = "需要换件时，refine 用同一机位和画法对比两稿。NEW 用新目录。"
+    } else if draft {
+      report["hint"] = "没有换件表，普通构建不会补细节。改形后用 --compare 旧目录 对照。"
+    }
+  }
+  report
 }

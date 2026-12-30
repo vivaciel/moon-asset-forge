@@ -50,6 +50,8 @@ pub fn Project::save_construction(
     }
     if row.get("mount") is Some(String(host)) {
       mounts.push(prefix + identifier(row, key) + "->" + host)
+    } else if row.get("at") is Some(String(target)) {
+      mounts.push(prefix + identifier(row, key) + "->" + target)
     }
   }
   for v in arr(doc, "assets", key) {

@@ -22,8 +22,8 @@ priv struct Edit {
 ///|
 pub struct Scene {
   priv runtime : @forge.Runtime
-  priv starts : Map[String, @forge.Transform]
-  priv guides : Map[String, Node]
+  priv alignments : Map[String, (String, @forge.Transform)]
+  priv siblings : Map[String, Node]
   priv mounts : Map[String, Json]
   priv assets : Map[String, Asset]
   priv nodes : Array[Node]
@@ -57,6 +57,7 @@ fn Scene::place_asset(
   patch : Obj,
   path : String,
   pin_top~ : Bool = false,
+  contact~ : Contact? = None,
   strict~ : Bool = false,
   reserve? : @forge.Footprint,
 ) -> Unit raise {
@@ -99,13 +100,24 @@ fn Scene::place_asset(
     if strict || parent is Some(_) {
       part.bounds.check_slot(a.bounds, id, reserve?)
     }
-    // Only the translation changes. Keep all original anchor-relative
-    // geometry, sockets and child frames, including any local edits.
-    let actual = if pin_top {
+    // Resolve placement against the actual part after local edits.
+    let actual = if contact is Some(_) {
+      contact_adjust(t, part.bounds, contact, id)
+    } else if pin_top {
       pin_pose(id, t, part.bounds)
-    } else if self.starts.contains(id) {
+    } else if self.alignments.get(id) is Some((mode, _)) {
+      // Restore the input coordinate frame from the actual resolved path.
+      let origin = if mode == "drawing" {
+        guard part.source == "forge/sweep@1" &&
+          part.config.get("path") is Some(Array([start, ..])) else {
+          raise @forge.Invalid(id + ": align drawing 仅用于扫掠")
+        }
+        @forge.vector(start, id, -10000, 10000)
+      } else {
+        @forge.vec(0, 0, 0)
+      }
       let linear = { ..t, position: @forge.vec(0, 0, 0), }
-      let shift = linear.apply(part.frame(0).position)
+      let shift = linear.apply(part.frame(0).position.plus(origin.times(-1)))
       { ..t, position: t.position.plus(shift.times(-1)), }
     } else {
       t
@@ -114,7 +126,7 @@ fn Scene::place_asset(
     self.end_defaults(id, name)
     return
   }
-  if self.starts.contains(id) {
+  if self.alignments.contains(id) {
     raise @forge.Invalid(
       id + ": align requires a component with a path frame provider",
     )
@@ -130,7 +142,11 @@ fn Scene::place_asset(
     }
     Group(_, defaults) => (overlay(defaults, input), a.bounds)
   }
-  let t = if pin_top { pin_pose(id, t, bounds) } else { t }
+  let t = if pin_top {
+    pin_pose(id, t, bounds)
+  } else {
+    contact_adjust(t, bounds, contact, id)
+  }
   let world = match parent {
     Some(n) => n.world.compose(t)
     None => t
@@ -236,8 +252,8 @@ fn assemble(
     }
   }
   let scene : Scene = {
-    starts: Map([]),
-    guides: Map([]),
+    alignments: Map([]),
+    siblings: Map([]),
     mounts: Map([]),
     assets,
     nodes: [],
@@ -511,7 +527,8 @@ fn check_envelope(
     return
   }
   for i, child in children {
-    if child.align_start ||
+    if child.align is Some(_) ||
+      child.contact is Some(_) ||
       child.mount is Some(_) ||
       child.layout is Some(_) ||
       child.slots is Some(_) ||
@@ -572,9 +589,9 @@ pub fn Scene::find(
       hit["source"] = Json::string(self.node_source(node))
       hit["footprint"] = dimensions(node.bounds)
     }
-    if exact && self.starts.get(node.id) is Some(t) {
-      hit["align"] = "start"
-      hit["startInParent"] = t.position.to_json()
+    if exact && self.alignments.get(node.id) is Some((mode, t)) {
+      hit["align"] = Json::string(mode)
+      hit[if mode == "start" { "startInParent" } else { "originInParent" }] = t.position.to_json()
     } else if exact &&
       node.parent is None &&
       !(self.mounts.get(node.id) is Some(Object(m)) && m.contains("pin")) {

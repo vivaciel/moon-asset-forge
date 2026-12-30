@@ -53,7 +53,7 @@ fn locate_help() -> Unit {
     "--in 逐级按名称限域，--id 精查。--save 只存唯一命中，--save-set 存全部命中。",
   )
   println(
-    "locate 配方 部位名 --params JSON|@文件 --out 新稿.json 只改唯一命中的一件",
+    "locate 配方 部位名 --params JSON|@文件 --out 新稿.json 只改唯一命中的一件，加 --preview 或 --compare 旧目录 看图",
   )
   println("locate FILE --check-set SET 只读复验整批选择")
   println("try-edit PICK.json '{\"color\":[10,60,90]}' WORK 先预览")
@@ -259,6 +259,7 @@ fn locate(
   book : @core.Catalog,
   file : String,
   args : ArrayView[String],
+  view : Preview?,
   details? : ReplyFile,
 ) -> Unit raise {
   if args is ["--check-set", path] {
@@ -370,7 +371,7 @@ fn locate(
     }
     if found.selection is Some(original) &&
       r.get("hits") is Some(Array([Object(hit)])) {
-      let report = edit_one(book, original, hit, read_params(value), copy)
+      let report = edit_one(book, original, hit, read_params(value), copy, view)
       reply(report, details)
       return
     }
@@ -437,10 +438,11 @@ fn locate(
         r["colorHelp"] = Json::object(colors)
       }
     }
-    r["editHint"] = "只改这一件可加 --params JSON或@文件 --out 新稿.json。只填要改的字段，或手动合并 edits。"
+    r["editHint"] = "加 --params JSON --out 新稿.json，只填变化字段。独立部件也能改形和位置。手动改可合并 edits。"
     if hit.get("source") == Some("forge/block@1") &&
       hit.get("parent") is Some(Null) &&
-      hit.get("edited") == Some(false) &&
+      hit.get("edit") is Some(Object(edit)) &&
+      edit.keys().all(k => k == "color") &&
       !hit.contains("placement") {
       r["editHint"] = "只改这一件可加 --params JSON或@文件 --out 新稿.json。填 bevel 可把这个白盒换成同尺寸圆角体，半径小于最短边一半。"
     }

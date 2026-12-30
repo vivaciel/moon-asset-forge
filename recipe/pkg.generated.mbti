@@ -88,7 +88,7 @@ pub struct PreservedWorld {
 
 type Project
 pub fn Project::add(Self, @json.Json, String, String) -> Unit raise
-pub fn Project::append_scene(Self, @json.Json, @json.Json, Map[String, @moon_asset_forge.Entry], offset? : @moon_asset_forge.Vec) -> @json.Json raise
+pub fn Project::append_scene(Self, @json.Json, @json.Json, Map[String, @moon_asset_forge.Entry], offset? : @moon_asset_forge.Vec, attach? : String) -> @json.Json raise
 pub fn Project::asset_count(Self) -> Int32
 pub fn Project::capture_recipe(Self, @json.Json, @json.Json, Map[String, @moon_asset_forge.Entry]) -> @json.Json raise
 pub fn Project::capture_world(Self, @json.Json, World, World, (String) -> @json.Json raise, (String) -> @json.Json raise, Map[String, @moon_asset_forge.Entry]) -> @json.Json raise
@@ -101,6 +101,7 @@ pub fn Project::example_with(Self, String, @json.Json, Map[String, @moon_asset_f
 pub fn Project::expand(Self, @json.Json) -> @json.Json raise
 pub fn Project::expand_land(Self, @json.Json, Map[String, @moon_asset_forge.Entry]) -> @json.Json raise
 pub fn Project::ground_facts(Self, Array[@json.Json], @json.Json, Map[String, @moon_asset_forge.Entry]) -> @json.Json raise
+pub fn Project::group_piece(Self, @json.Json, String, Map[String, @moon_asset_forge.Entry], ids? : Array[String]) -> @json.Json raise
 pub fn Project::keep(Self, Scene, @json.Json, @json.Json, String, Map[String, @moon_asset_forge.Entry], style? : @json.Json, edit? : @json.Json) -> @json.Json raise
 pub fn Project::land_candidates(Self, @json.Json, Map[String, @moon_asset_forge.Entry]) -> @json.Json raise
 pub fn Project::locate(Self, Scene, @json.Json, Map[String, @moon_asset_forge.Entry], @json.Json, zone? : Zone, labels? : @json.Json, roles? : @json.Json, members? : Bool, style? : @json.Json) -> @json.Json raise
@@ -120,6 +121,7 @@ pub fn Project::save_construction(Self, @json.Json, String, Map[String, @moon_as
 pub fn Project::save_method(Self, @json.Json, String, Map[String, @moon_asset_forge.Entry], about? : @json.Json, freeze? : Bool) -> @json.Json raise
 pub fn Project::search(Self, String, Map[String, @moon_asset_forge.Entry]) -> Array[@json.Json]
 pub fn Project::show(Self, String, Map[String, @moon_asset_forge.Entry]) -> @json.Json raise
+pub fn Project::sketch(Self, @json.Json, Map[String, @moon_asset_forge.Entry]) -> @json.Json raise
 pub fn Project::trace_plan(Self, @json.Json, String, Map[String, @moon_asset_forge.Entry]) -> @json.Json raise
 pub fn Project::use_construction(Self, @json.Json, @json.Json, Map[String, @moon_asset_forge.Entry]) -> (@json.Json, Scene) raise
 pub fn Project::use_method(Self, @json.Json, @json.Json, Map[String, @moon_asset_forge.Entry]) -> (@json.Json, WorldPlan) raise
@@ -160,6 +162,7 @@ pub fn Scene::overview(Self) -> @json.Json
 pub fn Scene::pack(Self, style? : @json.Json, zone? : Zone) -> Pack raise
 pub fn Scene::pack_impact(Self, Self, String, Pack, Pack) -> @json.Json raise
 pub fn Scene::reapply(Self, Self, @json.Json) -> @json.Json raise
+pub fn Scene::reshape(Self, @json.Json, @json.Json, String, @json.Json, Map[String, @moon_asset_forge.Entry]) -> (@json.Json, Array[String])? raise
 pub fn Scene::reuse(Self, @json.Json, @json.Json, Map[String, @moon_asset_forge.Entry], String, @json.Json, Array[String], style? : @json.Json, look? : Bool, donor? : Kept, world? : (@json.Json, String, String)) -> Reuse raise
 pub fn Scene::surface_frames(Self, String, Array[(Double, Double)]) -> @json.Json raise
 pub fn Scene::swap(Self, @json.Json, String, @json.Json, zone? : @json.Json) -> (@json.Json, @json.Json?) raise

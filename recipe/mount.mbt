@@ -259,7 +259,9 @@ fn Scene::mount_pose(
     None => mount.guide
     Some(n) => n.id + "/" + mount.guide
   }
-  guard self.guides.get(key) is Some(n) && n.part is Some(p) else {
+  guard self.siblings.get(key) is Some(n) &&
+    n.part is Some(p) &&
+    (p.guide is Some(_) || p.surface is Some(_)) else {
     raise @forge.Invalid(
       id + ".mount: expected non-mounted sibling with guide: " + key,
     )
@@ -293,7 +295,7 @@ fn Scene::mount_pose(
     "offset": adjust.offset.to_json(),
     "lift": adjust.lift,
     "adjust": transform_json(child.pose),
-    "hostPose": transform_json(self.starts.get_or_default(key, n.pose)),
+    "hostPose": transform_json(n.pose),
     "hostSeed": n.seed,
   }
   if self.batches.get(id) is Some(batch) {
@@ -302,8 +304,9 @@ fn Scene::mount_pose(
   if mount.pin_top {
     binding["pin"] = "top"
   }
-  if self.starts.contains(key) {
-    binding["align"] = "start"
+  if self.alignments.get(key) is Some((mode, anchor)) {
+    binding["hostPose"] = transform_json(anchor)
+    binding["align"] = Json::string(mode)
   }
   self.mounts[id] = Json::object(binding)
   pose

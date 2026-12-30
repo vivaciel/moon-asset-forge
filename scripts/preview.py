@@ -2,6 +2,7 @@
 from pathlib import Path
 import argparse
 import json
+import os
 
 try:
     import numpy as np
@@ -121,7 +122,7 @@ def render(obj, view, light_view, paint=None, options=None):
 
 
 def compare(objects, view, output, paint=None, options=None, *, frame_with=(),
-            same_look=False, fixed_light=None, capture=None):
+            same_look=False, fixed_light=None, capture=None, left_look=None):
     # Fit both the orthographic camera and the shadow map to the same set
     # of vertices. Reference meshes never participate in drawing or shadows.
     points = np.concatenate([obj.vertices for obj in (*objects, *frame_with)])
@@ -136,9 +137,15 @@ def compare(objects, view, output, paint=None, options=None, *, frame_with=(),
             light = frame(points, LIGHT, 1)
     if capture is not None:
         capture.update(camera=camera, light=light)
-    pictures = [render(obj, camera, light, paint, options)
-                if same_look or i == len(objects) - 1 else render(obj, camera, light)
-                for i, obj in enumerate(objects)]
+    pictures = []
+    for i, obj in enumerate(objects):
+        look = (paint, options)
+        if i < len(objects) - 1:
+            if left_look is not None:
+                look = left_look
+            elif not same_look:
+                look = (None, None)
+        pictures.append(render(obj, camera, light, *look))
     if len(objects) == 1:
         image = pictures[0]
     else:
@@ -195,7 +202,7 @@ def saved_frame(record, key):
 
 
 def save_preview(args):
-    """Optional build output. Compare two models under one look, old on the left."""
+    """Two models share a look. The same OBJ can compare two looks."""
     from print_shading import palette, settings
     dest, record = args.output, args.save_view
     if (not dest or dest.suffix.lower() != ".png" or record.suffix.lower() != ".json"
@@ -234,13 +241,33 @@ def save_preview(args):
     paint = palette(art) if art is not None else None
     options = settings(render_card) if render_card is not None else None
     capture = dict(format="forge-preview@1", art=art, render=render_card)
+    # Relative hints only. A snapshot is never authority to read a recipe.
+    capture["model"] = os.path.relpath(args.path, record.parent)
+    if args.recipe:
+        capture["recipe"] = os.path.relpath(args.recipe, record.parent)
+    elif (args.like and isinstance(previous.get("model"), str)
+          and isinstance(previous.get("recipe"), str)
+          and os.path.abspath(args.like.parent / previous["model"]) == os.path.abspath(args.path)):
+        capture["recipe"] = os.path.relpath(args.like.parent / previous["recipe"], record.parent)
+    left_look = None
     inputs = [args.compare, args.path] if args.compare else [args.path]
-    objects = [load(p, quiet=True) for p in inputs]
+    if args.compare and args.compare.samefile(args.path):
+        model = load(args.path, quiet=True)
+        objects = [model, model]
+        if args.art or args.render:
+            old_art, old_render = previous.get("art"), previous.get("render")
+            left_look = (palette(old_art) if old_art is not None else None,
+                         settings(old_render) if old_render is not None else None)
+            capture["comparison"] = "looks"
+    else:
+        objects = [load(p, quiet=True) for p in inputs]
+        if args.compare:
+            capture["comparison"] = "models"
     refs = [load(p, quiet=True) for p in args.frame_with or ()]
     with record.open("x", encoding="utf8") as stream:
         try:
             compare(objects, view, dest, paint, options, frame_with=refs,
-                    same_look=True, fixed_light=light, capture=capture)
+                    same_look=True, fixed_light=light, capture=capture, left_look=left_look)
             json.dump(capture, stream, ensure_ascii=False, allow_nan=False, indent=2)
             stream.write("\n")
         except BaseException:
@@ -262,7 +289,8 @@ if __name__ == "__main__":
     parser.add_argument("--views", type=Path, help="reuse a previous review's views.json")
     parser.add_argument("--art", type=Path, help="art profile, e.g. art/apricot@1.json")
     parser.add_argument("--render", type=Path, help="lighting profile, e.g. render/ink@1.json")
-    parser.add_argument("--save-view", type=Path, help="save camera, shadow frame and look; compare models under the same look")
+    parser.add_argument("--save-view", type=Path, help="save camera and look; compare models or two looks on the same OBJ")
+    parser.add_argument("--recipe", type=Path, help="record a source hint with --save-view")
     parser.add_argument("--like", type=Path, help="reuse a saved preview with --save-view")
     args = parser.parse_args()
     if args.save_view:
@@ -271,8 +299,8 @@ if __name__ == "__main__":
         except (ValueError, OSError, TypeError, OverflowError, AssertionError, AttributeError) as exc:
             parser.error(str(exc) or "expected a valid Forge vertex-color OBJ")
         raise SystemExit(0)
-    if args.like:
-        parser.error("--like requires --save-view NEW.json")
+    if args.like or args.recipe:
+        parser.error("--like and --recipe require --save-view NEW.json")
     paint = options = None
     if args.frame_with or args.art or args.render:
         if args.path.is_dir() or not args.output or args.output.suffix.lower() != ".png":

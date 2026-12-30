@@ -10,18 +10,23 @@
 
 ## 从几笔轮廓到局部细化
 
-本地新增，以下示意待实跑。任选需要的一步。
+本地新增，以下示意待实跑。把 `search 连续起形` 里的 `example` 存成 `card.json`。例如门板正面只提一条暖色亮边。
 
-```sh
-forge show forge/sweep@1 --params '{"outline":[[-0.6,0],[0.6,0],[0.4,0.9],[0,0.65],[-0.55,1]],"depth":0.12,"color":[84,119,145]}' --out shape.json
-forge build shape.json rough --render relief@1
-forge locate shape.json --id sample/rim --params '{"color":[48,73,98]}' --out trim.json
-forge build trim.json fine --compare rough
+```json
+{"parts":{
+  "门板":{"size":[1,1.6,0.12],"color":[96,120,149]},
+  "亮边":{"size":[1,0.025,0.008],"at":"门板.frontTop","fit":0.76,"color":[255,234,182]}
+}}
 ```
 
-这几笔画出一片有缺口的剪影。用 `search 自由起形` 换成弯线或半边旋转。只想试明暗，可以把第二行的配方换成已有 OBJ。想把侧面压暗才用第三行，正面继续沿用原色。想手画一小段收尖的亮边或暗缝，可搜 `亮边` 或 `暗缝`，按自己的机位放置。
+```sh
+forge show @card.json --out rough.json --render relief@1
+forge locate rough.json --id 门板 --params '{"size":[1.2,1.6,0.12]}' --out fine.json --compare rough
+```
 
-**只想给一个白盒倒角**　`forge locate room.json --id desk --params '{"bevel":0.02}' --out soft.json`。此例假定 desk 是未单独改过的顶层白盒，最短边大于 0.04 米。它会沿用当前尺寸和颜色，在 `refine` 里只换这一件。用 `--draft` 还能看原占位。[参数与适用范围](agent-reference.md#用点起形和局部改稿) · [只试渲染](look.md#出图和复用机位)
+第一行保留普通配方，静帧在 `rough/preview.png`。第二行只改宽度。亮边仍占门板宽度的 76%，`fine/preview.png` 左右对照两稿。只留配方就省去渲染选项。想换画法也可直接用 `forge build fine looks --compare fine --render flat@1`。
+
+自己画曲线或剪影见[用点起形](agent-reference.md#用点起形和局部改稿)。要给白盒倒角，可把上例改形参数换成 `{"bevel":0.02}`。要整件复用，可用 `forge show @fine.json --group sign --out sign.json`。这些步骤按需取用。
 
 ## 把自己的物件加进现有场景
 
