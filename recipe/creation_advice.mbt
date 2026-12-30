@@ -37,8 +37,17 @@ fn creation_advice(
       ["detail", "FILE", "NEW", "--level", "far"],
     )
   }
-  fn drawing(label : String, purpose : String, parts : Obj) -> Unit {
-    examples[label] = { "parts": Json::object(parts) }
+  fn drawing(
+    label : String,
+    purpose : String,
+    parts : Obj,
+    repeat? : Json,
+  ) -> Unit {
+    let draft : Obj = { "parts": Json::object(parts) }
+    if repeat is Some(batch) {
+      draft["repeat"] = batch
+    }
+    examples[label] = Json::object(draft)
     offer(label, purpose, ["build", "草稿.json", "NEW", "--preview"])
   }
   fn draw(
@@ -153,7 +162,8 @@ fn creation_advice(
       } else {
         turn()
       }
-    "贴在上面"
+    "贴合"
+    | "贴在上面"
     | "贴上去"
     | "贴在表面"
     | "看不见"
@@ -162,7 +172,7 @@ fn creation_advice(
       if book.contains("forge/block@1") {
         drawing(
           "贴在上面",
-          "at 接目标的局部顶面，position 沿该面偏移。斜面自动跟转，别再抄高度和倾角。",
+          "at 接底板顶面，随底板转。position 在板面上移动，想往里压或留缝搜「叠放」。",
           {
             "底板": {
               "size": [2, 0.16, 1.4],
@@ -178,11 +188,59 @@ fn creation_advice(
           },
         )
       }
+    "叠放"
+    | "堆叠"
+    | "叠层"
+    | "叠片"
+    | "嵌入"
+    | "留缝"
+    | "一圈螺丝" =>
+      if book.contains("forge/lathe@1.0.0") &&
+        (word != "一圈螺丝" || book.contains("forge/ring@1.0.0")) {
+        let parts : Obj = {
+          "底座": { "radius": 0.1, "height": 0.04, "color": "#355264" },
+          "顶帽": {
+            "radius": 0.075,
+            "height": 0.05,
+            "sides": 6,
+            "at": "底座.top",
+            "position": if word == "留缝" {
+              [0, 0.01, 0]
+            } else {
+              [0, -0.01, 0]
+            },
+            "color": "#F3B456",
+          },
+        }
+        if word == "一圈螺丝" {
+          drawing(
+            word,
+            "改 repeat.params.count 调数量，删掉 repeat 只留一颗。换成自己的稿用 search 环排 --with @稿.json。",
+            parts,
+            repeat={
+              "rule": "forge/ring@1.0.0",
+              "width": 1,
+              "depth": 1,
+              "params": { "count": 6 },
+            },
+          )
+        } else {
+          drawing(
+            "叠放", "改底座高度，顶帽跟着走。接 top 时，position 第二项为 0 贴齐，负数嵌入，正数留缝。",
+            parts,
+          )
+        }
+      }
     "相对摆放" | "挂在上面" => accent(false)
-    "成组" | "打组" | "组合复用" | "拼成一件" =>
+    "成组"
+    | "打组"
+    | "组合"
+    | "组合复用"
+    | "拼成一件"
+    | "组合零件" =>
       offer(
         "成组",
-        "把整稿变成一件。只取几件可重复加 --id，复用时用 --with @新稿。",
+        "整份 parts 可直接用 search 环排 --with @草稿.json，或 show @草稿.json --into 主稿.json --at 底板.top。只取几件时给下方命令加多个 --id。",
         ["show", "@草稿.json", "--group", "名称", "--out", "NEW.json"],
       )
     "球" | "球体" | "圆球" | "椭球" =>
@@ -424,7 +482,7 @@ fn creation_advice(
     match row.get("id") {
       Some(String(id)) if examples.contains(id) => {
         out["example"] = examples[id]
-        provide["草稿.json"] = "将 example 存成草稿，直接改里面的点和颜色"
+        provide["草稿.json"] = "搜索时加 --out 草稿.json 就能保存 example"
         provide["NEW"] = "新目录。改稿把 --preview 换成 --compare 旧目录"
       }
       Some(String("成组")) => {

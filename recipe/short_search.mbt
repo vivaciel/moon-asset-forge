@@ -534,15 +534,23 @@ fn Project::short_page(
     },
   }
   if domain == "资产" && total > 0 && groups[0].first.is_unit() {
-    result["hint"] = "查尺寸用 show ID --brief。占位用 show ID [ID ...] --draft。yaw 用度。加 --out 新稿.json 保存，--into 原稿 拼入。"
+    result["hint"] = if needle == "组合" || needle == "装配" {
+      "拼自己的零件搜「成组」，跟着底板摆搜「贴合」。"
+    } else {
+      "查尺寸用 show ID --brief。占位用 show ID [ID ...] --draft。yaw 用度。加 --out 新稿.json 保存，--into 原稿 拼入。"
+    }
   }
   if domain == "工具" && total > 0 && selected is None {
-    if [
+    if start == 0 &&
+      groups[0].first.id == "forge/ring@1.0.0" &&
+      book.contains("forge/lathe@1.0.0") {
+      result["hint"] = "已有草稿用 search 环排 --with @稿.json，整件一起排。想从例子改起搜「一圈螺丝」。"
+    } else if [
         "起形", "快速起形", "起稿", "草稿", "粗模", "白盒", "占位",
       ].contains(needle) {
       result["hint"] = "想自己画搜「自由起形」。已有实物搜「物件名 占位」，重复物搜「物件名 摆法」。"
-    } else if needle == "贴面" {
-      result["hint"] = "平板或斜板用 at:\"底板.top\"，position 沿面偏移。搜「贴在上面」拿示例。曲面取样用 surface。"
+    } else if needle == "贴面" || needle == "装配" {
+      result["hint"] = "贴平板或斜板搜「贴在上面」，留缝或嵌入搜「叠放」，贴瓶身搜「曲面贴附」。"
     } else if ["细化", "精修", "换件"].contains(needle) {
       result["hint"] = "FILE 填当前配方。已有 refine 可直接换件，只动一处用 locate FILE 部位。想找画面取舍可搜 提高完成度。"
     }

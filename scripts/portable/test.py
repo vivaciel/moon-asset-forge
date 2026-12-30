@@ -125,6 +125,18 @@ globalThis.fetch = async (url, options) => {
     run('search','不存在的画面','--out','bad.json','--art','dusk@1',error='没有命中')
     run('search','提高完成度','--out','bad.json',error='首项')
     assert not (work/'bad.json').exists()
+    run('search','贴合','--out','板.json')
+    run('search','叠放','--out','帽.json')
+    joined = run('show','@帽.json','--into','板.json','--at','底板.top')
+    assert len(joined['scene']) == 3 and joined['scene'][-1]['at'] == '底板.top'
+    assert joined['assets'][-1]['children'][1]['at'] == '底座.top'
+    run('show','@帽.json','--into','板.json','--at','缺件.top',error='未找到目标单件')
+    run('search','摆一圈','--with','@帽.json','--out','环.json')
+    run('search','一圈螺丝','--out','螺丝.json')
+    ring, sample = read('环.json'), read('螺丝.json')
+    assert ring['parts'] == read('帽.json')['parts'] == sample['parts']
+    assert ring['repeat']['rule'] == sample['repeat']['rule'] == 'forge/ring@1.0.0'
+    assert ring['repeat']['params']['count'] == sample['repeat']['params']['count'] == 6
     run(*run()['next'])
     png(work/'草稿/preview.png', (1200,900))
     assert read('草稿.json') == run('search','自由起形')['example']

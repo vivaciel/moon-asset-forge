@@ -1,4 +1,7 @@
 ///|
+let repeat_hint : Json = "改 parts 调原型，改 repeat 调排布。只改一件用 locate。"
+
+///|
 /// A scene search returns a profile path. Follow only an indexed project
 /// recipe, exactly as the existing creator guide does.
 fn read_piece(
@@ -215,16 +218,15 @@ fn show_recipe(
     index.example_with(first, asset, book, size?, selected?)
   } else if first.strip_prefix("@") is Some(file) {
     let input = read_piece(file.to_owned(), index, book, group, picks)
-    let source = if target is Some(_) &&
-      selected is None &&
-      input is Object(d) &&
-      d.contains("repeat") {
+    // 拼入时保留原稿，交给 append_scene 统一处理整组贴合和已有排布。
+    let source = if target is Some(_) && selected is None {
       input
     } else {
       recipe_input(input, book, project=index)
     }
     if selected is Some(_) ||
-      !(source is Object(m) && (m.contains("scene") || m.contains("repeat"))) {
+      !(source is Object(m) &&
+      (m.contains("parts") || m.contains("scene") || m.contains("repeat"))) {
       index.piece_example(source, book, selected?)
     } else {
       if group is None &&
@@ -298,7 +300,13 @@ fn show_recipe(
         }
       }),
     )
-    summary["hint"] = "保留原场景。新增排布用目标种子和新 ID，可能重新采样。按需改位置，未检查相互遮挡。"
+    summary["hint"] = if attach is Some(point) {
+      Json::string(
+        "已接到 \{point}。跟随主件，改源稿后需重新拼入。",
+      )
+    } else {
+      "保留原场景。新增排布用目标种子和新 ID，可能重新采样。按需改位置，未检查相互遮挡。"
+    }
   }
   if first.has_prefix("@") &&
     target is None &&
@@ -306,7 +314,7 @@ fn show_recipe(
     doc is Object(source) &&
     source.get("scene") is Some(Array(calls)) &&
     calls.length() > 1 {
-    summary["hint"] = "只改一处用 locate。要一起复用，给 show @文件 加 --group 名称。"
+    summary["hint"] = "只改一处用 locate。多件 parts 原稿可直接整组排列或贴合。完整配方用 --group 名称。"
   }
   if group is Some(name) {
     summary["group"] = Json::string(name)
@@ -324,7 +332,7 @@ fn show_recipe(
     summary["hint"] = if target is Some(_) || combine {
       "共用一份 parts。新组按首份场景种子和批次 ID 采样，改一组用 override。"
     } else {
-      "改 parts 更新原型，一组用 repeat 里的 override，单件用 locate。"
+      repeat_hint
     }
   }
   finish_drawing(book, file, result, summary, view, draft)

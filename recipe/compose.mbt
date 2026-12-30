@@ -165,6 +165,19 @@ pub fn Project::append_scene(
   let incoming_source = addition
   let base = self.drawing(base, book)
   let addition = self.drawing(addition, book)
+  // 只在显式指定连接面时，把未排布的多件草稿整体贴上去。
+  // 单件若有自己的绘图对齐方式，也留在组内，避免与外层 at 冲突。
+  let addition = if attach is Some(_) &&
+    incoming_source is Object(sketch) &&
+    sketch.contains("parts") &&
+    !sketch.contains("repeat") &&
+    addition is Object(doc) &&
+    doc.get("scene") is Some(Array(rows)) &&
+    (rows.length() > 1 || (rows is [Object(one)] && one.contains("align"))) {
+    self.group_drawing(doc, book)
+  } else {
+    addition
+  }
   let dest = obj(copy_example(base), "base", "")
   let src = obj(copy_example(addition), "incoming", "")
   if dest.contains("zones") || src.contains("zones") {

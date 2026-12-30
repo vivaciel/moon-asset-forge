@@ -174,6 +174,17 @@ fn Project::drawing_unit(
   if arr(source, "scene", "sketch") is [_] {
     return self.placement_unit(prototype, None, book)
   }
+  let group = self.group_drawing(source, book)
+  self.placement_unit(group, None, book)
+}
+
+///|
+/// 整稿排布和贴到另一件上共用同一套命名、占地和依附检查。
+fn Project::group_drawing(
+  self : Project,
+  source : Obj,
+  book : @forge.Catalog,
+) -> Json raise {
   let renamed = import_names(
     source,
     { "assets": [{ "id": "原型" }] },
@@ -181,8 +192,7 @@ fn Project::drawing_unit(
     Map([]),
   )
   let name = renamed.get("原型").unwrap_or("原型")
-  let group = self.group_piece(prototype, name, book)
-  self.placement_unit(group, None, book)
+  self.group_piece(Json::object(source), name, book)
 }
 
 ///|
@@ -249,6 +259,10 @@ pub fn Project::example_with(
     let repeat = batch.copy()
     repeat.remove("asset")
     repeat.remove("id")
+    // 把已有数量参数留在可编辑短稿中，省去另查规则默认值。
+    if entry.fields.get("count") is Some(field) && field.kind is Count(_, _) {
+      repeat["params"] = { "count": field.fallback }
+    }
     if raw.get("edits") is Some(edits) {
       short.remove("edits")
       repeat["edits"] = edits
