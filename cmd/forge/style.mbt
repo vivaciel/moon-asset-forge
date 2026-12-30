@@ -7,7 +7,8 @@ fn style_card(key : String) -> Json raise {
     return read(key)
   }
   let path = "styles/" + key + ".json"
-  if key.contains_any(chars="/:\\\u0000") || !indexed_file(path, "style") {
+  if key.contains_any(chars="/:\\\u0000") ||
+    (!indexed_file(path, "style") && portable("data", path) == "") {
     raise @core.Invalid(
       path +
       ": missing style card, copy NAME@VERSION.json into styles/ or supply a JSON file",
@@ -24,7 +25,7 @@ fn style_card(key : String) -> Json raise {
 /// Ignore unrelated project stylesheets. A malformed candidate is a search
 /// diagnostic only and cannot disable other catalog results.
 fn style_index(issues : Array[String]) -> Array[@core.Params] raise {
-  let rows = []
+  let rows = portable_rows("styles")
   if !@fs.path_exists("styles") ||
     @fs.kind("styles", follow_symlink=false) != @fs.Directory {
     return rows

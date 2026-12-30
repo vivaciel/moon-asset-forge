@@ -51,6 +51,12 @@ fn creator_profiles(
     if section != "auto" && scope != section {
       continue
     }
+    if dir == "art" || dir == "scenes" {
+      let extra = portable("cards", dir)
+      if extra != "" && @json.parse(extra) is Array(cards) {
+        docs.append(cards)
+      }
+    }
     let base = if dir == "render" { render_dir() } else { dir }
     if !@fs.path_exists(base) {
       if dir == "render" {
@@ -128,7 +134,7 @@ fn guide_creator(path : String, doc : Json) -> Json raise {
     }
   }
   if info.get("recipe") is Some(String(file)) {
-    guard indexed_file(file, "scene") else {
+    guard scene_available(file) else {
       raise @core.Invalid(file + ": missing recipe")
     }
     guard @recipe.recipe_source(read(file)) is Object(source) &&

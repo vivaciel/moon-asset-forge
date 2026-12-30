@@ -4,3 +4,5 @@ target/
 .DS_Store
 out/
 cmd/forge/embedded_*.mbt
+
+.forge-cache/

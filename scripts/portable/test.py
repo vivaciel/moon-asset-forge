@@ -1,0 +1,153 @@
+"""Exercise the extracted Node file. No third-party modules or live GitHub needed."""
+import json
+import os
+from pathlib import Path
+import shutil
+import struct
+import subprocess
+from tempfile import TemporaryDirectory
+import zipfile
+import zlib
+
+from build import build, ROOT, REVISION
+
+
+def png(path, size):
+    raw = path.read_bytes()
+    assert raw.startswith(b'\x89PNG\r\n\x1a\n')
+    offset = 8
+    while offset < len(raw):
+        length, tag = struct.unpack_from(">I4s", raw, offset)
+        payload = raw[offset+8:offset+8+length]
+        assert zlib.crc32(tag+payload) == struct.unpack_from(">I", raw, offset+8+length)[0]
+        if tag == b'IHDR':
+            assert struct.unpack_from(">II", payload) == size
+        if tag == b'IDAT':
+            pixels = zlib.decompress(payload)
+            assert len(pixels) == (3*size[0]+1)*size[1]
+            assert len(set(pixels)) > 8
+        offset += length+12
+    assert tag == b'IEND'
+
+
+def exercise(tmp):
+    build(tmp)
+    work = tmp / '空 目录'
+    work.mkdir()
+    with zipfile.ZipFile(tmp / 'MoonAssetForge-portable.zip') as package:
+        package.extract('forge.mjs', work)
+    node = shutil.which('node')
+    assert node
+    # Use a local transport fixture and record every attempted request.
+    fake = tmp / 'offline.mjs'
+    fake.write_text("""
+import fs from 'node:fs';
+globalThis.fetch = async (url, options) => {
+  const base = 'https://raw.githubusercontent.com/vivaciel/moon-asset-forge/' + process.env.PIN + '/';
+  if (!url.startsWith(base) || options.redirect !== 'error') throw Error('untrusted URL');
+  const path = url.slice(base.length);
+  fs.appendFileSync(process.env.LOG, path+'\\n');
+  if (process.env.FAIL === 'network') throw Error('unavailable');
+  const data = fs.readFileSync(process.env.ROOT + '/' + path);
+  if (process.env.FAIL === 'bad') data[0] ^= 1;
+  return new Response(data);
+};
+""")
+    log = tmp / 'requests'
+    log.touch()
+
+    def run(*args, cwd=work, offline=False, error=None, fail=''):
+        env = dict(PATH=str(tmp/'empty'), HOME=str(tmp), ROOT=str(ROOT), LOG=str(log), PIN=REVISION,
+                   LANG='en_US.UTF-8', FORGE_OFFLINE=str(int(offline)), FAIL=fail)
+        p = subprocess.run([node, '--import', fake.as_uri(), work/'forge.mjs', *args],
+                           cwd=cwd, env=env, capture_output=True, text=True, timeout=45)
+        if error:
+            assert p.returncode and error in p.stdout+p.stderr, (args, p)
+            return
+        assert p.returncode == 0, (args, p)
+        return json.loads(p.stdout)
+
+    def requests(*expected):
+        assert log.read_text().splitlines() == list(expected), log.read_text()
+        log.write_text('')
+
+    def read(path):
+        return json.loads((work / path).read_bytes())
+
+    for query in [('松树','林地'), ('树','林地'), ('双砖',), ('咖啡馆',), ('给树林换个颜色',),
+                  ('海蓝坐垫',), ('--in','画风'), ('--in','渲染'), ('--full','双砖')]:
+        assert run('search', *query) == run('search', *query, cwd=ROOT), query
+    run('search','不存在的画面','--out','bad.json','--art','dusk@1',error='没有命中')
+    run('search','提高完成度','--out','bad.json',error='首项')
+    assert not (work/'bad.json').exists()
+    run(*run()['next'])
+    png(work/'草稿/preview.png', (1200,900))
+    assert read('草稿.json') == run('search','自由起形')['example']
+    run('search','树','林地','--out','林.json','--preview')
+    assert run('check','林.json')['instances'] == 41
+    run('search','剪影','--out','林.json','--preview',error='already exists')
+    run('show','vegetation:pine@1',offline=True,error='离线缺少')
+    assert not (work/'.forge-cache').exists()
+    requests()
+    run('search','松树','林地','--out','松.json','--art','dusk@1','--render','ink@1')
+    requests('art/dusk@1.json','examples/vegetation.json')
+    run('build','松.json','重放','--render','ink@1','--art','dusk@1',offline=True)
+    run('build',work/'松.json',tmp/'完整','--render','ink@1','--art','dusk@1',cwd=ROOT,offline=True)
+    for file in ['scene.obj','layout.json','preview.png']:
+        assert (work/'松'/file).read_bytes() == (work/'重放'/file).read_bytes() == (tmp/'完整'/file).read_bytes()
+    assert run('guide','--short','art/dusk@1.json',offline=True)['focus']
+    assert not run('build','松','光','--compare','松','--render','relief@1')['rebuilt']
+    png(work/'光/preview.png', (1800,675))
+    assert read('光/preview.json')['comparison'] == 'looks'
+    assert read('光/preview.json')['camera'] == read('松/preview.json')['camera']
+    assert 'occlusion' not in read('光/preview.json')
+    run('build','光','再次试光','--art','none')
+    assert read('再次试光/preview.json')['art'] is None
+    requests()
+    run('search','咖啡馆','--out','店.json','--preview')
+    requests('scenes/cafe@1.json','examples/cafe.json','project/cafe.json')
+    run('place','sea-seat@1','-','椅子')
+    run('style','林.json','autumn@1','换色')
+    requests('shelf/sea-seat@1.json','styles/autumn@1.json')
+    run('show','paths:panel@1','--out','路.json')
+    requests('project/paths.json','examples/weave.json')
+    assert run('check','路.json',offline=True)['instances'] == 19
+    run('guide','--short','art/apricot@1.json',fail='bad',error='校验失败')
+    run('guide','--short','art/apricot@1.json',fail='network',error='GitHub 读取失败')
+    requests('art/apricot@1.json','art/apricot@1.json')
+    # Existing local art and recipes win even after a successful cache hit.
+    (work/'art').mkdir()
+    local = json.loads((ROOT/'art/dusk@1.json').read_bytes())
+    local['focus'] = '本地'
+    (work/'art/dusk@1.json').write_text(json.dumps(local))
+    assert run('guide','--short','art/dusk@1.json')['focus'] == '本地'
+    (work/'project').mkdir()
+    (work/'project/own.json').write_text(json.dumps(dict(namespace='vegetation',
+        assets=[dict(id='pine',source='forge/block@1',params={'size':[3,2,1]})])))
+    assert run('show','vegetation:pine@1')['footprint']['size'] == [3,2,1]
+    (work/'project/own.json').unlink()
+    mark = dict(outline=[[0,0],[.4,0],[.2,.3]],depth=.03,at=[0,.8,0])
+    doc = dict(parts=dict(wall={'size':[2,2,1]},mark_1=mark))
+    (work/'背面.json').write_text(json.dumps(doc))
+    blocked = run('build','背面.json','遮住','--preview','--eye','0','0','1')
+    assert blocked['occlusion']['examples'] == [dict(id='mark_1',behind='wall',count=1)]
+    mark['at'] = 'wall.front'
+    (work/'正面.json').write_text(json.dumps(doc))
+    assert 'occlusion' not in run('build','正面.json','露出','--compare','遮住')
+    assert read('露出/preview.json')['camera'] == read('遮住/preview.json')['camera']
+    run('build','林.json','坏机位','--eye','0','0','0',error='已保留')
+    assert (work/'坏机位/scene.obj').is_file() and not (work/'坏机位/preview.png').exists()
+    cached = next(p for p in (work/'.forge-cache').glob('*.json') if p.read_bytes()==(ROOT/'examples/vegetation.json').read_bytes())
+    cached.write_bytes(b'x'*cached.stat().st_size)
+    run('build','松.json','损坏',error='校验失败')
+    assert not (work/'损坏').exists()
+    cached.unlink()
+    cached.symlink_to(ROOT/'examples/vegetation.json')
+    run('check','松.json',error='缓存无效')
+    requests()
+    print('Portable OK: isolated Node, parity, lazy files, cache, offline replay, local overrides, previews and failures')
+
+
+if __name__ == '__main__':
+    with TemporaryDirectory() as scratch:
+        exercise(Path(scratch))

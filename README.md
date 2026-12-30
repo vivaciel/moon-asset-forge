@@ -2,7 +2,9 @@
 
 给 **Coding Agent 和游戏开发者** 用的 MoonBit 三维建造库与命令行工具。用 JSON 写下部件、摆放规则和种子，生成带顶点色的 OBJ 与可查询的实例布局。改院宽可以重排围墙，改门口那棵树只需指定它的 ID。两次修改都能留下可重建的配方。
 
-**先画一稿**　[只安装 CLI](#只安装已发布的-cli) 或 [下载完整项目](#第一次运行)，任选一种。已有作品用 `guide --short 路径`。新建作品只需取一份能改的草稿。[给 AI 的短入口](https://github.com/vivaciel/moon-asset-forge/blob/main/SKILL.md) · [起稿和同机位复看](https://github.com/vivaciel/moon-asset-forge/blob/main/docs/quick.md#从几笔轮廓到局部细化)
+**手上有轻量包**　解压后运行 `node forge.mjs search 自由起形 --out 灯.json --preview`，打开 `灯/preview.png`。把「自由起形」换成「松树 林地」就能借预设排一片森林。[两行用法](scripts/portable/README.md) · [本地打包与验证](#验证)。轻量包与已发布的 0.2.1 CLI 分开提供。
+
+**从源码或已发布版起步**　[只安装 CLI](#只安装已发布的-cli) 或 [下载完整项目](#第一次运行)，任选一种。已有作品用 `guide --short 路径`。新建作品只需取一份能改的草稿。[给 AI 的短入口](https://github.com/vivaciel/moon-asset-forge/blob/main/SKILL.md) · [起稿和同机位复看](https://github.com/vivaciel/moon-asset-forge/blob/main/docs/quick.md#从几笔轮廓到局部细化)
 
 ## 只安装已发布的 CLI
 
@@ -90,6 +92,8 @@ moon test --target native
 ```
 
 `sh scripts/verify.sh core` 还会执行默认后端测试、最小配方和树的两版重放，无需 Python。用 Python 3.9+ 标准库运行 `sh scripts/verify.sh` 可再独立读取 OBJ、检查实例和回放场景。后者会更新 `out/` 下的研究样例，建议在新克隆中执行。CLI 推荐 native。0.2.1 的 wasm-gc 仅支持库，原因及其他目标见[验证记录](docs/verification.md#后端与文件系统)。
+
+维护者在仓库根运行 `python3 scripts/portable/build.py`，产物为 `out/portable/MoonAssetForge-portable.zip`。运行 `python3 scripts/portable/test.py` 从解压包复验。维护时需要 MoonBit、Python 3.9+ 与 Node，使用者只需 Node。详见[轻量包的范围与数据来源](docs/verification.md#轻量包)。
 
 输出单位为米。布局可引用宿主已有模型，合并 OBJ 需要所有可见模型的网格。未承诺引擎插件、实时流送或跨平台文件逐字节相同。
 

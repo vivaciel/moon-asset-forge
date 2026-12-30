@@ -1,6 +1,14 @@
 ///|
 fn read(file : String) -> Json raise {
-  @json.parse(@fs.read_file_to_string(file), reject_duplicate_keys=true) catch {
+  let data = portable("data", file)
+  @json.parse(
+    if data == "" {
+      @fs.read_file_to_string(file)
+    } else {
+      data
+    },
+    reject_duplicate_keys=true,
+  ) catch {
     err => raise @core.Invalid(file + ": " + err.to_string())
   }
 }
@@ -38,7 +46,7 @@ fn indexed_file(path : String, at : String) -> Bool raise {
 }
 
 ///|
-fn discover(missing? : Array[String]) -> @recipe.Project raise {
+fn local_project(missing? : Array[String]) -> @recipe.Project raise {
   let project = @recipe.Project::new()
   let seen : Map[String, Bool] = Map([])
   for dir in ["project", "examples"] {

@@ -133,6 +133,7 @@ fn preview_options(
         }
         if path != "none" &&
           !preview_exists(path) &&
+          !(key == "--art" && portable("data", path) != "") &&
           !(key == "--render" && stock_light(path) is Some(_)) {
           raise @core.Invalid(
             path + ": missing profile, use an exact ID or JSON file",
@@ -194,6 +195,11 @@ fn preview_options(
   if previous is Some(path) && !seen.contains("--like") {
     flags.push("--like=" + path)
   }
+  if viewer && portable("enabled", "") != "" {
+    raise @core.Invalid(
+      "交互查看请用原生版。静帧用 build 配方 新目录 --preview。",
+    )
+  }
   if viewer && seen.contains("--keep") && !seen.contains("--art") {
     raise @core.Invalid(
       "--keep ID 需要 --art，只保留选定实例的底色",
@@ -253,7 +259,26 @@ fn Preview::render(
     }
   }
   argv.append(["--output=" + output, "--", input])
-  let code = self.spawn(argv, face_ranges?)
+  let code = if portable("enabled", "") == "" {
+    self.spawn(argv, face_ranges?)
+  } else {
+    let job : Json = {
+      "input": input,
+      "output": output,
+      "view": dir + "/preview.json",
+      "recipe": source.unwrap_or(""),
+      "flags": self.flags,
+      "lights": stock_lights,
+      "ranges": face_ranges
+      .unwrap_or([])
+      .map(pair => Json::array([pair.0, pair.1])),
+    }
+    let error = portable("preview", job.stringify())
+    if error != "" {
+      raise @core.Invalid(input + " 已保留。预览未完成，" + error)
+    }
+    0
+  }
   if code != 0 || !preview_exists(output) {
     raise @core.Invalid(
       input +
@@ -377,6 +402,8 @@ fn finish_drawing(
   save_new(file, doc)
   guard view is Some(request) else { return }
   let report = export_recipe(book, "build", file, request.dir, doc, draft, view) catch {
+    @core.Invalid(message) =>
+      raise @core.Invalid("配方已保存到 " + file + "。" + message)
     err =>
       raise @core.Invalid(
         "配方已保存到 " + file + "。预览未完成，" + err.to_string(),

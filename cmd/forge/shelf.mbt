@@ -15,7 +15,7 @@ fn shelf_path(key : String) -> String raise {
 ///|
 fn shelf_record(key : String) -> Json raise {
   let path = shelf_path(key)
-  if !@fs.path_exists(path) {
+  if !@fs.path_exists(path) && portable("data", path) == "" {
     raise @core.Invalid(
       key +
       ": missing kept version. Run guide to check cwd, then copy the selected shelf/NAME@VERSION.json and supply its compiled implementations",
@@ -365,7 +365,7 @@ fn shelf_offset(n : String) -> Int32 raise {
 
 ///|
 fn shelf_index() -> Array[@core.Params] raise {
-  let entries = []
+  let entries = portable_rows("shelf")
   if @fs.path_exists("shelf") {
     if @fs.kind("shelf", follow_symlink=false) != @fs.Directory {
       raise @core.Invalid("expected shelf directory")
@@ -393,6 +393,7 @@ fn search(
   short~ : Bool = false,
   section~ : String = "auto",
   with_asset? : String,
+  output~ : Array[String] = [],
 ) -> Unit raise {
   let missing = []
   let issues = []
@@ -468,6 +469,10 @@ fn search(
       data["missingCount"] = Json::number(missing.length().to_double())
     }
   }
+  if !output.is_empty() {
+    draw_hit(result, output)
+    return
+  }
   println(result.stringify(escape_slash=false))
 }
 
@@ -480,6 +485,9 @@ fn short_search(
   flags : ArrayView[String],
   section~ : String = "auto",
 ) -> Unit raise {
+  let cut = flags.iter().take_while(s => s != "--out").count()
+  let output = flags[cut:].to_owned()
+  let flags = flags[:cut]
   let (query, rest) = match flags {
     [second, .. rest] if !second.has_prefix("--") => (text + " " + second, rest)
     _ => (text, flags)
@@ -495,7 +503,7 @@ fn short_search(
       raise @core.Invalid("search TEXT [ACTION] [--with ID|@FILE] [--offset N]")
   }
   let (domain, needle) = @recipe.creator_query(section, query)
-  search(book, needle, offset, short=true, section=domain, with_asset?)
+  search(book, needle, offset, short=true, section=domain, with_asset?, output~)
 }
 
 ///|
@@ -517,4 +525,53 @@ fn scoped_search(
       short_search(book, text, tail, section~)
     _ => short_search(book, "", flags, section~)
   }
+}
+
+///|
+/// Only consume a ready sketch or a placement built by discover_short.
+/// Do not run arbitrary next steps (guides, editing actions, placeholders).
+fn draw_hit(result : Json, output : Array[String]) -> Unit raise {
+  guard output is ["--out", file, ..] &&
+    file.has_suffix(".json") &&
+    !file.has_prefix("--") else {
+    raise @core.Invalid("search 关键词 --out 新稿.json [--preview]")
+  }
+  ensure_new(file)
+  guard result is Object(page) &&
+    page.get("hits") is Some(Array([Object(hit), ..])) else {
+    raise @core.Invalid("没有命中。去掉 --out 查看检索建议。")
+  }
+  match hit.get("next") {
+    Some(["show", String(id), String("--example" | "--draft" as mode)]) =>
+      launch(["forge", "show", id, mode] + output)
+    Some(["guide", "--short", String(path)]) if hit.get("kind") == Some("scene") =>
+      launch(["forge", "show", "@" + path] + output)
+    Some(["show", String(id), "--example", "--with", String(unit)]) =>
+      launch(["forge", "show", id, "--example", "--with", unit] + output)
+    Some(["build", ..]) if page.get("example") is Some(Object(sketch) as doc) &&
+      sketch.contains("parts") =>
+      launch(["forge", "show", "example"] + output, sketch=doc)
+    _ =>
+      raise @core.Invalid(
+        "首项没有可直接生成的配方。去掉 --out 看 next。",
+      )
+  }
+}
+
+///|
+fn draw_sketch(args : Array[String], doc : Json) -> Unit raise {
+  let book = @project.catalog()
+  let file = args[4]
+  let view = drawing_options(args)
+  guard args.length() == 5 else {
+    raise @core.Invalid("草稿只支持 --out 新稿.json 和预览选项")
+  }
+  ignore(@recipe.build(expand_recipe(doc), book))
+  let summary : @core.Params = {
+    "saved": file,
+    "next": ["build", file, "NEW", "--preview"],
+    "provide": { "NEW": "新目录" },
+  }
+  finish_drawing(book, file, doc, summary, view, false)
+  println(Json::object(summary).stringify(escape_slash=false))
 }

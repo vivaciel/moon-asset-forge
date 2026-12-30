@@ -21,6 +21,10 @@ fn guide_short(file : String?) -> Json raise {
 ///|
 fn guide_input(file : String?) -> Json raise {
   guard file is Some(path) else {
+    let start = portable("intro", "")
+    if start != "" {
+      return @json.parse(start)
+    }
     return {
       "kind": "project",
       "status": "start",
@@ -36,6 +40,9 @@ fn guide_input(file : String?) -> Json raise {
     }
   }
   let path = render_path(path)
+  if portable("data", path) != "" {
+    return guide_creator(path, read(path))
+  }
   if stock_light(path) is Some(data) {
     return guide_creator(path, @json.parse(data, reject_duplicate_keys=true))
   }
@@ -298,7 +305,11 @@ fn short_obj(obj : String, paired~ : Bool) -> Json {
     } else {
       "OBJ path only"
     },
-    "unchecked": ["layout", "geometry", "Python packages"],
+    "unchecked": if portable("enabled", "") == "" {
+      ["layout", "geometry", "Python packages"]
+    } else {
+      ["layout", "geometry"]
+    },
     "hint": "只换画面可沿用模型，改形请回草稿或配方。",
     "more": "docs/quick.md",
   }
@@ -308,6 +319,10 @@ fn short_obj(obj : String, paired~ : Bool) -> Json {
 
 ///|
 fn pack_preview(card : @core.Params, path : String) -> Unit {
+  if portable("enabled", "") != "" {
+    card["hint"] = "静帧用原配方 build 配方 新目录 --preview。交互查看可用原生版。"
+    return
+  }
   card["next"] = ["pack", path, "NEW", "--preview", "--three", "THREE"]
   card["provide"] = { "NEW": "新目录", "THREE": "three-0.174.0.tgz 路径" }
   card["hint"] = "打开交互预览，可选画风和渲染。"

@@ -17,6 +17,11 @@ jobs:
           moon version --all
           moon update
           sh scripts/verify.sh
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Verify the extracted portable CLI with local data
+        run: python3 -B scripts/portable/test.py
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"

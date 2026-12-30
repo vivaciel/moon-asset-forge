@@ -26,7 +26,7 @@ fn read_recipe_piece(path : String) -> Json raise {
   let data = read(path)
   if data is Object(m) && m.get("format") == Some("forge-scene@1") {
     guard @recipe.creator_info(data).get("recipe") is Some(String(file)) &&
-      indexed_file(file, "scene") else {
+      scene_available(file) else {
       raise @core.Invalid(path + ": missing scene recipe")
     }
     return read(file)
