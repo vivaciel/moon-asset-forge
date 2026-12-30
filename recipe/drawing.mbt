@@ -69,6 +69,39 @@ fn draw_outline(p : Obj, smooth : Bool) -> Unit raise {
     let b = xy[(i + 1) % n]
     area += a.x * b.y - a.y * b.x
   }
+  // Report unsmoothed points before the source order is lost. Walk the
+  // same winding and triples as check_section, including the closing edge.
+  if !smooth {
+    fn original(i : Int32) -> Int32 {
+      if area < 0 {
+        (n - i % n) % n
+      } else {
+        i % n
+      }
+    }
+    for k in 0..<n {
+      let i = original(k)
+      let j = original(k + 1)
+      let l = original(k + 2)
+      let a = xy[i]
+      let b = xy[j]
+      let c = xy[l]
+      if ((b.x - a.x) * (c.y - a.y) - (c.x - a.x) * (b.y - a.y)).abs() < 1.0e-12 {
+        let prefix = "profiles.main[\{(k+1)%n}]: duplicate or collinear neighbours"
+        if a == b || b == c {
+          let (x, y) = if a == b { (i, j) } else { (j, l) }
+          raise @forge.Invalid(
+            prefix +
+            "，原稿 outline[\{x.min(y)}] 与 outline[\{x.max(y)}] 重复 \{points[x].stringify()}，拼接时只保留一个端点",
+          )
+        }
+        raise @forge.Invalid(
+          prefix +
+          "，原稿 outline[\{i}]、outline[\{j}] \{points[j].stringify()}、outline[\{l}] 共线或过近，请检查中间点",
+        )
+      }
+    }
+  }
   let steps = if smooth { (96 / n).min(6) } else { 1 }
   if smooth && steps < 2 {
     raise @forge.Invalid(

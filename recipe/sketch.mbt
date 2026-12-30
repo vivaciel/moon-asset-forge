@@ -529,7 +529,21 @@ pub fn recipe_source(input : Json) -> Json raise {
       borrowed.push((assets.length(), def))
       assets.push(Json::null())
     } else {
-      let ready = drawing_definition(def, id)
+      let ready = drawing_definition(def, id) catch {
+        @forge.Invalid(msg) if msg.contains("profiles.main[") &&
+          p.contains("outline") => {
+          let field = if item is Object(m) && m.contains("outline") {
+            "outline"
+          } else {
+            "params.outline"
+          }
+          let detail = msg.strip_prefix(id + ".params: ").unwrap_or(msg[:])
+          raise @forge.Invalid(
+            "parts.\{id}.\{field} · assets[\{assets.length()}].params.\{detail}",
+          )
+        }
+        err => raise err
+      }
       if stroke {
         let shape = params(ready, "params", id)
         if p.contains("outline") {

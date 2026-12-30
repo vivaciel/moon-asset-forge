@@ -181,7 +181,7 @@ fn dispatch(args : Array[String], details : ReplyFile?) -> Unit raise {
       let result = if op == "layout" {
         "layout.json（含位置、旋转、缩放、种子）"
       } else {
-        "layout.json 和 scene.obj。--draft 看占位。加 --preview 可直接出图，可选 --art 画风 --render 渲染 --eye X Y Z，--like 旧目录 沿用机位和画法，--compare 旧目录 同机位对照。已有 OBJ 可直接复用"
+        "layout.json 和 scene.obj。--draft 看占位。加 --preview 可直接出图，可选 --art 画风 --render 渲染 --eye X Y Z。--mist 0.6 淡化远景，--keep ID 保留主体原色和对比。--like 旧目录 沿用机位和画法，--compare 旧目录 同机位对照。已有 OBJ 可直接复用"
       }
       println(
         op +

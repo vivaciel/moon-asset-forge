@@ -98,7 +98,7 @@ fn slot_call(source : Obj, items : Array[@forge.Placement]) -> Json raise {
   for
     key in [
       "position", "yaw", "pitch", "roll", "scale", "rule", "params", "space", "width",
-      "depth",
+      "depth", "pivot",
     ] {
     call.remove(key)
   }
@@ -165,4 +165,60 @@ pub fn Project::materialize_slots(
     None => source["scene"] = Json::array(scene)
   }
   Json::object(source)
+}
+
+///|
+/// Edit one authored position, including an entire repeated assembly. Never
+/// convert a live rule or an attached row into fixed positions implicitly.
+fn pose_copy(doc : Obj, id : String, change : Obj) -> Json? raise {
+  let repeat = doc.get("repeat")
+  let rows = match repeat {
+    Some(value) => repeat_rows(value)
+    None if doc.contains("scene") => arr(doc, "scene", "recipe").copy()
+    _ => return None
+  }
+  for i, item in rows {
+    let call = obj(item, "placement", "")
+    guard call.get_or_default("id", "group") is String(name) else { continue }
+    if call.get("slots") is Some(Array(entries)) &&
+      id.strip_prefix(name + "/") is Some(key) {
+      let slots = entries.copy()
+      for j, slot in entries {
+        guard slot is Object(pose) &&
+          pose.get("key") == Some(Json::string(key.to_owned())) else {
+          continue
+        }
+        let updated = merge(pose, change)
+        if change.contains("rotation") &&
+          !["yaw", "pitch", "roll"].any(k => change.contains(k)) {
+          for axis in ["yaw", "pitch", "roll"] {
+            updated.remove(axis)
+          }
+        } else if pose.contains("rotation") &&
+          ["yaw", "pitch", "roll"].any(k => change.contains(k)) {
+          raise @forge.Invalid(
+            id +
+            ": 此处使用四元数，请给 rotation [x,y,z,w] 或在原稿改用 yaw/pitch/roll",
+          )
+        }
+        slots[j] = Json::object(updated)
+        rows[i] = Json::object(merge(call, { "slots": Json::array(slots) }))
+        let out = doc.copy()
+        if repeat is Some(Array(_)) {
+          out["repeat"] = Json::array(rows)
+        } else if repeat is Some(_) {
+          out["repeat"] = rows[i]
+        } else {
+          out["scene"] = Json::array(rows)
+        }
+        return Some(Json::object(out))
+      }
+    } else if repeat is None &&
+      name == id &&
+      !["slots", "rule", "mount", "follow", "reserve"].any(k => call.contains(k)) {
+      rows[i] = Json::object(merge(call, change))
+      return Some(Json::object(merge(doc, { "scene": Json::array(rows) })))
+    }
+  }
+  None
 }

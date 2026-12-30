@@ -212,8 +212,13 @@ function portablePreview(job, picked) {
            picturePath.resolve(picturePath.dirname(like),previous.model)===picturePath.resolve(input))
     info.recipe=relative(picturePath.resolve(picturePath.dirname(like),previous.recipe));
 
+  const kept = flags.filter(s=>s.startsWith('--keep=')).map(s=>s.slice(7));
+  const keep = kept.length ? (kept.length===1 && kept[0]==='none' ? [] : kept) : previous.keep??[];
+  const level = flag('mist')==null ? previous.mist??0 : Number(flag('mist'));
+  if (level) info.mist=level;
+  if (keep.length) info.keep=keep;
   const same = compare && pictureFS.realpathSync(compare)===pictureFS.realpathSync(input);
-  if (compare) info.comparison = same && (flag('art') || flag('render')) ? 'looks' : 'models';
+  if (compare) info.comparison = same && (flag('art') || flag('render') || flag('mist')!=null || kept.length) ? 'looks' : 'models';
   const current=look(info), left=info.comparison==='looks' ? look(previous) : current;
   const model=load(input);
   const objects=compare ? [same ? model : load(compare),model] : [model];
@@ -234,7 +239,37 @@ function portablePreview(job, picked) {
 
   const width=job.obj ? 400 : compare ? 1800 : 1200, height=width/(objects.length*4/3);
   const stride=width*3+1, data=Buffer.alloc(stride*height);
+  function layers(obj, report) {
+    const old = !report && info.comparison==='looks';
+    const mist=old ? previous.mist??0 : level, keys=old ? previous.keep??[] : keep;
+    if (!Number.isFinite(mist) || mist<0 || mist>1) throw Error('--mist 应在 0 到 1 之间');
+    if (!Array.isArray(keys) || keys.some(k=>typeof k!=='string'||!k)) throw Error('invalid --keep IDs');
+    let rows = report || same ? ranges : [];
+    if (rows.length || keys.length || previous.faceRanges) {
+      const hash = shelfHash('sha256').update(pictureFS.readFileSync(report ? input : compare)).digest('hex');
+      if (!rows.length && hash===previous.modelHash) rows=previous.faceRanges??[];
+      if (!Array.isArray(rows) || rows.length>20000) throw Error('invalid face ranges');
+      if (rows.length && report) Object.assign(info,{modelHash:hash,faceRanges:rows});
+    }
+    if (!keys.length) return {mist};
+    if (!rows.length) throw Error('--keep 需要从配方出图，或沿用同一 OBJ 的预览记录');
+    const mask=new Uint8Array(obj.faces.length), found=new Set();
+    let start=0;
+    for (const [end,name] of rows) {
+      if (!Number.isInteger(end) || end<=start || end>mask.length || typeof name!=='string')
+        throw Error('面范围与模型不符');
+      for (const key of keys) if (key===name || name.startsWith(key+'/')) {
+        mask.fill(1,start,end);
+        found.add(key);
+      }
+      start=end;
+    }
+    if (start!==mask.length) throw Error('面范围与模型不符');
+    for (const key of keys) if (!found.has(key)) throw Error('--keep 找不到可绘制的主体 '+key);
+    return {mist,mask};
+  }
   function render(obj, {paint,settings}, offset, report) {
+    const {mist,mask}=layers(obj,report);
     const w=2*width/objects.length, h=2*height;
     const probe=report && ranges.length ? {owners:new Int32Array(obj.faces.length),
       samples:new Int32Array(ranges.length).fill(-1)} : null;
@@ -245,6 +280,7 @@ function portablePreview(job, picked) {
     const colors=obj.colors.map(rgb=>block(rgb,paint));
     const strength=obj.normals.map(n=>Math.max(0,Math.min(1,dot(n,sun))));
     const paper=paint.paper??[247,245,238], ink=paint.ink??[39,29,51], shade=paint.shade??[55,52,87];
+    const air=paper.map((v,i)=>.72*v+.28*[130,192,235][i]);
     const neighbours=[[-w,.83],[w,-.83],[-1,.55],[1,-.55]];
     const pixels=new Uint8ClampedArray(w*h*3);
     for (let k=0;k<ids.length;k++) {
@@ -272,8 +308,11 @@ function portablePreview(job, picked) {
         tint=(1-light)*settings.shadow*(dots ? 1+settings.dots : 1);
         grain=((Math.imul(k^41,0x9e3779b1)>>>0)/2147483648-1)*255*settings.grain;
       }
+      const source=mask?.[i] ? obj.colors : colors;
+      const fade=mist && !mask?.[i] ? Math.max(0,Math.min(1,.5-1.6*z[k]/w)) : 0;
+      const amount=mist*fade*fade*(3-2*fade);
       for(let channel=0;channel<3;channel++) {
-        const rgb=colors[p][channel]*t+colors[q][channel]*b+colors[r][channel]*c;
+        const rgb=source[p][channel]*t+source[q][channel]*b+source[r][channel]*c;
         let tone=rgb*(.63+lit*(.08+.52*strength[i]));
         if (settings) {
           tone=rgb*(1.06-.89*tint)+shade[channel]*.71*tint;
@@ -282,7 +321,7 @@ function portablePreview(job, picked) {
           tone*=1+.54*Math.min(accent,0);
           tone+=(ink[channel]-tone)*edge*settings.line+grain;
         }
-        pixels[a+channel]=tone;
+        pixels[a+channel]=tone+(air[channel]-tone)*amount;
       }
     }
     for(let y=0;y<h;y+=2) for(let x=0;x<w;x+=2) {

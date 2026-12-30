@@ -33,6 +33,16 @@ mkdir -p out
 
 材质从父件继承，再按算法完整 ID（sources）、命名材质槽（slots）、本地资产名（assets）、区内实例路径（paths）依次匹配，后者覆盖前者。每项可指定 material，或 external 与 version，也可两者都给。替换时可传模型原生 anchor，默认零。绑定表可复用于多个区，未命中键不影响其他区。
 
+## 带着部件名交给外部脚本
+
+```sh
+"$forge" search 百叶窗 --out 窗.json
+"$forge" pack 窗.json 窗包
+python3 scripts/portable/read_pack.py 窗包/pack.json 84
+```
+
+[Python 标准库示例](../scripts/portable/read_pack.py)把同一原型的不同实例变换到世界坐标，合并带色三角形，追加一片外部几何，并行保留 `owner`。这扇窗的第 84 号面从零起算，查回 `窗/右/上`。换过网格或合并顺序后用新表。外部三角形的归属是 `None`。本例限普通配方，颜色为原始顶点色，分区或自定义材质可参考 [observe.py](../scripts/observe.py)。
+
 ## 一次精修应用到整组物体
 
 ![固定视角，左为窄边，右为加大圆角的两只旅行箱](luggage-pair.png)

@@ -18,8 +18,13 @@ pub fn reapply_parts(
   let original = sketch(base)
   let retouched = sketch(edited)
   let output = sketch(fresh).copy()
+  let ids = []
+  if original.get("repeat") != retouched.get("repeat") {
+    reapply_slots(original, retouched, output, ids)
+  }
   for key, _ in merge(original, retouched) {
     if key != "parts" &&
+      key != "repeat" &&
       key != "edits" &&
       original.get(key) != retouched.get(key) {
       raise @forge.Invalid(
@@ -74,7 +79,7 @@ pub fn reapply_parts(
     }
     Json::object(link)
   }
-  let ids = []
+  let slot_count = ids.length()
   for id, _ in merge(before, after) {
     if before.get(id) == after.get(id) {
       continue
@@ -151,7 +156,7 @@ pub fn reapply_parts(
     ids.push(id)
   }
   // A back may sort before its front. Check only after both patches are in.
-  for id in ids {
+  for id in ids[slot_count:] {
     guard identity(id, parts) == identity(id, after) else {
       raise @forge.Invalid(id + ": 合并后造型或挂接改变，请核对")
     }
@@ -312,4 +317,68 @@ fn Scene::mount_chain(self : Scene, id : String) -> Array[Json] {
     path = p.to_owned()
   }
   out
+}
+
+///|
+/// Reapply only explicit pose edits on named slots, never array indices.
+/// Fresh slots may move or be reordered, but a different frame is a conflict.
+fn reapply_slots(
+  base : Obj,
+  edited : Obj,
+  out : Obj,
+  ids : Array[String],
+) -> Unit raise {
+  fn index(doc : Obj) -> (Obj, Obj) raise {
+    let slots : Obj = Map([])
+    let frames : Obj = Map([])
+    for item in repeat_rows(value(doc, "repeat")) {
+      let row = obj(item, "repeat", "").copy()
+      let name = row.get_or_default("id", "group")
+      guard name is String(batch) else { raise @forge.Invalid("repeat.id") }
+      if row.get("slots") is Some(Array(entries)) {
+        for entry in entries {
+          let slot = obj(entry, "slot", "")
+          slots[batch + "/" + str(slot, "key", "slot")] = entry
+        }
+        row.remove("slots")
+      }
+      frames[batch] = Json::object(row)
+    }
+    (frames, slots)
+  }
+  let (frames, a) = index(base)
+  let (new_frames, b) = index(edited)
+  // Index an independent copy once, even when a generator has thousands of slots.
+  out["repeat"] = copy_example(value(out, "repeat"))
+  let (fresh, c) = index(out)
+  guard frames == new_frames && a.length() == b.length() else {
+    raise @forge.Invalid("repeat: 精修改变了排布，请先合并这项")
+  }
+  for id, old in a {
+    if b.get(id) == Some(old) {
+      continue
+    }
+    let batch = id.before("/").unwrap().to_owned()
+    guard b.contains(id) &&
+      c.contains(id) &&
+      frames.get(batch) == fresh.get(batch) else {
+      raise @forge.Invalid(id + ": 摆位已换组、缺失或基准已变")
+    }
+    let prior = params(a, id, "slots")
+    let wanted = params(b, id, "slots")
+    let actual = params(c, id, "slots")
+    for field in changed_fields(prior, wanted) {
+      let key = field.key
+      guard actual.get(key) == prior.get(key) ||
+        actual.get(key) == wanted.get(key) else {
+        raise @forge.Invalid(id + "." + key + ": 摆位冲突，未写副本")
+      }
+      if wanted.get(key) is Some(v) {
+        actual[key] = v
+      } else {
+        actual.remove(key)
+      }
+    }
+    ids.push(id)
+  }
 }

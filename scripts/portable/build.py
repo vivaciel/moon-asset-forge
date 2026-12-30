@@ -83,7 +83,7 @@ Bundled MoonBit CLI with a Node adapter. Apache-2.0 dependencies:
   Copyright 2025 International Digital Economy Academy
 See Apache-2.0.txt and moonbit-core-NOTICE.txt. Node.js is not bundled.
 """
-    files = {"forge.mjs": code.encode(), "README.md": (HERE / "README.md").read_bytes(),
+    files = {"forge.mjs": code.encode(), "examples/read_pack.py": (HERE / "read_pack.py").read_bytes(), "README.md": (HERE / "README.md").read_bytes(),
              "LICENSE": (ROOT / "LICENSE").read_bytes(), "licenses/NOTICE.txt": notice.encode(),
              "licenses/Apache-2.0.txt": (core / "LICENSE").read_bytes(),
              "licenses/moonbit-core-NOTICE.txt": (core / "NOTICE").read_bytes()}

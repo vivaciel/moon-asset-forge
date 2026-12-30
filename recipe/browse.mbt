@@ -71,7 +71,7 @@ fn browse_map(
     }
     index[section] = Json::array(labels)
   }
-  index["hint"] = "搜类名、主题或例词，例如 search 自然植被。想换一组用 search 随便看看。"
+  index["hint"] = "可搜一句场景描述，也可搜类名或主题，例如 search 自然植被。换一组用 search 随便看看。"
   index["next"] = ["search", "随便看看"]
   Json::object(index)
 }

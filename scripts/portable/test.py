@@ -5,6 +5,7 @@ from pathlib import Path
 import shutil
 import struct
 import subprocess
+import sys
 from tempfile import TemporaryDirectory
 import zipfile
 import zlib
@@ -28,6 +29,7 @@ def png(path, size):
             assert len(set(pixels)) > 8
         offset += length+12
     assert tag == b'IEND'
+    return pixels
 
 
 def exercise(tmp):
@@ -36,6 +38,7 @@ def exercise(tmp):
     work.mkdir()
     with zipfile.ZipFile(tmp / 'MoonAssetForge-portable.zip') as package:
         package.extract('forge.mjs', work)
+        package.extract('examples/read_pack.py', tmp)
     node = shutil.which('node')
     assert node
     # Use a local transport fixture and record every attempted request.
@@ -86,6 +89,25 @@ globalThis.fetch = async (url, options) => {
     assert len({h['id'] for h in scoped if h['section'] == '资产'}) == 3
     run('search','随便看看','--out','bad.json',error='只浏览')
     assert list(work.iterdir()) == [work/'forge.mjs']
+    scene = run('search','白墙黛瓦之间挂着布匹，路旁有松树，三渲二',offline=True)
+    assert set(scene['suggestions']) == {'资产','工具','渲染'}
+    assert any(t['id']=='挂布' for t in scene['suggestions']['工具'])
+    run('search','百叶窗','--out','窗.json','--render','ink@1',offline=True)
+    run('locate','窗.json','--id','窗/右','--params','{"yaw":35}','--out','新窗.json',offline=True)
+    run('pack','新窗.json','窗包',offline=True)
+    decoded = subprocess.check_output([sys.executable, tmp/'examples/read_pack.py', '窗包/pack.json','84'],cwd=work)
+    assert json.loads(decoded)['id']=='窗/右/上'
+    run('build','窗','远近','--compare','窗','--mist','0.75','--keep','窗/右',offline=True)
+    assert read('远近/preview.json')['comparison']=='looks'
+    run('build','窗','重看','--like','远近',offline=True)
+    assert read('重看/preview.json')['keep']==['窗/右']
+    assert png(work/'窗/preview.png',(1200,900)) != png(work/'重看/preview.png',(1200,900))
+    run('build','窗','失效','--like','窗','--keep','窗/右边','--mist','0.5',error='找不到')
+    run('build','窗','越界','--mist','-1',error='--mist')
+    with (work/'窗/scene.obj').open('a') as f:
+        f.write('# changed\n')
+    run('build','窗','旧归属','--like','远近',error='--keep')
+    requests()
     requests()
 
     gallery = tmp/'gallery'

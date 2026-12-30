@@ -15,11 +15,23 @@ pub fn Scene::reshape(
   guard root.parent is None &&
     !self.refinements.original.contains(id) &&
     root.invocation is Some(call) &&
-    call.reserve is None &&
-    book.get(self.node_source(root)) is Some(entry) else {
+    call.reserve is None else {
     return None
   }
   let base = obj(raw, "recipe", "")
+  if input is Object(change) &&
+    !change.is_empty() &&
+    change
+    .keys()
+    .all(k => {
+      ["position", "yaw", "pitch", "roll", "scale", "rotation"].contains(k)
+    }) &&
+    (self.batches.contains(id) || self.node_source(root) == "recipe/group@1") &&
+    pose_copy(base, id, change) is Some(result) {
+    let next = build(expand(result), book)
+    return Some((result, self.check_reshape(next, id)))
+  }
+  guard book.get(self.node_source(root)) is Some(entry) else { return None }
   if base.get("parts") is Some(Object(parts)) {
     guard parts.get(id) is Some(Object(part)) && !base.contains("repeat") else {
       return None

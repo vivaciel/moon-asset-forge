@@ -493,7 +493,7 @@ fn search(
     text == "" &&
     scope == "auto" &&
     result is Object(m) {
-    m["hint"] = "搜类名、主题或例词。search 随便看看 换一组。想看小图用 search 自然植被 --preview，按需取本页内容。"
+    m["hint"] = "search 可直接搜一句场景描述。search 随便看看 换一组。看小图用 search 自然植被 --preview，按需取本页内容。"
   }
   if !output.is_empty() {
     draw_hit(result, output + placement)

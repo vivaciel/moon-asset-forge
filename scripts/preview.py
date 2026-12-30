@@ -1,6 +1,7 @@
 """Optional independent OBJ inspection. Needs trimesh, NumPy and Pillow."""
 from pathlib import Path
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -145,7 +146,24 @@ def hidden_samples(probe, ids, ranges, capture=None):
             "hint": "本机位有投影但未露出。按编号归组，behind 是示例采样点前方的物件。贴面搜「贴在上面」。"}
 
 
-def render(obj, view, light_view, paint=None, options=None, *, ranges=None, capture=None):
+def protected_faces(count, ranges, keep):
+    if not keep:
+        return None
+    if not ranges:
+        raise ValueError("--keep 需要从配方出图，或沿用同一 OBJ 的预览记录")
+    owners, _ = face_probe(ranges, count)
+    chosen = np.zeros(len(ranges), dtype=bool)
+    for name in keep:
+        hits = [i for i, (_, key) in enumerate(ranges)
+                if key == name or key.startswith(name + "/")]
+        if not hits:
+            raise ValueError(f"--keep 找不到可绘制的主体 {name}")
+        chosen[hits] = True
+    return chosen[owners]
+
+
+def render(obj, view, light_view, paint=None, options=None, *, ranges=None, capture=None,
+           mist=0, protected=None):
     points, faces = np.asarray(obj.vertices), np.asarray(obj.faces)
     light = LIGHT
     sun = project(points, light_view, 2048, 2048)
@@ -159,7 +177,7 @@ def render(obj, view, light_view, paint=None, options=None, *, ranges=None, capt
         if summary:
             capture["occlusion"] = summary
     frame = np.full((height, width, 3), [247, 245, 238], dtype=np.uint8)
-    colors = np.asarray(obj.visual.vertex_colors)[:, :3]
+    source = colors = np.asarray(obj.visual.vertex_colors)[:, :3]
     strength = np.clip(np.sum(obj.face_normals * light, axis=1), 0, 1)
     if paint is not None or options is not None:
         from print_shading import color_blocks, paint_pixels
@@ -173,7 +191,11 @@ def render(obj, view, light_view, paint=None, options=None, *, ranges=None, capt
             tri, w = faces[index], weights[block][mask]
             x, y, z = np.einsum('ijk,ij->ki', sun[tri], w)
             visible = z + 2.2 >= shadow[np.rint(y).astype(int), np.rint(x).astype(int)]
-            rgb = np.einsum('ijk,ij->ik', colors[tri], w)
+            shades = colors[tri]
+            if protected is not None and paint is not None:
+                chosen = protected[index]
+                shades[chosen] = source[tri[chosen]]
+            rgb = np.einsum('ijk,ij->ik', shades, w)
             yield block, mask, index, visible, rgb
 
     if options is not None:
@@ -184,11 +206,25 @@ def render(obj, view, light_view, paint=None, options=None, *, ranges=None, capt
         for block, mask, index, visible, rgb in samples():
             shade = 0.63 + visible * (0.08 + 0.52 * strength[index])
             frame[block][mask] = np.clip(rgb * shade[:, None], 0, 255)
+    if mist:
+        # Camera-space depth is in pixels. A fixed camera retains the same
+        # fade after editing, even if the nearest visible surface changes.
+        paper = paint["paper"] if paint else np.array([247, 245, 238])
+        air = paper * .72 + np.array([130, 192, 235]) * .28
+        for row in range(0, height, 100):
+            block = slice(row, row+100)
+            mask = ids[block] >= 0
+            if protected is not None:
+                mask[mask] = ~protected[ids[block][mask]]
+            t = np.clip(.5 - 1.6 * depth[block][mask] / width, 0, 1)
+            amount = (mist * t*t * (3-2*t))[:, None]
+            tone = frame[block][mask]
+            frame[block][mask] = np.rint(tone + (air-tone)*amount)
     return Image.fromarray(frame).resize((1200, 900), Image.Resampling.LANCZOS)
 
 
 def compare(objects, view, output, paint=None, options=None, *, frame_with=(),
-            same_look=False, fixed_light=None, capture=None, left_look=None, ranges=None):
+            same_look=False, fixed_light=None, capture=None, left_look=None, ranges=None, layers=None):
     # Fit both the orthographic camera and the shadow map to the same set
     # of vertices. Reference meshes never participate in drawing or shadows.
     points = np.concatenate([obj.vertices for obj in (*objects, *frame_with)])
@@ -212,7 +248,8 @@ def compare(objects, view, output, paint=None, options=None, *, frame_with=(),
             elif not same_look:
                 look = (None, None)
         pictures.append(render(obj, camera, light, *look, capture=capture,
-                               ranges=ranges if i == len(objects) - 1 else None))
+                               ranges=ranges if i == len(objects) - 1 else None,
+                               **(layers[i] if layers else {})))
     if len(objects) == 1:
         image = pictures[0]
     else:
@@ -322,10 +359,11 @@ def save_preview(args):
         capture["recipe"] = os.path.relpath(args.like.parent / previous["recipe"], record.parent)
     left_look = None
     inputs = [args.compare, args.path] if args.compare else [args.path]
-    if args.compare and args.compare.samefile(args.path):
+    same = args.compare and args.compare.samefile(args.path)
+    if same:
         model = load(args.path, quiet=True)
         objects = [model, model]
-        if args.art or args.render:
+        if args.art or args.render or args.mist is not None or args.keep:
             old_art, old_render = previous.get("art"), previous.get("render")
             left_look = (palette(old_art) if old_art is not None else None,
                          settings(old_render) if old_render is not None else None)
@@ -334,12 +372,39 @@ def save_preview(args):
         objects = [load(p, quiet=True) for p in inputs]
         if args.compare:
             capture["comparison"] = "models"
+    ranges = json.loads(args.face_ranges.read_bytes()) if args.face_ranges else None
+    mist = args.mist if args.mist is not None else previous.get("mist", 0)
+    keep = args.keep if args.keep is not None else previous.get("keep", [])
+    if args.keep == ["none"]:
+        keep = []
+    layers = []
+    for i, (path, obj) in enumerate(zip(inputs, objects)):
+        reference = i == 0 and left_look is not None
+        level = previous.get("mist", 0) if reference else mist
+        keys = previous.get("keep", []) if reference else keep
+        if type(level) not in (float, int) or not 0 <= level <= 1:
+            raise ValueError("--mist 应在 0 到 1 之间")
+        if not isinstance(keys, list) or not all(isinstance(k, str) and k for k in keys):
+            raise ValueError("invalid --keep IDs")
+        # Never transfer triangle indices to a different OBJ.
+        rows = ranges if i == len(objects)-1 or same else None
+        if rows or keys or previous.get("faceRanges"):
+            digest = hashlib.sha256(path.read_bytes()).hexdigest()
+            if not rows and digest == previous.get("modelHash"):
+                rows = previous.get("faceRanges")
+            if rows and i == len(objects)-1:
+                capture.update(modelHash=digest, faceRanges=rows)
+        layers.append(dict(mist=level, protected=protected_faces(len(obj.faces), rows, keys)))
+    if mist:
+        capture["mist"] = mist
+    if keep:
+        capture["keep"] = keep
     refs = [load(p, quiet=True) for p in args.frame_with or ()]
     with record.open("x", encoding="utf8") as stream:
         try:
             compare(objects, view, dest, paint, options, frame_with=refs,
                     same_look=True, fixed_light=light, capture=capture, left_look=left_look,
-                    ranges=json.loads(args.face_ranges.read_bytes()) if args.face_ranges else None)
+                    ranges=ranges, layers=layers)
             json.dump(capture, stream, ensure_ascii=False, allow_nan=False, indent=2)
             stream.write("\n")
         except BaseException:
@@ -361,6 +426,8 @@ if __name__ == "__main__":
     parser.add_argument("--views", type=Path, help="reuse a previous review's views.json")
     parser.add_argument("--art", type=Path, help="art profile, e.g. art/apricot@1.json")
     parser.add_argument("--render", type=Path, help="lighting profile, e.g. render/ink@1.json")
+    parser.add_argument("--mist", type=float, help=argparse.SUPPRESS)
+    parser.add_argument("--keep", action="append", help=argparse.SUPPRESS)
     parser.add_argument("--face-ranges", type=Path, help=argparse.SUPPRESS)
     parser.add_argument("--detail-view", type=json.loads, help=argparse.SUPPRESS)
     parser.add_argument("--save-view", type=Path, help="save camera and look; compare models or two looks on the same OBJ")

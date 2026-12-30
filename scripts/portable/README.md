@@ -4,10 +4,13 @@
 
 ```sh
 node forge.mjs search
+node forge.mjs search "白墙黛瓦之间挂着布匹，路旁有松树，三渲二"
 node forge.mjs search 随便看看 --preview
 node forge.mjs search 自由起形 --out 灯.json --preview
 node forge.mjs search 松树 林地 --out 松林.json --art dusk@1 --render ink@1
 ```
+
+整句搜不到时，`suggestions` 里分开列出资产、做法、画风和渲染。挑有用的 `next` 即可。搜 `布匹`、`沿线排列` 或 `曲面采样`，加 `--out 草稿.json` 可直接改例子。
 
 用 `search 自然植被 --preview` 看树和草，或用 `search 画风 --preview` 看同一个小院的不同配色。打开返回的 `preview`，从左到右对应 `leftToRight`。只看图不写草稿。
 
@@ -20,3 +23,15 @@ node forge.mjs search 松树 林地 --out 松林.json --art dusk@1 --render ink@
 文字浏览和内置造型可离线。缺少的素材或画风按需从 GitHub 固定版本下载，校验后缓存在 `.forge-cache/`。设 `FORGE_OFFLINE=1` 禁止请求。已有项目优先。
 
 适用于 Forge 的带顶点色三角形 OBJ。轻量预览与原生版的采样有差异。交互查看器用完整项目。
+
+## 只改一扇窗
+
+```sh
+node forge.mjs search 百叶窗 --out 窗.json --render ink@1
+node forge.mjs locate 窗.json --id 窗/右 --params '{"yaw":-60}' --out 开窗.json --compare 窗
+node forge.mjs build 开窗 远近 --compare 开窗 --mist 0.65 --keep 窗/右
+```
+
+`pivot` 设铰链。改 `窗/右/上` 可只动一片。`--mist` 从 0 到 1 淡化远景，`--keep` 让主体跳过雾化和配色替换。
+
+交给自己的渲染器可用 `node forge.mjs pack 窗.json 窗包`。ZIP 中的可选 Python 示例 `python3 examples/read_pack.py 窗包/pack.json 84` 把三角形编号查回 `窗/右/上`。可只借走 `load`，合并自己的几何时同步追加归属。

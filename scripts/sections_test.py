@@ -18,6 +18,79 @@ def scoped(kind, *args, **kw):
     return page
 
 
+def scene_words(d):
+    from portable.read_pack import load
+    phrase = "白墙黛瓦间悬挂着布匹，街角有咖啡杯，三渲二"
+    page = call("search", phrase)
+    assert not page["hits"] and not page["total"]
+    picks = page["suggestions"]
+    assert len([h for group in picks.values() for h in group]) <= 5
+    assert picks["渲染"][0]["id"] == "ink@1"
+    assert any(h["id"] == "cafe:latte@1" for h in picks["资产"])
+    assert any(h["id"] == "挂布" for h in picks["工具"])
+    assert any(h["id"] == "forge/tile@1.0.0" for h in picks["资产"])
+    assert list(scoped("资产", phrase)["suggestions"]) == ["资产"]
+    assert "suggestions" not in search("forge/tree@9 林地")
+    assert "suggestions" not in search("不要咖啡杯，别用松树")
+    choices = search("松树下的路灯，不要咖啡杯，夜色，三渲二")["suggestions"]
+    assert set(choices) == {"资产", "画风", "渲染"}
+    assert [h["term"] for h in choices["资产"]] == ["松树", "路灯"]
+    for group in choices.values():
+        for hit in group:
+            call(*hit["next"])
+    run("search", phrase, "--out", d/"guess.json", error="没有命中")
+    assert not (d/"guess.json").exists()
+    for key in ["沿线排列", "沿曲面铺鳞片", "半圆", "布匹", "百叶窗", "线脚"]:
+        path = d / (key + ".json")
+        call("search", key, "--out", path)
+        call("check", path)
+    assert first("沿线排列", "--with", "studio/case@1")[-1] == "studio/case@1"
+    assert call("surface", d/"沿曲面铺鳞片.json", "面", "0.5", "0.5")["frames"][0]["worldNormal"]
+    assert first("外部脚本") == ["pack", "FILE", "NEW"]
+    for points, expected in [([[0, 0], [0, 1], [0, 1], [1, 1], [1, 0]], "重复"),
+                             ([[0, 0], [1, 0], [2, 0], [1, 1]], "共线")]:
+        save(d/"bad-edge.json", {"parts": {"rim": {"outline": points, "depth": .05}}})
+        err = run("check", d/"bad-edge.json", error=expected)
+        assert all(k in err for k in ("parts.rim.outline", "profiles.main[", "outline[1]", "outline[2]"))
+    # The seventh of fourteen hinged windows. Local child coordinates must
+    # stay fixed, while vertices move around the same authored hinge.
+    source = d/"百叶窗.json"
+    doc = read(source)
+    slots = doc["repeat"]["slots"] = [dict(key=str(i), position=[i, 0, 0]) for i in range(1, 15)]
+    save(source, doc)
+    path = "窗/7"
+    after, paint = d/"opened.json", d/"paint.json"
+    call("locate", source, "--id", path, "--params", '{"yaw":60}', "--out", after)
+    call("locate", after, "--id", path+"/上", "--params", '{"color":"#FFD895"}', "--out", paint)
+    for src in (source, after, paint):
+        call("pack", src, src.with_suffix(""))
+    a, b, c = [rows(read(src.with_suffix("")/"pack.json")) for src in (source, after, paint)]
+    assert len(a) == 14*7 and a.keys() == b.keys() == c.keys()
+    assert [i for i in a if a[i] != b[i]] == [path]
+    assert [i for i in b if b[i] != c[i]] == [path+"/上"]
+    assert abs(b[path]["position"][0]-7.225) < 1e-8
+    vertices, colors, faces, ids = load(paint.with_suffix("")/"pack.json")
+    assert len(colors) == len(vertices) and len(ids) == len(faces)
+    face = ids.index(path+"/上")
+    assert all(7 < vertices[i][0] < 8 for i in faces[face])
+    slots.reverse()
+    slots[0]["position"][2] = 1
+    fresh, result = d/"new.json", d/"merged.json"
+    save(fresh, doc)
+    call("reapply", paint, fresh, result, "--base", source)
+    merged = read(result)
+    assert merged["repeat"]["slots"][7]["yaw"] == 60
+    assert merged["repeat"]["slots"][0] == slots[0] and merged["edits"] == read(paint)["edits"]
+    slots[7]["yaw"] = 30
+    save(fresh, doc)
+    run("reapply", after, fresh, d/"conflict.json", "--base", source, error="摆位冲突")
+    assert not (d/"conflict.json").exists()
+    doc["repeat"]["pivot"] = [1, 0]
+    save(fresh, doc)
+    run("check", fresh, error="pivot")
+    print("OK  catalog suggestions, original outline indices, hinged batch, one slat and pack owners")
+
+
 def topics(d):
     assert call() == call("guide", "--short") == call("search", "--short")
     assert "search --in" in run("--help") and "search --full" in run("search", "--help")
@@ -281,6 +354,21 @@ def images(d):
         assert report.get("occlusion") == read(d / name / "preview.json").get("occlusion")
         return report
 
+    # Measure both halves of the same view. Protected pixels keep the ungraded
+    # RGB and original contrast; the other half must respond to the new look.
+    import numpy as np
+    from PIL import Image
+    doc = {"parts": {name: {"size":[.7,1,.1], "position":[x,0,0], "color":"#DF4A29"}
+                     for name, x in [("hero", -.55), ("hero2", .55)]}}
+    installed(doc, "plain", "--preview", "--eye", "0", "0", "1")
+    call("build", d/"plain", d/"faded", "--like", d/"plain", "--mist", "0.8", "--keep", "hero")
+    a, b = [np.array(Image.open(d/name/"preview.png")) for name in ("plain","faded")]
+    assert np.array_equal(a[:,:600],b[:,:600]) and np.any(a[:,600:] != b[:,600:])
+    call("build", d/"plain", d/"graded", "--like", d/"faded", "--art", "dusk@1")
+    c = np.array(Image.open(d/"graded/preview.png"))
+    assert np.array_equal(a[240:640,200:400], c[240:640,200:400]) and np.any(c[:,800:1000] != b[:,800:1000])
+    assert read(d/"graded/preview.json")["keep"] == ["hero"]
+    run("build", d/"plain", d/"bad-level", "--mist", "1.1", error="--mist")
     # The face and rim make one authored detail. Only the new side of a
     # comparison is diagnosed, without guessing IDs for an existing OBJ.
     mark = {"outline": [[0, 0], [0.4, 0], [0.2, 0.3]], "depth": 0.03, "at": [0, 0.8, 0]}
@@ -334,6 +422,7 @@ if __name__ == "__main__":
         if parser.parse_args().images:
             images(folder)
         else:
+            scene_words(folder)
             topics(folder)
             drawings(folder / "drawings")
             stages(folder)

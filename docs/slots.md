@@ -2,6 +2,18 @@
 
 一条 `scene` 摆位或组合里的一个 `children` 可以直接填写 `slots`。把外部脚本算出来的键和姿态放在这个数组里，照常用 `asset` 或带 `reserve` 的 `mix` 选型。多层共享位置用 [follow](layers.md)，顶层单资产批次也可以用 [adopt](adopt.md) 引入精修版本。
 
+## 画一次，整组转动
+
+```sh
+forge search 百叶窗 --out 窗.json
+forge locate 窗.json --id 窗/右 --params '{"yaw":-60}' --out 开窗.json
+forge locate 开窗.json --id 窗/右/上 --params '{"color":"#FFD895"}' --out 点色.json
+```
+
+`parts` 是共用的窗框与叶片。改原型影响所有窗，改 `repeat.slots` 的某个 `key` 只转那扇窗。`pivot` 和 `slots` 写在同一层，指定相对原型锚点的局部偏移。多件原型以实测底面中心为原点，本例的 `[-0.45,0,0]` 是左侧铰链。旋转和缩放后，铰链留在该槽的 `position`。不写 `pivot` 沿用原来的摆位。
+
+`locate` 可改显式点位的 `position`、角度或等比 `scale`，四元数点位用 `rotation`。精修草稿后用 `reapply 开窗.json 新生成稿.json 合稿.json --base 窗.json`，按组名和键合并改过的字段。新稿已改同一角度或换过基准时会提示冲突。规则生成的点位先按下节展开。
+
 ## 从现成规则接手
 
 `forge slots FILE BATCH > NEW.json` 接受短稿、普通配方或带 zones 的源计划，保留原稿格式。只有一条可接管的规则时可省略批次名。只把指定顶层规则展开成带键点位，合并空间和批次的变换，保留选型、预留、跟随、种子和编辑。其他规则仍可改参数。输入已有 slots 时直接改数组，跟随层要改主层。请另存，避免重定向截断原稿。MoonBit 对应 `project.materialize_slots(input, batch, book)`。见[从默认散布到只动一棵](regions.md)。

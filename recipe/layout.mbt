@@ -95,7 +95,7 @@ fn read_child(
     } else if has_rule {
       common + " rule params width depth space reserve mix"
     } else if has_slots {
-      common + " slots reserve mix slotDefaults"
+      common + " slots pivot reserve mix slotDefaults"
     } else if follow is Some(_) {
       common + " follow reserve mix"
     } else {
@@ -230,7 +230,18 @@ fn read_child(
     follow,
     slot_defaults: params(m, "slotDefaults", path),
     slots: if has_slots {
-      Some(read_slots(arr(m, "slots", path), path + ".slots"))
+      let items = read_slots(arr(m, "slots", path), path + ".slots")
+      if m.get("pivot") is Some(point) {
+        // The authored point is relative to the measured bottom centre.
+        // Resolve it before routing or checking any reservations.
+        let p = @forge.vector(point, path + ".pivot", -1.0e12, 1.0e12)
+        let shift = @forge.at(-p.x, -p.y, -p.z)
+        for i, item in items {
+          items[i] = { ..item, pose: item.pose.compose(shift), }
+        }
+        checked_slots(items, path + ".slots")
+      }
+      Some(items)
     } else {
       None
     },

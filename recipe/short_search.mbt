@@ -340,6 +340,20 @@ pub fn Project::discover_short(
           return topic_page(domain, needle, queries, offset, lookup)
         }
       }
+      if offset == 0 {
+        if excluded_clause(needle) {
+          data.remove("trySeparately")
+        }
+        let suggestions = terms.suggestions(needle, all, requested, lookup)
+        if !suggestions.is_empty() {
+          if needle.contains_any(chars="，。；、") {
+            data.remove("trySeparately")
+          }
+          data.remove("full")
+          data["suggestions"] = Json::object(suggestions)
+          data["hint"] = "整句无精确命中。按原文片段推荐，可任选 next。工具里的例子只演示做法。"
+        }
+      }
     }
   }
   page
@@ -648,25 +662,7 @@ fn SearchTerms::segment(
     words.any(w => w.contains_any(chars="@:/") || w.length() > 96) {
     return words
   }
-  let lexicon : Map[String, Bool] = Map([])
-  for word in self.fillers {
-    lexicon[word] = false
-  }
-  for word in self.placements {
-    lexicon[word] = true
-  }
-  for word, _ in self.aliases {
-    lexicon[word] = true
-  }
-  for row in rows {
-    if row.row.get("tags") is Some(Array(tags)) {
-      for t in tags {
-        if t is String(tag) {
-          lexicon[tag.to_lower()] = true
-        }
-      }
-    }
-  }
+  let lexicon = self.lexicon(rows)
   let parts : Array[String] = []
   for word in words {
     let mut remaining = word[:]
@@ -708,4 +704,167 @@ fn SearchTerms::segment(
   } else {
     parts
   }
+}
+
+///|
+fn SearchTerms::lexicon(
+  self : SearchTerms,
+  rows : Array[SearchChoice],
+) -> Map[String, Bool] {
+  let lexicon : Map[String, Bool] = Map([])
+  for word in self.fillers {
+    lexicon[word] = false
+  }
+  for word in self.placements {
+    lexicon[word] = true
+  }
+  for word, _ in self.aliases {
+    lexicon[word] = true
+  }
+  for row in rows {
+    if row.row.get("tags") is Some(Array(tags)) {
+      for t in tags {
+        if t is String(tag) {
+          lexicon[tag.to_lower()] = true
+        }
+      }
+    }
+  }
+  lexicon
+}
+
+///|
+/// A description is a source of clues only. Never synthesize a placement
+/// by pairing words from different clauses, or authorize --out on a guess.
+fn SearchTerms::suggestions(
+  self : SearchTerms,
+  text : String,
+  rows : Array[SearchChoice],
+  scope : String,
+  lookup : (String, String, Int32) -> Json raise,
+) -> Obj raise {
+  let result : Obj = Map([])
+  if text.length() < 6 || text.length() > 2048 || text.contains_any(chars="@:/") {
+    return result
+  }
+  let words = self.lexicon(rows)
+  // A short noun at the end of a description (e.g. 带围栏的灯塔)
+  // also works when the author only tagged its surroundings.
+  for item in rows {
+    if item.is_unit() &&
+      item.row.get("purpose") is Some(String(label)) &&
+      label.rev_after("的") is Some(name) &&
+      name.length() <= 6 &&
+      !name.contains_any(chars="，。、 ") {
+      words[name.to_owned().to_lower()] = true
+    }
+  }
+  // These are search phrases for drawings, not tags on stock assets.
+  for
+    key in [
+      "布匹", "挂布", "窗帘", "布料", "布幔", "百叶窗", "窗框", "半圆",
+      "电线", "线脚", "沿线挂灯", "沿曲面铺鳞片", "包边", "空气透视",
+      "主体保色",
+    ] {
+    words[key] = true
+  }
+  let mut sentence = text.to_lower()
+  for
+    separator in ["。", "、", "；", "！", "？", ",", "\n", "但", "而是"] {
+    sentence = sentence.replace_all(old=separator, new="，")
+  }
+  let candidates : Array[(Int32, String)] = []
+  let mut pos = 0
+  for clause in sentence.split("，") {
+    let part = clause.to_owned()
+    if !excluded_clause(part) {
+      for token, meaningful in words {
+        if meaningful &&
+          token.length() >= 2 &&
+          !["场景", "模型", "工具", "资产", "渲染", "画风"].contains(
+            token,
+          ) &&
+          part.find(token) is Some(i) {
+          candidates.push((pos + i, token))
+        }
+      }
+    }
+    pos += part.length() + 1
+  }
+  candidates.sort_by_key(c => (c.0, -c.1.length(), c.1))
+  let seen : Map[String, Bool] = Map([])
+  let mut end = 0
+  let mut tried = 0
+  let choices : Map[String, Array[(Int32, Json)]] = Map([])
+  for candidate in candidates {
+    if tried >= 16 {
+      break
+    }
+    let (i, term) = candidate
+    if i < end {
+      continue
+    }
+    tried += 1
+    guard lookup(scope, term, 0) is Object(page) &&
+      page.get("section") is Some(String(domain)) &&
+      page.get("hits") is Some(Array([Object(hit), ..])) &&
+      hit.get("id") is Some(String(id)) else {
+      continue
+    }
+    end = i + term.length()
+    if seen.contains(id) {
+      continue
+    }
+    let next : Json = if page.contains("example") {
+      ["search", "--in", domain, term]
+    } else {
+      hit["next"]
+    }
+    let group = choices.get_or_default(domain, [])
+    group.push(
+      (
+        if page.contains("example") {
+          i
+        } else {
+          i + sentence.length()
+        },
+        {
+          "term": term,
+          "kind": hit["kind"],
+          "id": id,
+          "next": next,
+          "purpose": hit["purpose"],
+        },
+      ),
+    )
+    choices[domain] = group
+    seen[id] = true
+  }
+  // Give every matched section a turn. Within one section favour a
+  // ready drawing over a generic technique, otherwise keep text order.
+  for _, group in choices {
+    group.sort_by_key(item => item.0)
+  }
+  let mut remaining = 5
+  for i in 0..<3 {
+    for name in ["资产", "工具", "画风", "渲染"] {
+      guard choices.get(name) is Some(group) && i < group.length() else {
+        continue
+      }
+      result[name] = Json::array(group[:i + 1].map(item => item.1))
+      remaining -= 1
+      if remaining == 0 {
+        return result
+      }
+    }
+  }
+  result
+}
+
+///|
+fn excluded_clause(text : String) -> Bool {
+  ["不要", "不用", "不需要", "没有", "去掉", "别用", "排除"].any(t => {
+      text.contains(t)
+    },
+  )
 }

@@ -114,7 +114,8 @@ fn preview_options(
   let mut previous = None
   while rest is [key, ..] {
     if seen.contains(key) &&
-      !(viewer && ["--art", "--render", "--keep"].contains(key)) {
+      key != "--keep" &&
+      !(viewer && ["--art", "--render"].contains(key)) {
       raise @core.Invalid("duplicate " + key)
     }
     seen[key] = true
@@ -142,6 +143,15 @@ fn preview_options(
           )
         }
         flags.push(key + "=" + path)
+        rest = tail
+      }
+      ["--mist", value, .. tail] if !viewer => {
+        let amount = @core.number(@json.parse(value), "--mist", 0, 1)
+        flags.push("--mist=" + amount.to_string())
+        rest = tail
+      }
+      ["--keep", id, .. tail] if !viewer && id != "" && !id.has_prefix("--") => {
+        flags.push("--keep=" + id)
         rest = tail
       }
       ["--eye", x, y, z, .. tail] if !viewer => {
@@ -368,7 +378,7 @@ fn drawing_options(args : Array[String]) -> Preview? raise {
     }
     let count = match key {
       "--preview" => 1
-      "--art" | "--render" | "--compare" | "--like" => 2
+      "--art" | "--render" | "--compare" | "--like" | "--mist" | "--keep" => 2
       "--eye" => 4
       _ => 0
     }

@@ -228,6 +228,58 @@ fn creation_advice(
         }
       }
     "相对摆放" | "挂在上面" => accent(false)
+    "百叶窗"
+    | "窗框"
+    | "整组复制"
+    | "整件复制"
+    | "整组旋转"
+    | "绕轴旋转"
+    | "铰链" =>
+      if book.contains("forge/block@1") {
+        example(
+          "整组复制",
+          "parts 画一次，slots 定每组位置，pivot 从底心偏到铰链。改 窗/右 的 yaw 整扇转，改 窗/右/上 只动一片。",
+          {
+            "parts": {
+              "框": { "size": [0.9, 1.38, 0.08], "color": "#16565B" },
+              "上": {
+                "size": [0.75, 0.19, 0.07],
+                "position": [0, 1.07, 0.07],
+                "pitch": 14,
+                "color": "#7EC6A4",
+              },
+              "中上": {
+                "asset": "上",
+                "position": [0, 0.82, 0.07],
+                "pitch": 14,
+              },
+              "中": {
+                "asset": "上",
+                "position": [0, 0.57, 0.07],
+                "pitch": 14,
+              },
+              "中下": {
+                "asset": "上",
+                "position": [0, 0.32, 0.07],
+                "pitch": 14,
+              },
+              "下": {
+                "asset": "上",
+                "position": [0, 0.07, 0.07],
+                "pitch": 14,
+              },
+            },
+            "repeat": {
+              "id": "窗",
+              "pivot": [-0.45, 0, 0],
+              "slots": [
+                { "key": "左", "position": [-1.0, 0, 0] },
+                { "key": "右", "position": [0.1, 0, 0], "yaw": -28 },
+              ],
+            },
+          },
+        )
+      }
     "成组"
     | "打组"
     | "组合"
@@ -258,12 +310,20 @@ fn creation_advice(
         "底部中心定位。改 height 调厚薄，sides 调边数。",
         { "radius": 0.45, "height": 0.06, "sides": 24, "color": "#64A7A0" },
       )
-    "弧线" | "画弧线" | "圆弧" =>
+    "半圆" | "半圆弧" | "弧线" | "画弧线" | "圆弧" =>
       draw(
         "圆弧",
         "forge/sweep@1",
-        "arc 填半径、起止角度。从 +X 朝 +Y 为正，一整圈用 0 到 360。",
-        { "arc": [0.5, 20, 160], "width": 0.04, "color": "#E8BA66" },
+        "arc 填半径、起止角度。从 +X 朝 +Y 为正，一整圈用 0 到 360。两段相接只保留一个共用端点。",
+        {
+          "arc": if word.has_prefix("半圆") {
+            [0.5, 0, 180]
+          } else {
+            [0.5, 20, 160]
+          },
+          "width": 0.04,
+          "color": "#E8BA66",
+        },
       )
     "花瓣" | "叶片" =>
       draw(
@@ -370,7 +430,73 @@ fn creation_advice(
           },
         )
       }
+    "沿线排列"
+    | "沿路径排列"
+    | "沿曲线排列"
+    | "沿线挂件"
+    | "沿线挂灯" =>
+      if book.contains("forge/sweep@1") && book.contains("forge/block@1") {
+        drawing(
+          "沿线排列",
+          "改 path，挂件跟着走。count 调数量，orient 改 path 随线转。已有整件用 search 沿线 --with @文件。",
+          {
+            "线": {
+              "path": [[-1, 1], [0, 0.64], [1, 1]],
+              "smooth": true,
+              "width": 0.023,
+              "color": "#253558",
+            },
+            "挂件": {
+              "size": [0.14, 0.22, 0.14],
+              "mount": "线",
+              "pin": "top",
+              "stations": { "count": 7, "from": 0.06, "to": 0.94 },
+              "color": "#ED994A",
+            },
+          },
+        )
+      }
+    "曲面采样"
+    | "表面采样"
+    | "沿曲面铺鳞片"
+    | "铺鳞片"
+    | "曲面铺排"
+    | "沿曲面排列"
+    | "曲面阵列" =>
+      if book.contains("forge/surface@1") && book.contains("forge/block@1") {
+        drawing(
+          "曲面采样",
+          "stations 按 UV 批量放刚性饰片，orient 跟随法线。surface 草稿.json 面 0.5 0.5 取点。饰片不随面弯曲，连续曲面用 SDK 函数，见 docs/surface.md。",
+          {
+            "面": { "source": "forge/surface@1" },
+            "饰片": {
+              "size": [0.39, 0.04, 0.4],
+              "mount": "面",
+              "orient": "surface",
+              "stations": {
+                "count": [8, 4],
+                "from": [0.0625, 0.125],
+                "to": [0.9375, 0.875],
+              },
+              "color": "#339789",
+            },
+          },
+        )
+      }
+    "pack"
+    | "网格包"
+    | "导出"
+    | "外部脚本"
+    | "交给自己的渲染器"
+    | "保留部件名"
+    | "三角形归属" =>
+      offer(
+        "pack",
+        "保留实例 ID、父子变换、带色网格和材质。轻量包 examples/read_pack.py 示范用三角形查回 ID。只要 OBJ 用 build。",
+        ["pack", "FILE", "NEW"],
+      )
     "包边"
+    | "线脚"
     | "沿线装饰"
     | "共用轮廓"
     | "变宽"
@@ -412,6 +538,7 @@ fn creation_advice(
         )
       }
     "画线"
+    | "电线"
     | "弯线"
     | "笔触"
     | "画曲线"
@@ -447,6 +574,34 @@ fn creation_advice(
           "rise": 0.1,
         },
       )
+    "挂布" | "窗帘" | "布料" | "布幔" | "布匹" =>
+      draw(
+        "挂布",
+        "forge/surface@1",
+        "薄曲面转为竖直。span 调宽，depth 调长，lift 和 rise 控制卷边和弯度。沿绳挂一排可搜「沿线排列」。",
+        {
+          "span": 1.2,
+          "depth": 2.4,
+          "thickness": 0.016,
+          "lift": 0.19,
+          "backLift": 0.035,
+          "rise": 0.28,
+          "pitch": 90,
+          "color": "#274E86",
+          "edgeColor": "#F2DAA6",
+        },
+      )
+    "空气透视"
+    | "雾化"
+    | "远景淡化"
+    | "主体保色"
+    | "突出主体"
+    | "色彩分层" =>
+      offer(
+        "远景淡化",
+        "--mist 0 到 1 让远景融入纸色，叠加 --keep 实例ID 保留主体原色和轮廓。配 --art 也可单独保色。",
+        ["build", "FILE", "NEW", "--mist", "0.65"],
+      )
     _ if tools_only => return None
     "优化" | "优化模型" => {
       offer(
@@ -476,7 +631,7 @@ fn creation_advice(
       }
       offer(
         "局部",
-        "只改焦点。剪影可加深侧面 rim，想补一笔搜「亮边」或「暗缝」。",
+        "剪影可加深侧面 rim，局部搜「亮边」或「暗缝」。背景太抢眼搜「空气透视」。",
         ["build", "二稿.json", "NEW", "--compare", "初稿"],
       )
     }
@@ -596,7 +751,7 @@ fn creation_advice(
         provide["输入"] = "草稿、配方或已有 Forge OBJ"
         provide["NEW"] = "新目录"
       }
-      Some(String("detail")) => {
+      Some(String("detail" | "pack" | "远景淡化")) => {
         provide["FILE"] = "源配方"
         provide["NEW"] = "新目录"
       }
