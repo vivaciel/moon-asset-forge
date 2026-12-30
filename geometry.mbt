@@ -41,11 +41,12 @@ pub(all) struct Transform {
 }
 
 ///|
-/// Rotation is yaw about Y after pitch about X, angles in degrees.
+/// Local roll about Z, then pitch about X, then yaw about Y, in degrees.
 pub fn transform(
   position : Vec,
   yaw~ : Double = 0.0,
   pitch~ : Double = 0.0,
+  roll~ : Double = 0.0,
   scale~ : Double = 1.0,
 ) -> Transform {
   let y = yaw * 3.141592653589793 / 360.0
@@ -54,7 +55,22 @@ pub fn transform(
   let cy = @math.cos(y)
   let sx = @math.sin(x)
   let cx = @math.cos(x)
-  { position, axis: vec(cy * sx, sy * cx, -sy * sx), w: cy * cx, scale, }
+  let base : Transform = {
+    position,
+    axis: vec(cy * sx, sy * cx, -sy * sx),
+    w: cy * cx,
+    scale,
+  }
+  if roll == 0 {
+    return base
+  }
+  let z = roll * 3.141592653589793 / 360.0
+  base.compose({
+    position: vec(0, 0, 0),
+    axis: vec(0, 0, @math.sin(z)),
+    w: @math.cos(z),
+    scale: 1,
+  })
 }
 
 ///|

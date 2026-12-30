@@ -1,5 +1,6 @@
 """Read a short guide, follow actual choices and check untouched outputs."""
 import argparse
+import json
 import os
 from shutil import copy2
 from pathlib import Path
@@ -81,6 +82,37 @@ def topics(d):
     assert isolated["invalidCards"]["total"] == 1, isolated
     assert scoped("工具", "砌墙", cwd=d)["total"] == 1
     print("OK  scoped pages, editable parts, tagged cup, isolated invalid catalogs")
+
+
+def drawings(d):
+    d.mkdir()
+    assert "贴在上面" in search("贴面")["hint"]
+    sloped = scoped("工具", "贴在上面", cwd=d)["example"]
+    assert sloped == search("被遮挡", cwd=d)["example"]
+    save(d / "roof.json", sloped)
+    call("build", "roof.json", "roof", cwd=d)
+    placed = rows(read(d / "roof/layout.json"))
+    assert placed["底板"]["rotation"] == placed["饰片"]["rotation"] != [0, 0, 0, 1]
+    assert "drawing" in search("原坐标")["hits"][0]["purpose"]
+    for key, source, params, patch in [
+        ("flag", "sweep@1", search("剪影")["example"]["parts"]["剪影"],
+         {"depth": 0.05, "rim": [10, 20, 30]}),
+        ("line", "sweep@1", search("弯线")["example"]["parts"]["弯线"], {"width": 0.03}),
+        ("tile", "rounded-box@1", {"size": [1, 0.5, 1]}, {"size": [1, 0.3, 2]}),
+    ]:
+        old, new = d / (key + ".json"), d / (key + "-edit.json")
+        doc = {"format": 1, "seed": 42,
+               "assets": [{"id": "a", "source": "forge/" + source, "params": params}],
+               "scene": [{"id": key, "asset": "a"}]}
+        save(old, doc)
+        call("locate", old, "--id", key, "--params", json.dumps(dict(patch, roll=12)), "--out", new)
+        assert read(old) == doc and read(new)["assets"][0]["params"] == dict(params, **patch)
+        assert read(new)["scene"][0]["roll"] == 12
+        call("build", new, d / key)
+    run("locate", old, "--id", "tile", "--params", '{"scale":[1,2,1]}',
+        "--out", d / "invalid.json", error="等比缩放")
+    assert not (d / "invalid.json").exists()
+    print("OK  search to slope contact, editable full drawings, uniform scale hint")
 
 
 def stages(d):
@@ -227,6 +259,26 @@ def images(d):
                        env=env, check=True, capture_output=True, timeout=60)
     for file in ("preview.png", "preview.json"):
         assert (d / "source" / file).read_bytes() == (d / "installed" / file).read_bytes()
+    assert "occlusion" not in read(d / "installed/preview.json")
+
+    def installed(doc, name, *args):
+        save(d / (name + ".json"), doc)
+        result = subprocess.run([exe, "build", name + ".json", name, *args], cwd=d,
+                                env=env, check=True, capture_output=True, timeout=60)
+        report = json.loads(result.stdout)
+        assert report.get("occlusion") == read(d / name / "preview.json").get("occlusion")
+        return report
+
+    # The face and rim make one authored detail. Only the new side of a
+    # comparison is diagnosed, without guessing IDs for an existing OBJ.
+    mark = {"outline": [[0, 0], [0.4, 0], [0.2, 0.3]], "depth": 0.03, "at": [0, 0.8, 0]}
+    doc = {"parts": {"wall": {"size": [2, 2, 1]}, "mark_1": mark}}
+    hidden = installed(doc, "hidden", "--preview", "--eye", "0", "0", "1")["occlusion"]
+    assert hidden["count"] == 1
+    assert hidden["examples"] == [{"id": "mark_1", "behind": "wall", "count": 1}]
+    mark["at"] = "wall.front"
+    assert "occlusion" not in installed(doc, "shown", "--compare", "hidden")
+    assert read(d / "shown/preview.json")["camera"] == read(d / "hidden/preview.json")["camera"]
 
     def draw(name, flags, error=None):
         target = d / (name + ".png")
@@ -271,6 +323,7 @@ if __name__ == "__main__":
             images(folder)
         else:
             topics(folder)
+            drawings(folder / "drawings")
             stages(folder)
             viewer(folder)
             blockouts(folder / "demos")

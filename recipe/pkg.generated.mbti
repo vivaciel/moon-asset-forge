@@ -159,7 +159,7 @@ pub fn Scene::frames(Self, String, Array[Double]) -> @json.Json raise
 pub fn Scene::impact(Self, Self, String) -> @json.Json raise
 pub fn Scene::isolate(Self, String) -> Self raise
 pub fn Scene::layout(Self) -> @json.Json
-pub fn Scene::mesh(Self) -> @moon_asset_forge.Mesh raise
+pub fn Scene::mesh(Self, face_ranges? : Array[(Int32, String)]) -> @moon_asset_forge.Mesh raise
 pub fn Scene::overview(Self) -> @json.Json
 pub fn Scene::pack(Self, style? : @json.Json, zone? : Zone) -> Pack raise
 pub fn Scene::pack_impact(Self, Self, String, Pack, Pack) -> @json.Json raise

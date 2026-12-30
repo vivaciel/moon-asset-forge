@@ -44,7 +44,7 @@ fn read_slots(
   let items : Array[@forge.Placement] = []
   for i, row in rows {
     let at = "\{path}[\{i}]"
-    let m = obj(row, at, "key position yaw pitch rotation scale")
+    let m = obj(row, at, "key position yaw pitch roll rotation scale")
     let key = str(m, "key", at)
     let position = @forge.vector(
       value(m, "position"),
@@ -59,8 +59,8 @@ fn read_slots(
       1.0e8,
     )
     let pose : @forge.Transform = if m.contains("rotation") {
-      guard !m.contains("yaw") && !m.contains("pitch") else {
-        raise @forge.Invalid(at + ": use rotation or yaw/pitch")
+      guard !m.contains("yaw") && !m.contains("pitch") && !m.contains("roll") else {
+        raise @forge.Invalid(at + ": use rotation or yaw/pitch/roll")
       }
       let arr = arr(m, "rotation", at)
       guard arr.length() == 4 else {
@@ -74,6 +74,7 @@ fn read_slots(
       @forge.transform(
         position,
         yaw=@forge.number(m.get_or_default("yaw", 0), at + ".yaw", -360, 360),
+        roll=@forge.number(m.get_or_default("roll", 0), at + ".roll", -360, 360),
         pitch=@forge.number(
           m.get_or_default("pitch", 0),
           at + ".pitch",
@@ -96,7 +97,8 @@ fn slot_call(source : Obj, items : Array[@forge.Placement]) -> Json raise {
   let call = source.copy()
   for
     key in [
-      "position", "yaw", "pitch", "scale", "rule", "params", "space", "width", "depth",
+      "position", "yaw", "pitch", "roll", "scale", "rule", "params", "space", "width",
+      "depth",
     ] {
     call.remove(key)
   }

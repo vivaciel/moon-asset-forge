@@ -29,8 +29,16 @@ fn preview_tmp() -> Bytes {
 ///|
 /// Unpack just the selected renderer into a private directory for one
 /// subprocess. Search, guide, exports and the SDK never extract anything.
-fn Preview::spawn(self : Preview, tail : Array[String]) -> Int32 raise {
+fn Preview::spawn(
+  self : Preview,
+  tail : Array[String],
+  face_ranges? : Array[(Int32, String)],
+) -> Int32 raise {
   let files : Map[String, String] = Map([])
+  if face_ranges is Some(ranges) {
+    // Never infer object identities from a neighbouring layout or raw OBJ.
+    files["ranges.json"] = Json::array(ranges.map(pair => [pair.0, pair.1])).stringify()
+  }
   if self.script == "" {
     files["print_profiles.py"] = embedded_profiles
     if self.viewer {
@@ -101,6 +109,9 @@ fn Preview::spawn(self : Preview, tail : Array[String]) -> Int32 raise {
     tmp + "/preview.py"
   }
   let flags = self.flags.copy()
+  if files.contains("ranges.json") {
+    flags.push("--face-ranges=" + tmp + "/ranges.json")
+  }
   for i, name in lights {
     flags[i] = "--render=" + tmp + "/" + name
   }

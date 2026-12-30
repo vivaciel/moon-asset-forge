@@ -46,7 +46,11 @@ fn edit_one(
       expand=expand_recipe,
     )
     is Some((result, followers)) {
-    report["hint"] = "已重算独立部件和挂接位置，未检查相互遮挡。"
+    report["hint"] = if view is Some(_) {
+      "已重算独立部件和挂接位置，请看图确认。"
+    } else {
+      "已重算独立部件和挂接位置，未检查相互遮挡。"
+    }
     if !followers.is_empty() {
       report["moved"] = Json::number(followers.length().to_double())
       report["following"] = Json::array(

@@ -221,7 +221,7 @@ fn assemble(
   let assets : Map[String, Asset] = Map([])
   for i, j in arr(root, "assets", "recipe") {
     let path = "assets[\{i}]"
-    let definition = obj(j, path, "")
+    let definition = drawing_definition(obj(j, path, ""), path)
     let name = identifier(definition, path)
     if definition.contains("childDefaults") {
       defaults[name] = read_defaults(definition, path)
@@ -229,7 +229,7 @@ fn assemble(
     if assets.contains(name) {
       raise @forge.Invalid(path + ".id: duplicate " + name)
     }
-    assets[name] = read_asset(j, path, book, runtime)
+    assets[name] = read_asset(Json::object(definition), path, book, runtime)
   }
   let state : Map[String, Int32] = Map([])
   for name, a in assets {
@@ -477,9 +477,21 @@ pub fn Scene::count(self : Scene) -> Int32 {
 }
 
 ///|
-pub fn Scene::mesh(self : Scene) -> @forge.Mesh raise {
+/// Optional face ranges for baked views. Component children are contiguous
+/// and belong to their recipe call, so a visible rim counts for the whole
+/// shape. Groups themselves contribute no faces. On success the output
+/// array receives (exclusive triangle end, instance ID) in export order.
+pub fn Scene::mesh(
+  self : Scene,
+  face_ranges? : Array[(Int32, String)],
+) -> @forge.Mesh raise {
   let result = @forge.Mesh::new()
+  let ranges = []
+  let mut owner = ""
   for node in self.nodes {
+    if node.invocation is Some(_) {
+      owner = node.id
+    }
     guard self.geometry(node) is Some((m, anchor)) else { continue }
     let start = result.vertices.length()
     if start + m.vertices.length() > 500000 ||
@@ -511,6 +523,18 @@ pub fn Scene::mesh(self : Scene) -> @forge.Mesh raise {
       }
       result.faces.push((i + start, j + start, k + start))
     }
+    if face_ranges is Some(_) {
+      let end = result.faces.length()
+      if ranges.last() is Some((_, prev)) && owner == prev {
+        ranges[ranges.length() - 1] = (end, owner)
+      } else {
+        ranges.push((end, owner))
+      }
+    }
+  }
+  if face_ranges is Some(dest) {
+    dest.clear()
+    dest.append(ranges)
   }
   result
 }

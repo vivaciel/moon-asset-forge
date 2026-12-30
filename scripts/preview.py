@@ -3,6 +3,8 @@ from pathlib import Path
 import argparse
 import json
 import os
+import re
+from collections import Counter
 
 try:
     import numpy as np
@@ -43,7 +45,7 @@ def project(points, camera, width, height):
     return p * (width / span) + [width / 2, height / 2, 0]
 
 
-def raster(points, faces, width, height):
+def raster(points, faces, width, height, *, probe=None):
     # Keep the closest triangle and its barycentric coordinates per pixel.
     z = np.full((height, width), -np.inf)
     ids = np.full(z.shape, -1, dtype=np.int32)
@@ -65,7 +67,16 @@ def raster(points, faces, width, height):
         v = (y * e[0] - x * e[1]) / det
         d = a[2] + u * e[2] + v * f[2]
         region = np.s_[top:bottom + 1, left:right + 1]
-        hit = (u >= -1e-8) & (v >= -1e-8) & (u + v <= 1.00000001) & (d > z[region])
+        inside = (u >= -1e-8) & (v >= -1e-8) & (u + v <= 1.00000001)
+        if probe is not None:
+            # Keep one real in-frame sample per instance, before depth testing.
+            owners, samples = probe
+            owner = owners[i]
+            if samples[owner] is None:
+                pixel = inside.argmax()
+                if inside.flat[pixel]:
+                    samples[owner] = (top + pixel // inside.shape[1], left + pixel % inside.shape[1])
+        hit = inside & (d > z[region])
         z[region][hit] = d[hit]
         ids[region][hit] = i
         weights[region][hit] = np.stack((1-u[hit]-v[hit], u[hit], v[hit]), axis=1)
@@ -84,14 +95,59 @@ def load(path, *, quiet=False):
 LIGHT = unit(np.array([-0.55, 0.93, 0.34]))
 
 
-def render(obj, view, light_view, paint=None, options=None):
+def face_probe(ranges, count):
+    # Trimesh loads the single Forge mesh with process=False in export order.
+    if (not isinstance(ranges, list) or not 1 <= len(ranges) <= 20000
+            or any(not isinstance(r, list) or len(r) != 2 or type(r[0]) is not int
+                   or not 0 < r[0] <= count or not isinstance(r[1], str) for r in ranges)):
+        raise ValueError("invalid face ranges")
+    lengths = np.diff([0] + [r[0] for r in ranges])
+    if ranges[-1][0] != count or np.any(lengths <= 0):
+        raise ValueError("face ranges do not match OBJ")
+    return np.repeat(np.arange(len(ranges), dtype=np.int32), lengths), [None] * len(ranges)
+
+
+def hidden_samples(probe, ids, ranges):
+    # The last bin absorbs the -1 background. Offscreen and subpixel
+    # geometry without a sample is not evidence of occlusion.
+    owners, samples = probe
+    visible = np.zeros(len(owners) + 1, dtype=bool)
+    visible[ids] = True
+    seen = set(np.unique(owners[visible[:-1]]))
+    groups = {}
+    for i, point in enumerate(samples):
+        if point is None or i in seen or ids[point] < 0:
+            continue
+        name = ranges[i][1]
+        # Only group the displayed examples, never merge the actual masks.
+        # Numbered copies can sit behind several different surfaces.
+        family = re.sub(r"(?:[_/-]-?[0-9]+)+$", "", name)
+        front = ranges[owners[ids[point]]][1]
+        groups.setdefault(family, []).append((name, front))
+    if not groups:
+        return None
+    examples = []
+    for group in sorted(groups.values(), key=len, reverse=True)[:3]:
+        front = Counter(f for _, f in group).most_common(1)[0][0]
+        name = next(n for n, f in group if f == front)
+        examples.append({"id": name, "behind": front, "count": len(group)})
+    return {"count": sum(map(len, groups.values())), "examples": examples,
+            "hint": "本机位有投影但未露出。按编号归组，behind 是示例采样点前方的物件。贴面搜「贴在上面」。"}
+
+
+def render(obj, view, light_view, paint=None, options=None, *, ranges=None, capture=None):
     points, faces = np.asarray(obj.vertices), np.asarray(obj.faces)
     light = LIGHT
     sun = project(points, light_view, 2048, 2048)
     shadow = raster(sun, faces, 2048, 2048)[0]
     width, height = 2400, 1800
     camera = project(points, view, width, height)
-    depth, ids, weights = raster(camera, faces, width, height)
+    probe = face_probe(ranges, len(faces)) if ranges is not None else None
+    depth, ids, weights = raster(camera, faces, width, height, probe=probe)
+    if probe is not None and capture is not None:
+        summary = hidden_samples(probe, ids, ranges)
+        if summary:
+            capture["occlusion"] = summary
     frame = np.full((height, width, 3), [247, 245, 238], dtype=np.uint8)
     colors = np.asarray(obj.visual.vertex_colors)[:, :3]
     strength = np.clip(np.sum(obj.face_normals * light, axis=1), 0, 1)
@@ -122,7 +178,7 @@ def render(obj, view, light_view, paint=None, options=None):
 
 
 def compare(objects, view, output, paint=None, options=None, *, frame_with=(),
-            same_look=False, fixed_light=None, capture=None, left_look=None):
+            same_look=False, fixed_light=None, capture=None, left_look=None, ranges=None):
     # Fit both the orthographic camera and the shadow map to the same set
     # of vertices. Reference meshes never participate in drawing or shadows.
     points = np.concatenate([obj.vertices for obj in (*objects, *frame_with)])
@@ -145,7 +201,8 @@ def compare(objects, view, output, paint=None, options=None, *, frame_with=(),
                 look = left_look
             elif not same_look:
                 look = (None, None)
-        pictures.append(render(obj, camera, light, *look))
+        pictures.append(render(obj, camera, light, *look, capture=capture,
+                               ranges=ranges if i == len(objects) - 1 else None))
     if len(objects) == 1:
         image = pictures[0]
     else:
@@ -267,7 +324,8 @@ def save_preview(args):
     with record.open("x", encoding="utf8") as stream:
         try:
             compare(objects, view, dest, paint, options, frame_with=refs,
-                    same_look=True, fixed_light=light, capture=capture, left_look=left_look)
+                    same_look=True, fixed_light=light, capture=capture, left_look=left_look,
+                    ranges=json.loads(args.face_ranges.read_bytes()) if args.face_ranges else None)
             json.dump(capture, stream, ensure_ascii=False, allow_nan=False, indent=2)
             stream.write("\n")
         except BaseException:
@@ -289,6 +347,7 @@ if __name__ == "__main__":
     parser.add_argument("--views", type=Path, help="reuse a previous review's views.json")
     parser.add_argument("--art", type=Path, help="art profile, e.g. art/apricot@1.json")
     parser.add_argument("--render", type=Path, help="lighting profile, e.g. render/ink@1.json")
+    parser.add_argument("--face-ranges", type=Path, help=argparse.SUPPRESS)
     parser.add_argument("--save-view", type=Path, help="save camera and look; compare models or two looks on the same OBJ")
     parser.add_argument("--recipe", type=Path, help="record a source hint with --save-view")
     parser.add_argument("--like", type=Path, help="reuse a saved preview with --save-view")

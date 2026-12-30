@@ -12,7 +12,7 @@ fn Project::preset_value(
     raise @forge.Invalid(key + ": expected a generator or component preset")
   }
   let asset = read_asset(
-    Json::object(raw),
+    Json::object(drawing_definition(raw, key)),
     key,
     book,
     @forge.Runtime::new(book),

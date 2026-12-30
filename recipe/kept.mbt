@@ -333,7 +333,7 @@ pub fn Kept::place(
   style~ : Json = {},
 ) -> Reuse raise {
   let call = obj(
-    placement, "placement", "id position yaw pitch scale seed absolute",
+    placement, "placement", "id position yaw pitch roll scale seed absolute",
   ).copy()
   let key = identifier(call, "placement")
   if key == "." || key == ".." {

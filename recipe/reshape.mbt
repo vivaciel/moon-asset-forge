@@ -29,7 +29,23 @@ pub fn Scene::reshape(
     let next = build(expand(result), book)
     return Some((result, self.check_reshape(next, id)))
   }
-  let input = shape_params(entry.id, input)
+  let asset = root.asset
+  let mut owned = None
+  for item in arr(base, "assets", "recipe") {
+    let def = obj(item, "asset", "")
+    if child_assets(def).contains(asset) {
+      return None
+    }
+    if def.get("id") == Some(Json::string(asset)) &&
+      def.get("source") == Some(Json::string(entry.id)) {
+      owned = Some(def)
+    }
+  }
+  guard owned is Some(def) else { return None }
+  // Merge authored points before lowering. Merging profiles into an
+  // outline, or width/height/depth into size, creates contradictory fields.
+  let compact = drawing_fields(entry.id, params(def, "params", id))
+  let input = if compact { input } else { shape_params(entry.id, input) }
   let shape : Obj = Map([])
   let pose : Obj = Map([])
   let appearance : Obj = Map([])
@@ -44,8 +60,10 @@ pub fn Scene::reshape(
         }
         shape[key] = v
       }
-    } else if ["position", "yaw", "pitch", "scale", "fit"].contains(key) {
+    } else if ["position", "yaw", "pitch", "roll", "scale", "fit"].contains(key) {
       pose[key] = v
+    } else if compact || (key == "rim" && entry.id == "forge/sweep@1") {
+      shape[key] = v
     } else {
       return None
     }
@@ -53,19 +71,31 @@ pub fn Scene::reshape(
   if shape.is_empty() && pose.is_empty() {
     return None
   }
-  let asset = root.asset
-  let mut owned = false
-  for item in arr(base, "assets", "recipe") {
-    let def = obj(item, "asset", "")
-    if child_assets(def).contains(asset) {
-      return None
-    }
-    if def.get("id") == Some(Json::string(asset)) {
-      owned = def.get("source") == Some(Json::string(entry.id))
+  if compact &&
+    !shape.is_empty() &&
+    (!call.patch.is_empty() || self.overrides.contains(id)) {
+    let patched = def.copy()
+    patched["params"] = Json::object(merge(params(def, "params", id), shape))
+    let before = params(drawing_definition(def, id), "params", id)
+    let after = params(drawing_definition(patched, id), "params", id)
+    for key, _ in merge(call.patch, self.overrides.get_or_default(id, Map([]))) {
+      if before.get(key) != after.get(key) {
+        raise @forge.Invalid(
+          id +
+          "." +
+          key +
+          ": 已有实例覆盖，请改对应的 override 或 edits",
+        )
+      }
     }
   }
-  if !owned {
-    return None
+  if shape.contains("rim") &&
+    entry.id == "forge/sweep@1" &&
+    self.overrides.get(id + "/rim") is Some(rim) &&
+    rim.contains("color") {
+    raise @forge.Invalid(
+      id + "/rim 已单独上色，请直接改这一件的 color",
+    )
   }
   for item in arr(base, "scene", "recipe") {
     let row = obj(item, "scene", "")

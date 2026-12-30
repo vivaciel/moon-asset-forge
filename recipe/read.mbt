@@ -62,6 +62,12 @@ fn seed(m : Obj, path : String) -> Int32 raise {
 
 ///|
 fn pose(m : Obj, path : String) -> @forge.Transform raise {
+  if m.get("scale") is Some(Array(_)) {
+    raise @forge.Invalid(
+      path +
+      ".scale: expected number in [0.001, 100]。等比缩放用一个数，分别调宽高深请改资产尺寸",
+    )
+  }
   @forge.transform(
     @forge.vector(
       m.get_or_default("position", [0, 0, 0]),
@@ -70,6 +76,7 @@ fn pose(m : Obj, path : String) -> @forge.Transform raise {
       100000,
     ),
     yaw=@forge.number(m.get_or_default("yaw", 0), path + ".yaw", -360, 360),
+    roll=@forge.number(m.get_or_default("roll", 0), path + ".roll", -360, 360),
     pitch=@forge.number(
       m.get_or_default("pitch", 0),
       path + ".pitch",

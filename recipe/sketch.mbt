@@ -35,6 +35,57 @@ pub fn shape_params(source : String, input : Json) -> Json raise {
 }
 
 ///|
+fn drawing_fields(source : String, fields : Obj) -> Bool {
+  match source {
+    "forge/sweep@1" =>
+      ["outline", "width", "smooth", "depth"].any(k => fields.contains(k)) ||
+      fields.get("path") is Some(Array([Array([_, _]), ..]))
+    "forge/rounded-box@1" => fields.contains("size")
+    "forge/lathe@1.0.0" =>
+      fields.get("profile") is Some(Array(rows)) &&
+      rows.any(row => row is Array([_, _]))
+    _ => false
+  }
+}
+
+///|
+/// Both parts and full asset definitions enter the same conversion. Keep
+/// canonical definitions untouched, including project-owned generator data.
+fn drawing_definition(raw : Obj, at : String) -> Obj raise {
+  guard raw.get("source") is Some(String(source)) &&
+    raw.get("params") is Some(Object(fields)) else {
+    return raw
+  }
+  guard drawing_fields(source, fields) ||
+    (source == "forge/sweep@1" && fields.contains("rim")) else {
+    return raw
+  }
+  let def = raw.copy()
+  let p = fields.copy()
+  if source == "forge/sweep@1" && p.get("rim") is Some(color) {
+    if p.get("bands") is Some(Array(labels)) &&
+      !labels.is_empty() &&
+      !labels.contains("rim") {
+      raise @forge.Invalid(
+        at + ": 自定义 bands 中没有名为 rim 的侧面",
+      )
+    }
+    let defaults = params(raw, "childDefaults", at).copy()
+    if defaults.contains("rim") {
+      raise @forge.Invalid(at + ": rim 与 childDefaults.rim 重复")
+    }
+    put_default(defaults, "rim", "forge/sweep-band@1", { "color": color })
+    def["childDefaults"] = Json::object(defaults)
+    p.remove("rim")
+  }
+  def["params"] = shape_params(source, Json::object(p)) catch {
+    @forge.Invalid(reason) => raise @forge.Invalid(at + ".params: " + reason)
+    err => raise err
+  }
+  def
+}
+
+///|
 /// Lower a drawing only in memory. The caller keeps the original for edits.
 /// Ordinary recipes pass through untouched, including unresolved project refs.
 pub fn recipe_source(input : Json) -> Json raise {
@@ -81,7 +132,9 @@ pub fn recipe_source(input : Json) -> Json raise {
     let fields = obj(item, id, "")
     let call : Obj = { "id": id, "asset": id }
     for
-      key in ["position", "at", "pin", "fit", "scale", "yaw", "pitch", "align"] {
+      key in [
+        "position", "at", "pin", "fit", "scale", "yaw", "pitch", "roll", "align",
+      ] {
       if fields.get(key) is Some(v) {
         call[key] = v
         fields.remove(key)
@@ -127,38 +180,15 @@ pub fn recipe_source(input : Json) -> Json raise {
         )
       }
     }
-    if def.get("source") is Some(String(source)) {
-      if source == "forge/sweep@1" {
-        if !call.contains("position") &&
-          !call.contains("at") &&
-          !call.contains("align") &&
-          (p.contains("outline") || p.contains("path")) {
-          call["align"] = "drawing"
-        }
-        // A rim is already a separate sweep region. Keep its colour on
-        // the definition so grouping and copies inherit it without edits.
-        if p.get("rim") is Some(color) {
-          if p.get("bands") is Some(Array(labels)) &&
-            !labels.is_empty() &&
-            !labels.contains("rim") {
-            raise @forge.Invalid(
-              id + ": 自定义 bands 中没有名为 rim 的侧面",
-            )
-          }
-          let defaults : Obj = Map([])
-          put_default(defaults, "rim", "forge/sweep-band@1", { "color": color })
-          def["childDefaults"] = Json::object(defaults)
-          p.remove("rim")
-        }
-      }
-      def["params"] = shape_params(source, Json::object(p)) catch {
-        @forge.Invalid(reason) => raise @forge.Invalid(id + ": " + reason)
-        err => raise err
-      }
-    } else {
-      def["params"] = Json::object(p)
+    if def.get("source") == Some("forge/sweep@1") &&
+      !call.contains("position") &&
+      !call.contains("at") &&
+      !call.contains("align") &&
+      (p.contains("outline") || p.contains("path")) {
+      call["align"] = "drawing"
     }
-    assets.push(Json::object(def))
+    def["params"] = Json::object(p)
+    assets.push(Json::object(drawing_definition(def, id)))
     rows.push(Json::object(call))
   }
   let result : Obj = {

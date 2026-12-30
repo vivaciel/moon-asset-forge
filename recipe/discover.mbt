@@ -301,10 +301,10 @@ fn Project::visit_catalog(
       {
         "id": "refine",
         "kind": "technique",
-        "purpose": "position 移动，yaw 旋转（度）。show ID --draft 自带换件表",
+        "purpose": "position 移动，yaw 绕 Y、pitch 绕 X、roll 绕 Z，单位为度",
         "tags": [
           "草稿", "细化", "精修", "白盒替换", "粗稿", "起稿", "换件",
-          "旋转", "角度", "摆位", "yaw",
+          "旋转", "角度", "摆位", "yaw", "pitch", "roll",
         ],
       },
       "docs/quick.md",

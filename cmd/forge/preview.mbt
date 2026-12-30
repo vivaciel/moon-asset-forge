@@ -239,6 +239,7 @@ fn Preview::render(
   dir : String,
   report : @core.Params,
   source? : String,
+  face_ranges? : Array[(Int32, String)],
 ) -> Unit raise {
   let output = dir +
     (if self.viewer { "/preview.html" } else { "/preview.png" })
@@ -252,7 +253,7 @@ fn Preview::render(
     }
   }
   argv.append(["--output=" + output, "--", input])
-  let code = self.spawn(argv)
+  let code = self.spawn(argv, face_ranges?)
   if code != 0 || !preview_exists(output) {
     raise @core.Invalid(
       input +
@@ -263,7 +264,14 @@ fn Preview::render(
   }
   report["preview"] = Json::string(output)
   if !self.viewer {
-    report["view"] = Json::string(dir + "/preview.json")
+    let view = dir + "/preview.json"
+    report["view"] = Json::string(view)
+    if face_ranges is Some(_) &&
+      @fs.kind(view, follow_symlink=false) == @fs.Regular &&
+      read(view) is Object(meta) &&
+      meta.get("occlusion") is Some(summary) {
+      report["occlusion"] = summary
+    }
     report["hint"] = Json::string(
       "下一稿加 --compare " + dir + " 同机位对照。",
     )
@@ -376,7 +384,7 @@ fn finish_drawing(
   }
   summary.remove("next")
   summary.remove("provide")
-  for key in ["preview", "view", "refine", "warnings"] {
+  for key in ["preview", "view", "refine", "warnings", "occlusion"] {
     if report.get(key) is Some(value) {
       summary[key] = value
     }
@@ -409,8 +417,9 @@ fn export_recipe(
   if op != "check" && !@fs.path_exists(dir) {
     @fs.create_dir(dir)
   }
+  let face_ranges = if preview is Some(_) { Some([]) } else { None }
   if op != "layout" {
-    let mesh = scene.mesh()
+    let mesh = scene.mesh(face_ranges?)
     report["bounds"] = @recipe.bounds(mesh)
     report["vertices"] = Json::number(mesh.vertices.length().to_double())
     report["triangles"] = Json::number(mesh.faces.length().to_double())
@@ -442,7 +451,7 @@ fn export_recipe(
     report["layout"] = Json::string(path)
   }
   if preview is Some(request) {
-    request.render(dir + "/scene.obj", dir, report, source=file)
+    request.render(dir + "/scene.obj", dir, report, source=file, face_ranges?)
     if report.contains("refine") {
       report["refine"] = ["build", file, "NEW", "--compare", dir]
       report["hint"] = "需要换件时，refine 用同一机位和画法对比两稿。NEW 用新目录。"

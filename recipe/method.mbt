@@ -216,7 +216,7 @@ fn method_rows(
         for
           name in [
             "rule", "params", "space", "width", "depth", "slots", "slotDefaults",
-            "follow", "position", "yaw", "pitch", "scale",
+            "follow", "position", "yaw", "pitch", "roll", "scale",
           ] {
           base.remove(name)
         }

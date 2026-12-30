@@ -27,7 +27,7 @@ pub fn register(Map[String, Entry], Entry) -> Unit raise
 
 pub fn sample(Int32, String) -> Double
 
-pub fn transform(Vec, yaw? : Double, pitch? : Double, scale? : Double) -> Transform
+pub fn transform(Vec, yaw? : Double, pitch? : Double, roll? : Double, scale? : Double) -> Transform
 
 pub fn vec(Double, Double, Double) -> Vec
 

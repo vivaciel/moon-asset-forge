@@ -34,7 +34,7 @@ fn read_spaces(doc : Obj, path : String) -> Map[String, Space] raise {
   }
   for i, j in arr(doc, "spaces", path) {
     let at = "\{path}.spaces[\{i}]"
-    let m = obj(j, at, "id width depth points position yaw pitch scale")
+    let m = obj(j, at, "id width depth points position yaw pitch roll scale")
     let id = identifier(m, at)
     if spaces.contains(id) {
       raise @forge.Invalid(at + ".id: duplicate space " + id)
@@ -72,7 +72,7 @@ fn read_child(
   spaces : Map[String, Space],
   names : Map[String, Bool],
 ) -> Child raise {
-  let common = "id asset position yaw pitch scale override seed"
+  let common = "id asset position yaw pitch roll scale override seed"
   let raw = obj(item, path, "")
   let has_rule = raw.contains("rule")
   let has_slots = raw.contains("slots")
@@ -91,7 +91,7 @@ fn read_child(
     item,
     path,
     if raw.contains("mount") {
-      "id asset mount at stations offset lift pin orient yaw pitch scale override seed"
+      "id asset mount at stations offset lift pin orient yaw pitch roll scale override seed"
     } else if has_rule {
       common + " rule params width depth space reserve mix"
     } else if has_slots {

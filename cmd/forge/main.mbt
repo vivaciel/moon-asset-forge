@@ -442,6 +442,8 @@ fn dispatch(args : Array[String], details : ReplyFile?) -> Unit raise {
         for key in ["assets", "definition", "generator", "rules"] {
           item.remove(key)
         }
+      }
+      if args.length() == 4 || id.contains(":") {
         println(detail.stringify(escape_slash=false))
       } else {
         println(detail.stringify(indent=2, escape_slash=false))
