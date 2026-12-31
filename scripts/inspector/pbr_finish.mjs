@@ -26,12 +26,14 @@ function forgeCoatings(T,renderer,period,density,variation={value:0}){
     const wall=forgeSurfaces[name].bays, tower=name==='curtainWall';
     const worn=(edit||weathering>0)&&['steel','concrete','chippedPaint','sheetMetal','paintedMetal'].includes(name);
     const shift=edit&&!wall&&!wet;
-    const color={},normal={},orm={},wear={value:new T.Vector2()};
+    const color={},normal={},orm={},wear={value:new T.Vector2()},relief={value:0};
+    const closeUp=edit&&['concrete','sheetMetal','apartments'].includes(name);
     // A material keeps its uniforms as the controls move. Share identical
     // maps and release old GPU textures when the last slot lets go of them.
     let current;
     function update(next){
-      const key=name+JSON.stringify(next);
+      const detail=edit&&forgeSurfaces[name].detail?next.detail??0:0;
+      const key=name+JSON.stringify(edit?[next.age,next.spots,detail]:next);
       if(key===current)return;
       if(current){
         const old=textures.get(current);
@@ -46,13 +48,22 @@ function forgeCoatings(T,renderer,period,density,variation={value:0}){
       current=key;
       color.value=entry.maps.color;normal.value=entry.maps.normal;orm.value=entry.maps.orm;
       if(edit)wear.value.set(next.age,next.spots);
+      // Keep the original shader at zero, including its rounding. Compile
+      // the extra panel/sill shading only at the boundary, never per tick.
+      if(closeUp){
+        if(!!relief.value!==!!detail)m.needsUpdate=true;
+        relief.value=detail;
+      }
     }
     update(weathering);
-    m.customProgramCacheKey=()=>source.customProgramCacheKey()+'/pbr/'+name+'/'+(edit?'edit':weathering);
+    m.customProgramCacheKey=()=>source.customProgramCacheKey()+'/pbr/'+name+'/'+(edit?'edit':weathering)
+      +(relief.value?'/detail':'');
     m.onBeforeCompile=(shader,renderer)=>{
       source.onBeforeCompile.call(m,shader,renderer);
       Object.assign(shader.uniforms,{tileColor:color,tileNormals:normal,tileOrm:orm});
       if(edit)shader.uniforms.finishWear=wear;
+      const close=relief.value>0;
+      if(close)shader.uniforms.finishDetail=relief;
       shader.uniforms.facadeTime=period;
       if(wall)Object.assign(shader.uniforms,{windowDensity:density,facadeVariation:variation});
       shader.vertexShader='varying vec3 tilePos;\n'+shader.vertexShader.replace('#include <begin_vertex>',
@@ -69,6 +80,7 @@ function forgeCoatings(T,renderer,period,density,variation={value:0}){
       }
       shader.fragmentShader=`
         ${edit?'uniform vec2 finishWear;':''}
+        ${close?'uniform float finishDetail;':''}
         ${shift?'varying vec2 tileShift;':''}
         ${worn?'varying vec3 halfBox,localBox;':''}
         ${wall?'varying vec3 facadeBase;uniform float windowDensity,facadeVariation;':''}
@@ -127,6 +139,16 @@ function forgeCoatings(T,renderer,period,density,variation={value:0}){
             coat.rgb*=vec3(.91,.96,1.)*(.92-.32*haze+.16*lip);
             orm.g=mix(clamp(orm.g+.09+.21*haze,.2,.93),.31+.04*detail,lip);
             orm.b=mix(orm.b,.96,lip);
+            ${close?`
+            // The second sample runs at a different scale. Vary its
+            // contribution across a wide panel to hide repeated marks.
+            float polish=smoothstep(.16,.79,patina(uv*vec2(3.,2.))+.27*(film-.5));
+            vec3 wiped=vec3(.91,.96,1.)*patchy*(.92-.32*haze);
+            coat.rgb=mix(coat.rgb,wiped,finishDetail*(.16+.58*polish)*(1.-lip));
+            float residue=finishWear.y*smoothstep(.34,.74,film+.17*silt)*edgeDust;
+            coat.rgb*=1.+finishDetail*(.36*lip-.73*residue*(1.-lip)+.26*(film-.45));
+            orm.g=mix(orm.g,.51+.15*(patchy-.7),.63*finishDetail*polish*(1.-lip));
+            orm.g=max(.10,orm.g-finishDetail*(.06+.05*film));`:''}
           `:name==='chippedPaint'||name==='paintedMetal'?`
             float spots=.49*patina(uv*42.)+.28*patina(uv*120.)+.23*patina(uv*341.);
             ${edit?'float exposed=1.-smoothstep(.002,.043,rim);':''}
@@ -156,6 +178,10 @@ function forgeCoatings(T,renderer,period,density,variation={value:0}){
             float wetBase=1.-smoothstep(.0,.33+patchy*.18,halfBox.y+localBox.y);
             float wallMask=1.-abs(normalize(cross(dFdx(tilePos),dFdy(tilePos))).y);
             float grime=amount*wallMask*clamp(.56*drop+.18*wetBase+.085*detail,0.,.86);
+            ${close?`
+            float dirt=finishDetail*finishWear.y*wallMask;
+            grime+=dirt*(.59*drop+.60*wetBase)*smoothstep(.18,.8,.4*silt+.53*rain);
+            grime=min(grime,.86);`:''}
             coat.rgb*=1.-grime*vec3(.91,.94,1.);
           `}
         `}
@@ -190,6 +216,17 @@ function forgeCoatings(T,renderer,period,density,variation={value:0}){
           float cluster=facadeHash(vec3(floor(roomID.x/4.),roomID.y,building*73.));
           vec2 part=fract(tile*count);
           float glare=1.-smoothstep(.26,.50,orm.g);
+          ${close?`
+          // Resolve pits and narrow runs in nearby plaster without changing
+          // the tile's window mask. Fade out before the wall is subpixel.
+          float closeWall=finishDetail*(1.-smoothstep(.012,.036,max(pixel.x,pixel.y)));
+          if(closeWall>0.&&glare<.05){
+            vec2 wallUV=tile*${forgeSurfaces[name].meters.toFixed(5)};
+            float grit=patina(wallUV*31.);
+            float wash=patina(wallUV*vec2(16.,1.6));
+            float leak=smoothstep(.51,.88,.67*wash+.33*grit)*finishWear.y;
+            diffuseColor.rgb*=1.+closeWall*(.28*(grit-.5)-.84*leak);
+          }`:''}
           float dusk=1.-abs(facadeTime-1.);
           float night=max(0.,facadeTime-1.);
           // Office floors are often leased and lit in groups. The floor

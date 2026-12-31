@@ -129,14 +129,14 @@ def validate_weathering(value):
         for k, v in obj.items():
             if root and k == "slots":
                 continue
-            if k not in ("age", "spots") and not (root and k == "legacy"):
+            if k not in ("age", "spots", "detail") and not (root and k == "legacy"):
                 raise ValueError(f"{path}.{k} unknown setting")
             unit(v, f"{path}.{k}")
     if not isinstance(value, dict):
         return unit(value, "weathering")
     fields(value, "weathering", True)
-    if "legacy" in value and ("age" in value or "spots" in value):
-        raise ValueError("weathering.legacy conflicts with scene age or spots")
+    if "legacy" in value and ("age" in value or "spots" in value or "detail" in value):
+        raise ValueError("weathering.legacy conflicts with scene age, spots or detail")
     slots = value.get("slots", {})
     if not isinstance(slots, dict):
         raise ValueError("weathering.slots needs an object")

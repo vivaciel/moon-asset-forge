@@ -960,7 +960,8 @@ function applyCoating(mesh,choice,source=originals.get(mesh)){
     mesh.geometry=view;
   }
   const saved=resolveWeathering(initialWear,slot);
-  const live=edit&&(wear.age!==saved.age||wear.spots!==saved.spots);
+  const live=edit&&(wear.age!==saved.age||wear.spots!==saved.spots||
+    (forgeSurfaces[choice].detail&&wear.detail!==saved.detail));
   const key=source.uuid+'/'+choice+'/'+(edit?(live?'edit':'saved'):wear);
   let entry=coatedMaterials.get(key);
   if(!entry){

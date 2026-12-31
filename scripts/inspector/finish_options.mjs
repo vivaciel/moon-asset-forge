@@ -12,7 +12,7 @@ export function validateWeathering(value){
     if(!object(v))throw TypeError(path+' 需要对象');
     for(const [k,n] of Object.entries(v)){
       if(global&&k==='slots')continue;
-      if(!Object.hasOwn(finishDefaults,k)&&!(global&&k==='legacy'))
+      if(k!=='detail'&&!Object.hasOwn(finishDefaults,k)&&!(global&&k==='legacy'))
         throw TypeError(path+'.'+k+' 未知设置');
       unit(n,path+'.'+k);
     }
@@ -20,8 +20,8 @@ export function validateWeathering(value){
   if(value===undefined)return;
   if(typeof value==='number')return unit(value,'weathering');
   fields(value,'weathering',true);
-  if('legacy' in value&&('age' in value||'spots' in value))
-    throw TypeError('weathering.legacy 与整场 age、spots 不能同时使用');
+  if('legacy' in value&&('age' in value||'spots' in value||'detail' in value))
+    throw TypeError('weathering.legacy 与整场 age、spots、detail 不能同时使用');
   if('slots' in value){
     if(!object(value.slots))throw TypeError('weathering.slots 需要对象');
     for(const [slot,v] of Object.entries(value.slots)){
@@ -35,7 +35,9 @@ export function resolveWeathering(value=0,slot){
   if(typeof value==='number')return value;
   const override=slot!==undefined&&value.slots&&Object.hasOwn(value.slots,slot)?value.slots[slot]:null;
   if(!override&&value.legacy!==undefined)return value.legacy;
+  const detail=override?.detail??value.detail;
   return {
+    ...(detail?{detail}:{}),
     age:override?.age??value.age??value.legacy??finishDefaults.age,
     spots:override?.spots??value.spots??finishDefaults.spots
   };

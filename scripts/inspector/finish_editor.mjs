@@ -32,6 +32,7 @@ function finishEditor({panel,options,meshes,choices,refresh,save}){
     <div id="finish-dials">
       <label title="0% 全新，100% 陈旧">做旧程度<input id="finish-age" aria-label="新旧程度" type="range" min="0" max="100" step="1"><output for="finish-age"></output></label>
       <label>斑点多少<input id="finish-spots" aria-label="斑点多少" type="range" min="0" max="100" step="1"><output for="finish-spots"></output></label>
+      <label title="增强近看的金属擦痕和墙面肌理">近景纹理<input id="finish-detail" aria-label="近景纹理" type="range" min="0" max="100" step="1"><output for="finish-detail"></output></label>
     </div>
     <label hidden>楼间差异<input id="finish-facades" aria-label="全场楼间差异" type="range" min="0" max="100" step="1"><output for="finish-facades"></output></label>
     <div id="finish-info"></div>
@@ -49,6 +50,7 @@ function finishEditor({panel,options,meshes,choices,refresh,save}){
   pick.add(new Option('基础材质','base'));
   for(const [k,entry] of Object.entries(forgeSurfaces))pick.add(new Option(entry.label,k));
   let active=false,slot,dragging=false,timer;
+  const axes={age:'做旧',spots:'斑点',detail:'纹理'};
   const review=id('finish-review'),list=id('finish-list'),facades=id('finish-facades');
   const label=k=>Object.hasOwn(forgeSurfaces,k)?forgeSurfaces[k].label:k==='default'?'默认':k;
   let picked,scope,reviewed;
@@ -118,29 +120,31 @@ function finishEditor({panel,options,meshes,choices,refresh,save}){
     const value=old?{age:resolved,spots:finishDefaults.spots}:resolved;
     const pins=wear?.slots&&Object.hasOwn(wear.slots,slot)&&!global?wear.slots[slot]:null;
     // An unassigned slot can still have individually coated parts.
-    let overrides=0,coated=false;
+    let overrides=0,coated=false,textured=false;
     if(!scope&&!global&&options.finishPaths){
       for(const path of Object.keys(options.finishPaths)){
         if(byPath.get(path)?.slot!==slot)continue;
         overrides++;
         if(Object.hasOwn(forgeSurfaces,options.finishPaths[path]))coated=true;
+        if(forgeSurfaces[options.finishPaths[path]]?.detail)textured=true;
       }
     }
     dials.hidden=!!scope||(!global&&!coated&&!Object.hasOwn(forgeSurfaces,name));
-    for(const key of ['age','spots']){
+    id('finish-detail').parentNode.hidden=!global&&!textured&&!forgeSurfaces[name]?.detail;
+    for(const key of Object.keys(axes)){
       const input=id('finish-'+key);
-      input.value=Math.round(value[key]*100);
+      input.value=Math.round((value[key]??0)*100);
       input.nextElementSibling.value=input.value+'%';
       input.closest('label').classList.toggle('pinned',!!pins&&key in pins);
     }
     const desc=global?'调整全场写实材质，保留单独设置的数值。':hints[name]??'调整槽内已选写实表面的部件。';
-    const pinned=pins&&['age','spots'].filter(k=>k in pins);
-    const inheritance=pinned?.length===2?'两项独立':pinned?.length?(pinned[0]==='age'?'做旧独立':'斑点独立'):'随整场';
+    const pinned=pins&&Object.keys(axes).filter(k=>k in pins);
+    const inheritance=pinned?.length?pinned.map(k=>axes[k]).join('、')+'独立':'随整场';
     id('finish-info').textContent=dials.hidden?'先选一种写实表面，再调新旧和斑点。':
       (old?'原版纹理 · 拖动启用新设置':desc)+(global?'':'　·　'+inheritance);
     if(overrides)id('finish-info').textContent+=' '+overrides+' 件另选了表面。';
     if(scope)id('finish-info').textContent=(mixed?'多种表面。':scope.suggested?'建议试 '+label(scope.suggested)+'。':'')+
-      '只换表面，新旧和斑点随 '+slot+' 整槽。';
+      '只换表面，纹理与做旧随 '+slot+' 整槽。';
     if(!facades.parentNode.hidden)id('finish-info').textContent+=' 楼间差异影响全场住宅和塔楼。';
     id('finish-inherit').hidden=!!scope||!pins;
     id('finish-undo').disabled=!undo.length;
@@ -204,7 +208,7 @@ function finishEditor({panel,options,meshes,choices,refresh,save}){
     }
     commit();
   };
-  for(const key of ['age','spots']){
+  for(const key of Object.keys(axes)){
     const input=id('finish-'+key);
     input.oninput=()=>{
       if(!dragging)remember();

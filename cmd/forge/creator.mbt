@@ -185,7 +185,7 @@ fn guide_creator(path : String, doc : Json) -> Json raise {
           "NEW": "新目录，打开 preview.html",
         }
       }
-      card["hint"] = "源码交互稿点「调材质」检查同槽混用，点件可只改一件或同名组。views.json 用 finishPaths 按完整路径换表面，weathering 调新旧与斑点，facadeVariation 调楼间差异。表面可选 concrete、wetConcrete、chippedPaint、steel、sheetMetal、paintedMetal、oxidizedSteel、glass、fabric、rubber、apartments、curtainWall。静帧只看配色与形体。"
+      card["hint"] = "源码交互稿点「调材质」检查同槽混用，点件可只改一件或同名组。views.json 用 finishPaths 按完整路径换表面，weathering 调新旧与斑点，weathering.detail 调近景纹理，facadeVariation 调楼间差异。表面可选 concrete、wetConcrete、chippedPaint、steel、sheetMetal、paintedMetal、oxidizedSteel、glass、fabric、rubber、apartments、curtainWall。静帧只看配色与形体。"
       card["viewsExample"] = {
         "finishes": { "default": "chippedPaint" },
         "weathering": { "age": 0.4, "spots": 0.2 },

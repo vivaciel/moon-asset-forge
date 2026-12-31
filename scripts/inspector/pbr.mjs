@@ -1,17 +1,17 @@
 // A tile has the same physical footprint at every resolution. No random
 // input, network or engine dependency: the viewer and exporter share it.
 export const forgeSurfaces = Object.freeze({
-  concrete:     {label:'水泥',     meters:4},
+  concrete:     {label:'水泥',     meters:4,   detail:true},
   wetConcrete:  {label:'雨后水泥', meters:4},
   chippedPaint: {label:'剥落旧漆', meters:.64},
-  steel:        {label:'镀锌钢',   meters:.5},
-  sheetMetal:   {label:'拉丝薄板', meters:.48},
-  paintedMetal: {label:'喷漆金属', meters:.64},
-  oxidizedSteel:{label:'氧化钢',   meters:.8},
+  steel:        {label:'镀锌钢',   meters:.5,  detail:true},
+  sheetMetal:   {label:'拉丝薄板', meters:.48, detail:true},
+  paintedMetal: {label:'喷漆金属', meters:.64, detail:true},
+  oxidizedSteel:{label:'氧化钢',   meters:.8,  detail:true},
   glass:        {label:'幕墙玻璃', meters:2},
   fabric:       {label:'斜纹织物', meters:.064},
   rubber:       {label:'橡胶',     meters:.16},
-  apartments:   {label:'住宅外墙', meters:12,   bays:4},
+  apartments:   {label:'住宅外墙', meters:12,  detail:true,bays:4},
   curtainWall:  {label:'玻璃塔楼', meters:14.4, bays:8},
 });
 
@@ -28,13 +28,15 @@ export function makeSurfaceMaps(id, size=256, weathering=0) {
   // editable variant, age changes the finish and spots changes local damage.
   const edit=typeof weathering==='object'&&weathering!==null;
   const unit=x=>Number.isFinite(x)&&x>=0&&x<=1;
-  if(edit?(Array.isArray(weathering)||Object.keys(weathering).length!==2||
+  const hasDetail=edit&&Object.hasOwn(weathering,'detail');
+  if(edit?(Array.isArray(weathering)||Object.keys(weathering).length!==(hasDetail?3:2)||
     !Object.hasOwn(weathering,'age')||!Object.hasOwn(weathering,'spots')||
-    !unit(weathering.age)||!unit(weathering.spots)):!unit(weathering))
-    throw new RangeError('weathering expects a number or {age, spots} from 0 to 1');
+    !unit(weathering.age)||!unit(weathering.spots)||(hasDetail&&!unit(weathering.detail))):!unit(weathering))
+    throw new RangeError('weathering expects a number or {age, spots, detail?} from 0 to 1');
   // The three newer metals read the same starting values that the editor
   // shows when opening a numeric recipe. The first nine keep their v1 path.
   const years=edit?weathering.age:weathering, spots=edit?weathering.spots:.35;
+  const detail=hasDetail?weathering.detail:0;
   const facade=edit&&forgeSurfaces[id].bays;
   const count=size*size, color=new Uint8Array(4*count), normal=new Uint8Array(4*count),
     orm=new Uint8Array(4*count), height=new Float32Array(count);
@@ -103,6 +105,14 @@ export function makeSurfaceMaps(id, size=256, weathering=0) {
       const grit=mix(h,.92*cloud+.43*drag+.64*sand+(.75+.54*years)*fine-4*pore,dry);
       pixel(i,tone,tone*(.995-.4*fade),tone*(.99-fade),grit,
         Math.max(.505,rough+dry*(.12*(years-.45)-.088*margin+.05*silt)),0,1-.21*mix(pit,pore,dry));
+      if(detail&&id==='concrete'){
+        const lime=ramp(.33,.85,sand+.52*cloud+.28*fine);
+        const soot=spots*ramp(.17,.58,.44*drag+.51*stain-.29*cloud+.14*fine);
+        const shade=detail*(.075*lime-.32*soot-.14*pore);
+        for(let c=0;c<3;c++)color[4*i+c]=byte(color[4*i+c]/255+shade*(.93+.064*c));
+        height[i]+=detail*(1.52*lime-2*pore);
+        orm[4*i+1]=byte(orm[4*i+1]/255-detail*.20*soot);
+      }
       return;
     }
     pixel(i,value,value*(.993+.009*stain),value*(.98+.019*stain),h,
@@ -185,10 +195,10 @@ export function makeSurfaceMaps(id, size=256, weathering=0) {
       (.899-.224*years)*(1-rust),1-.22*pit);
   }
 
-  // Galvanised sheet: small facets differ mainly in roughness. Brushing
-  // and abrasion run across them instead of following each crystal.
-  function steel(i,u,v,fine){
-    const n=37,x=n*u,y=n*v;
+  // Wrap the nearest crystal centres, but measure the distance to their
+  // unwrapped copies so that the boundary is seamless.
+  function crystal(u,v,n){
+    const x=n*u,y=n*v;
     let nearest=3,zinc=0;
     for(let j=Math.floor(y)-1;j<=Math.floor(y)+1;j++){
       for(let k=Math.floor(x)-1;k<=Math.floor(x)+1;k++){
@@ -198,6 +208,33 @@ export function makeSurfaceMaps(id, size=256, weathering=0) {
         if(dist<nearest){nearest=dist;zinc=hash(a,b,52)}
       }
     }
+    return zinc;
+  }
+
+  // A broken zinc reflection under islands of oily film. Rubbing crosses
+  // the grain. On paint the film has an orange peel instead of zinc facets.
+  // Preserve the exposed-metal and rust masks authored by the spots dial.
+  function metalDetail(i,u,v,fine){
+    const k=i*4,metal=orm[k+2]/255,paint=id==='paintedMetal';
+    const roll=grain(u,v,161,6,4),mottle=grain(u,v,162,19,15);
+    const x=u+.027*grain(u,v,163,11),y=v+.019*mottle;
+    const drag=grain(x,y,164,38,6);
+    const oil=spots*ramp(.26,.65,.58*roll+.42*drag+.29*mottle+.13*fine);
+    const scratch=(.23+.77*years)*ramp(.61,.89,grain(u,v+.034*roll,165,8,201)-.17*mottle);
+    const peel=.65*grain(u,v,166,77)+.35*fine;
+    // The diagonal coordinates preserve the repeat while avoiding rows of
+    // square facets parallel to the brush. Use finer spangles on pipework.
+    const graininess=paint?.37*peel:
+      (.43*crystal(x+y,1+y-x,id==='sheetMetal'?18:24)+.30*mottle+.42*peel)*metal;
+    const strength=detail*(paint?1-.72*metal:.36+.64*metal);
+    const tone=strength*(.245*graininess+.023*mottle-.34*oil+(paint?-.21:.18)*scratch);
+    for(let c=0;c<3;c++)color[k+c]=byte(color[k+c]/255+tone-.033*c*strength*oil);
+    height[i]+=strength*(.30*graininess+.052*drag-.16*scratch);
+    orm[k+1]=byte(Math.max(.09,orm[k+1]/255+strength*(.335*graininess-.23*oil+.23*scratch)));
+  }
+
+  function steel(i,u,v,fine){
+    const zinc=crystal(u,v,37);
     const brush=grain(u,v,53,7,196),oxide=grain(u,v,54,11)+.46*grain(u,v,55,52);
     const scuff=ramp(.78,.96,grain(u,v+.08*grain(u,v,56,2),57,6,193));
     if(edit){
@@ -297,7 +334,11 @@ export function makeSurfaceMaps(id, size=256, weathering=0) {
       const l=grill?.24+.16*Math.cos(b*117):.76+.09*fine;
       pixel(i,l,l,l-.035,38,.58);
     }else{
-      const c=w-(b<.052?.17:0)-.14*ramp(.81,.986,b)-.095*ramp(.3,.96,drip);
+      // Rain gathers at the sill ends and trails into the storey below.
+      const depth=b<.29?.29-b:1.29-b;
+      const runoff=detail*spots*(1-ramp(0,.57,depth))*ramp(-.25,.73,drip+.46*fine)
+        *(.26+.57*(1-ramp(0,.17,Math.abs(side))));
+      const c=w-(b<.052?.17:0)-.14*ramp(.81,.986,b)-.095*ramp(.3,.96,drip)-runoff;
       pixel(i,c,c*.983,c*.955,5*fine,.83,0,.93);
     }
   }
@@ -327,10 +368,12 @@ export function makeSurfaceMaps(id, size=256, weathering=0) {
 
   const sample=({concrete:slab,wetConcrete:slab,chippedPaint:paint,paintedMetal:paint,
     steel,sheetMetal,oxidizedSteel,glass,fabric,rubber,apartments:wall,curtainWall:wall})[id];
+  const metal=detail&&['sheetMetal','paintedMetal','steel','oxidizedSteel'].includes(id);
   for(let y=0;y<size;y++)for(let x=0;x<size;x++){
     const u=(x+.5)/size,v=(y+.5)/size;
     const fine=grain(u,v,100,247);
     sample(y*size+x,u,v,fine);
+    if(metal)metalDetail(y*size+x,u,v,fine);
     if(facade){
       // Keep the pane mask used for occupancy and the frame relief intact.
       const k=4*(y*size+x),pane=orm[k+1]<76;

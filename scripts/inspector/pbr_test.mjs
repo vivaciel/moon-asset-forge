@@ -25,6 +25,14 @@ function checkSeams(data,size,stride,id){
   }
   assert.ok(seam<=2*all/size+4*size,id+' tile seam');
 }
+// A 3x sample grid contains the exact centres of the smaller one.
+function checkScale(id,size,settings){
+  const low=makeSurfaceMaps(id,size,settings),high=makeSurfaceMaps(id,3*size,settings);
+  for(const key of ['color','orm'])for(let k=0;k<low[key].length;k++){
+    const x=(k>>2)%size,y=Math.floor((k>>2)/size),index=(3*y+1)*3*size+3*x+1;
+    assert.equal(low[key][k],high[key][4*index+k%4]);
+  }
+}
 const tiles={};
 for(const [id,info] of Object.entries(forgeSurfaces)){
   assert.ok(info.label&&info.meters>0);
@@ -46,12 +54,7 @@ for(const [id,info] of Object.entries(forgeSurfaces)){
     else if(id==='paintedMetal')assert.ok(Math.abs(orm[k+2]-.975*(255-color[k+3]))<=1);
     else if(id!=='oxidizedSteel')assert.equal(orm[k+2],0);
   }
-  // A 3x sample grid contains the exact centres of the smaller one.
-  const low=makeSurfaceMaps(id,64),high=makeSurfaceMaps(id,192);
-  for(const key of ['color','orm'])for(let k=0;k<low[key].length;k++){
-    const x=(k>>2)%64,y=k>>8,index=(3*y+1)*192+3*x+1;
-    assert.equal(low[key][k],high[key][4*index+k%4]);
-  }
+  checkScale(id,64);
 }
 const {concrete:dry,wetConcrete:wet,chippedPaint:paint}=tiles;
 assert.equal(forgeSurfaces.concrete.meters,forgeSurfaces.wetConcrete.meters);
@@ -102,10 +105,12 @@ for(const [wear,expected] of [
   assert.equal(hash.digest('hex'),expected);
 }
 for(const invalid of [[],{}, {age:1},{spots:0},{age:0,spots:0,extra:1},
-  ...[null,-.1,1.1,'1',false,NaN,Infinity].flatMap(x=>[{age:x,spots:0},{age:0,spots:x}])])
+  {age:0,spots:0,detail:undefined},{age:0,spots:0,detail:1,extra:0},
+  ...[null,-.1,1.1,'1',false,NaN,Infinity].flatMap(x=>[{age:x,spots:0},{age:0,spots:x},{age:0,spots:0,detail:x}])])
   assert.throws(()=>makeSurfaceMaps('glass',64,invalid),/weathering/);
 
 const tune={age:.4,spots:.35};
+const originalMaps=createHash('sha256');
 for(const [id,baseline] of Object.entries(tiles)){
   const fresh=makeSurfaceMaps(id,256,{age:0,spots:0});
   const aged=makeSurfaceMaps(id,256,{age:1,spots:0});
@@ -113,6 +118,8 @@ for(const [id,baseline] of Object.entries(tiles)){
   const both=makeSurfaceMaps(id,256,{age:1,spots:1});
   const sample=makeSurfaceMaps(id,256,tune);
   assert.deepEqual(sample,makeSurfaceMaps(id,256,tune));
+  originalMaps.update(sample.color).update(sample.orm).update(sample.normal);
+  assert.deepEqual(sample,makeSurfaceMaps(id,256,{...tune,detail:0}));
   for(const tile of [fresh,aged,spotted,both,sample]){
     for(const map of Object.values(tile))for(const axis of [1,256])checkSeams(map,256,axis,id);
     if(id==='wetConcrete'||forgeSurfaces[id].bays){
@@ -154,6 +161,7 @@ for(const [id,baseline] of Object.entries(tiles)){
   if(id==='chippedPaint')assert.ok(paintArea>.03*area&&paintArea<.12*area&&edges<.6*paintArea);
   if(id==='paintedMetal')assert.ok(paintArea>.01*area&&paintArea<.08*area);
 }
+assert.equal(originalMaps.digest('hex'),'39a2342e38a00358e5a8b6d4aa5cfb3db680c265e04b79792ba862ba7fd57376');
 console.log('Legacy bytes, independent age and spots, seams, flakes, reflections and pane masks OK');
 
 for(const id of ['sheetMetal','paintedMetal','oxidizedSteel']){
@@ -180,3 +188,36 @@ for(let k=0;k<4*area;k+=4){
 assert.ok(across>4*along&&ny>1.8*nx&&softness>15*area);
 assert.ok(rust>.1*area&&metal>.35*area);
 console.log('Directional sheet, enamel coverage and exposed metal/oxide OK');
+
+// Detail is shared by the GLB and the editor. It cannot uncover new paint
+// chips, rust through intact zinc, change pane masks or disturb water.
+for(const [id,info] of Object.entries(forgeSurfaces)){
+  const settings={...tune,detail:1};
+  const plain=makeSurfaceMaps(id,256,tune),fine=makeSurfaceMaps(id,256,settings);
+  if(!info.detail){
+    assert.deepEqual(plain,fine,id);
+    continue;
+  }
+  for(const map of Object.values(fine))for(const axis of [1,256])checkSeams(map,256,axis,id);
+  let changed=0,rough=0,smoother=0,bump=0;
+  for(let k=0;k<4*area;k+=4){
+    assert.equal(fine.color[k+3],plain.color[k+3]);
+    assert.equal(fine.orm[k+2],plain.orm[k+2]);
+    const delta=fine.orm[k+1]-plain.orm[k+1];
+    rough+=delta>6;smoother+=delta< -6;
+    bump+=fine.normal[k]!==plain.normal[k]||fine.normal[k+1]!==plain.normal[k+1];
+    changed+=Math.abs(fine.color[k]-plain.color[k])>=4;
+    if(id==='apartments'&&plain.orm[k+1]<76)
+      for(let c=0;c<3;c++)assert.equal(fine.color[k+c],plain.color[k+c]);
+  }
+  assert.ok(changed>.08*area,id+' visible texture');
+  if(id==='apartments'){
+    assert.deepEqual(fine.normal,plain.normal);
+    assert.deepEqual(fine.orm,plain.orm);
+  }else{
+    assert.ok(bump>.07*area,id+' surface relief');
+    if(id!=='concrete')assert.ok(rough>.08*area&&smoother>.08*area,id+' varied reflection');
+  }
+  checkScale(id,32,settings);
+}
+console.log('Close-up texture, stable coverage, scale, seams and protected finishes OK');

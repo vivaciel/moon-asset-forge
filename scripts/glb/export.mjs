@@ -111,7 +111,8 @@ function assemble(path,views) {
   // Different slots can share the same resolved surface. Embed each map
   // once and release the raw pixels unless a later paint tint needs them.
   function mapsFor(id,wear) {
-    const name=typeof wear==='number'?id:id+'-'+wear.age+'-'+wear.spots;
+    const name=typeof wear==='number'?id:id+'-'+wear.age+'-'+wear.spots+
+      (forgeSurfaces[id].detail&&wear.detail?'-d'+wear.detail:'');
     if(!textures.has(name)) {
       const {color,normal,orm}=makeSurfaceMaps(id,256,wear);
       const tex={normal:bin.texture(name+'-normal',normal),orm:bin.texture(name+'-orm',orm)};

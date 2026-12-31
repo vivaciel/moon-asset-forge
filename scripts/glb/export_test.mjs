@@ -64,6 +64,14 @@ function weatheredCopies(pack) {
   const variants=new Set(prim.map(p=>p.attributes.TEXCOORD_0));
   assert(variants.size>1&&variants.size<=16);
   assert(prim.length<=slots.length*variants.size);
+  const same=trial('paint-grain',{detail:.85,slots:{blue:{detail:0}}});
+  assert.equal(same.doc.textures.length,3);
+  for(const slot of slots)finishes[slot]='steel';
+  const metals=trial('fine-grain',{detail:.85,slots:{blue:{detail:0}}});
+  assert.equal(metals.doc.textures.length,6);
+  const normals=metals.doc.materials.map(m=>metals.png(m.normalTexture));
+  assert(normals[0].equals(normals[2])&&!normals[0].equals(normals[1]));
+  for(const slot of slots)finishes[slot]='chippedPaint';
   const legacy=trial('legacy',.54);
   const patched=trial('patch',{legacy:.54,slots:{blue:{spots:.92}}},
     {id:'新区',position:[10,0,0],rotation:[0,0,0,1],scale:[1,1,1]});
@@ -104,7 +112,7 @@ function metalCopies(pack) {
   assert.equal(doc.textures.length,12);
 
   const zone={id:'港',position:[10,0,0],rotation:[0,0,0,1],scale:[1,1,1]};
-  const wear={age:.72,spots:1};
+  const wear={age:.72,spots:1,detail:.79};
   save('brick/metal.json',{...pack,instances,materials,zone});
   save('views.json',{finishes,finishPaths:{...finishPaths,'港/板/左':'paintedMetal','城/板/中':'base'},
     weathering:{slots:{default:wear,paintedMetal:{spots:0}}},facadeVariation:.5});
