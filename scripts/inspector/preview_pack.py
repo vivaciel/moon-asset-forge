@@ -170,6 +170,10 @@ def bundle(inputs, options, engine, *, branches=None):
         js = js.replace('/* SHORE */', (HERE/'shore.mjs').read_text(encoding='utf-8'))
     outdoor = (plants or options.get('sky') == 'daylight' or
                any(v in ('meadow', 'grove', 'ground') for v in finishes.values()))
+    if type(options.get('lod', True)) is not bool:
+        raise ValueError('lod must be true or false')
+    if plants and not options.get('model') and options.get('lod', True):
+        js = js.replace('/* LOD */', (HERE/'lod.mjs').read_text(encoding='utf-8'))
     if outdoor and not options.get('model') and options.get('wind') != [0, 0]:
         js = js.replace('/* WIND */', (HERE/'wind.mjs').read_text(encoding='utf-8'))
     if options.get("prints"):

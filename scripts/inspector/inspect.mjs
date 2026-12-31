@@ -30,7 +30,9 @@ orbit.screenSpacePanning = true;
 const matrix = row => new T.Matrix4().compose(v(...row.position),new T.Quaternion(...row.rotation),v(...row.scale));
 // </forge:init>
 const prototypes = new Map(), buckets = new Map(), materials = new Map(), unresolved = new Map();
+/* LOD */
 // <forge:batches>
+const lod=typeof plantDetail==='function'?plantDetail(T):null;
 // The shared journey renderer keeps static surfaces. The live viewer
 // fills this only if a material explicitly opted into shallow water.
 let shore=null, wind=null;
@@ -120,6 +122,7 @@ function surfaces(joins,indices,height){
 function grassRoots(m,groups){
   const pos=m.attributes.position;
   const base=new T.BufferAttribute(new Float32Array(pos.count*4),4);
+  let strip=0;
   for(const group of groups){
     const box=new T.Box3(),foot=v(),sample=v();
     for(const [i] of group)box.expandByPoint(sample.fromBufferAttribute(pos,i));
@@ -128,6 +131,7 @@ function grassRoots(m,groups){
       foot.add(sample.fromBufferAttribute(pos,i));count++;
     }
     foot.multiplyScalar(1/count);
+    lod?.roots(m,group,foot,strip++);
     const length=box.max.y-box.min.y;
     for(const ids of group)for(const j of ids)
       base.setXYZW(j,foot.x,foot.y+length*.49,foot.z,(pos.getY(j)-foot.y)/Math.max(.000001,length));
@@ -224,12 +228,12 @@ function leafEdges(mesh,anchors){
   mesh.setIndex(faces);
   mesh.setAttribute('brush',new T.BufferAttribute(corners,3));
 }
-// Use the tile's road cells, not the palette. Rim values are shared over
+// Use the road and bare cells, independent of their colours. Rim values are shared over
 // welded corners, including at clipped triangles on the edge of a zone.
 function pathMask(tile,xyz,indices,joins){
   const mask=new T.BufferAttribute(new Float32Array(xyz.count),1);
-  if(!tile?.roads?.length)return mask;
-  const paths=new Set(tile.roads),nx=tile.heights[0].length-1;
+  if(!tile?.roads?.length&&!tile?.bare?.length)return mask;
+  const paths=new Set([...(tile.roads||[]),...(tile.bare||[])]),nx=tile.heights[0].length-1;
   const cell=(n,[size,step,start])=>Math.floor((n/3+size*.5+start)/step);
   for(let i=0;i<indices.length;i+=3){
     const a=indices[i],b=indices[i+1],c=indices[i+2];
@@ -260,6 +264,7 @@ function geometry(key,kind,staggered,coveredRock,tile){
     color.fromBufferAttribute(rgb,i).convertSRGBToLinear();
     rgb.setXYZ(i,color.r,color.g,color.b);
   }
+  m.setAttribute('color',rgb);
   m.computeBoundingBox();
   // Flat-shaded pack triangles duplicate shared corners. Rejoin their
   // normals for the leafy masses, and blend colour at turf/path boundaries.
@@ -296,7 +301,6 @@ function geometry(key,kind,staggered,coveredRock,tile){
     if(leaves)m.setAttribute('crownY',height);
     if(grove)blendCrowns(m,joins,masses);
   }
-  m.setAttribute('color',rgb);
   m.setIndex(indices);
   if(anchors)leafEdges(m,anchors);
   prototypes.set(variant,m);
@@ -682,7 +686,8 @@ function finish(material, kind, layers, staggered, turf){
     const tide=(kind==='sand'||kind==='shallows') && shore;
     if(tide)Object.assign(shader.uniforms,shore);
     Object.assign(shader.uniforms,tuning);
-    const y=grove||kind==='canopy'||kind==='foliage'?'crownY':kind==='meadow'?'blade.w':'position.y';
+    const bladeHeight=lod?'blade.w*(1.-fold)':'blade.w';
+    const y=grove||kind==='canopy'||kind==='foliage'?'crownY':kind==='meadow'?bladeHeight:'position.y';
     shader.vertexShader=(y==='crownY'?'attribute float crownY;':'')+'varying vec3 atScene; varying float localY;\n'+shader.vertexShader.replace(
       '#include <project_vertex>',
       '#include <project_vertex>\nlocalY='+y+'; atScene=(modelMatrix*instanceMatrix*vec4(position,1.)).xyz;');
@@ -747,12 +752,15 @@ function finish(material, kind, layers, staggered, turf){
       `);
     }
     if(kind==='foliage'||grove){
-      shader.vertexShader='uniform float rim; attribute vec3 brush;varying vec2 sprig;\n'+shader.vertexShader.replace(
+      const brushLod=lod&&grove;
+      shader.vertexShader=(brushLod?'attribute vec2 lodFold; attribute float accent;':'')+
+        'uniform float rim; attribute vec3 brush;varying vec2 sprig;\n'+shader.vertexShader.replace(
         '#include <project_vertex>',`
         #include <project_vertex>
         sprig=brush.xy;
         if(brush.z>0.){
           float span=brush.z*${coated?'(crownFinish==2.?.32:crownFinish==3.?0.:1.)*':''}${grove?'rim*':''}length((modelViewMatrix*instanceMatrix)[1].xyz);
+          ${brushLod?'span*=mix(1.-lodFold.x,(1.+.17*lodFold.x)*(1.-lodFold.y),accent);':''}
           float facing=abs(dot(normalize(transformedNormal),normalize(mvPosition.xyz)));
           mvPosition.xy+=sprig*span*vec2(1.,.84)*(1.-.53*smoothstep(.31,.88,facing));
           mvPosition.z+=span*.065;
@@ -808,6 +816,7 @@ function finish(material, kind, layers, staggered, turf){
       if(grove||kind==='meadow')wind.bend(shader,kind);
       wind.shade(shader,kind);
     }
+    if(kind==='meadow')lod?.deform(shader);
   };
 }
 
@@ -834,7 +843,11 @@ leafDepth.onBeforeCompile=shader=>{
   `);
 };
 const meadowDepth=leafDepth.clone();
-meadowDepth.onBeforeCompile=shader=>wind.bend(shader,'meadow',true);
+meadowDepth.onBeforeCompile=shader=>{
+  if(wind)wind.bend(shader,'meadow',true);
+  else shader.vertexShader='attribute vec4 blade;\n'+shader.vertexShader;
+  lod?.deform(shader,true);
+};
 const layeredDepth=leafDepth.clone();
 layeredDepth.onBeforeCompile=shader=>{
   leafDepth.onBeforeCompile(shader);
@@ -883,10 +896,13 @@ const clock=shore?.tideTime??{value:0};
 const plants=fieldLight||renderables.some(m=>m.material.userData.nature==='grove');
 if(typeof windField!=='undefined'&&(plants||renderables.some(m=>m.material.userData.nature==='ground'))){
   wind=windField(T,clock,options.wind??[1.9,.56]);
-  if(wind)for(const batch of renderables){
+}
+if(wind||lod){
+  for(const batch of renderables){
     if(batch.material.userData.nature==='meadow')batch.customDepthMaterial=meadowDepth;
   }
 }
+lod?.install(world,renderables);
 if(unresolved.size)id('missing').textContent='未加载的外部资源 · '+[...unresolved].map(([k,total])=>k+' × '+total).slice(0,4).join(' / ');
 // <forge:light>
 const center=bounds.getCenter(v()), extent=bounds.getSize(v());
@@ -1033,6 +1049,7 @@ let state={}, pending=false;
 const pretty=n=>n.toLocaleString('zh-CN');
 function draw(){
   pending=false;
+  if(lod?.update(camera,target.height))gl.shadowMap.needsUpdate=true;
   gl.info.reset();
   dome.position.copy(camera.position);
   gl.setRenderTarget(target);

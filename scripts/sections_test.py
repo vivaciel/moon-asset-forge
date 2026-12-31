@@ -334,7 +334,7 @@ def viewer(d):
             assert "--keep" in str(exc)
     assert 'export function createPrintLook' not in bundle([pack], {}, [])
     assert pack.read_bytes() == original
-    assert 'function windField(' not in page
+    assert 'function windField(' not in page and 'function plantDetail(' not in page
     # New vegetation offers local looks without changing the initial colors.
     plant = d / "leaf.json"
     for version in ("1.4.0", "1.5.0"):
@@ -345,6 +345,17 @@ def viewer(d):
         assert '"auto":true' in page and '"id":"cel@1"' in page
     assert 'export function createPrintLook' not in bundle([pack], {"finishes": {"default": "wood"}}, [])
     assert '"id":"cel@1"' not in bundle([pack], {"prints": {"art": [], "render": [], "keep": []}}, [])
+    # The new viewer builds its own index ranges, also when paused.
+    marker = 'function plantDetail('
+    assert marker in page and marker in bundle([pack], {"wind": [0, 0]}, [])
+    for view in ({"model": True}, {"lod": False}, {"finishes": {"default": "wood"}}):
+        assert marker not in bundle([pack], view, [])
+    for bad in ("off", 1, None):
+        try:
+            bundle([pack], {"lod": bad}, [])
+            raise AssertionError(bad)
+        except ValueError as exc:
+            assert "lod" in str(exc)
     # Motion is optional. A calm landscape reproduces the static renderer,
     # without removing an independently enabled river.
     assert 'function windField(' in page
