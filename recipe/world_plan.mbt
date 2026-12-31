@@ -235,17 +235,30 @@ fn Project::plan_with_capture(
   }
   let parts : Array[Partition] = []
   let tiles : Map[String, Json] = Map([])
+  let grass = land.bind(field => field.grass)
   for i, zone in world.zones {
     if land is Some(field) {
       let (asset, call) = field.ground(zone)
-      let m = obj(call, "terrain", "")
-      // Ask the same placement code for the synthetic root's checked
-      // footprint, transform and derived seed. No terrain mesh is drawn.
+      let defs = [asset]
+      let list = [call]
+      if grass is Some(cover) {
+        let items = cover.slots(zone, field.styles)
+        if !items.is_empty() {
+          defs.push(cover.asset)
+          list.push(slot_call(cover.call(), items))
+        }
+      }
+      // Synthetic layers follow the same placement and replay checks.
+      // Their footprint never pushes author-defined slots or moves a seam.
+      for row in list {
+        let m = obj(row, "ground", "")
+        calls[identifier(m, "ground")] = m
+      }
       let unit : Json = {
         "format": 1,
         "seed": raw["seed"],
-        "assets": [asset],
-        "scene": [call],
+        "assets": Json::array(defs),
+        "scene": Json::array(list),
       }
       ignore(
         assemble(unit, book, route=item => {
@@ -254,11 +267,10 @@ fn Project::plan_with_capture(
               "land: global root budget exceeded including terrain",
             )
           }
-          indices["terrain/" + zone.id] = i
+          indices[item.batch + "/" + item.item.key] = i
           inputs.push(item)
         }),
       )
-      calls["terrain"] = m
       tiles[zone.id] = asset
     }
     parts.push({
@@ -343,10 +355,14 @@ fn Project::plan_with_capture(
       let copy = raw.copy()
       let defs = arr(raw, "assets", "plan").copy()
       defs.push(asset)
-      copy["assets"] = Json::array(defs)
       let list = arr(raw, "scene", "plan").copy()
       // materialize substitutes the concrete slots owned by this zone.
       list.push({ "id": "terrain", "asset": "terrain" })
+      if grass is Some(cover) && part.groups.contains("groundGrass") {
+        defs.push(cover.asset)
+        list.push(Json::object(cover.call()))
+      }
+      copy["assets"] = Json::array(defs)
       copy["scene"] = Json::array(list)
       copy
     } else {
@@ -537,7 +553,8 @@ fn Project::sample_plan(
     } else {
       landscape(original, region, inputs, calls, moves)
     }
-    Some(landscape_data.apply_bands(inputs, calls, region))
+    let field = landscape_data.apply_bands(inputs, calls, region)
+    Some({ ..field, grass: field.ground_grass(raw, calls, book), })
   } else {
     None
   }

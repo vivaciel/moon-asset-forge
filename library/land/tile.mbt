@@ -109,6 +109,7 @@ priv struct Tile {
   z : @forge.Vec
   h : Array[Array[Double]]
   roads : Array[Bool]
+  bare : Array[Bool]
   size : @forge.Vec
   tolerance : Double
 }
@@ -116,7 +117,11 @@ priv struct Tile {
 ///|
 fn read_tile(v : Json, path : String) -> Tile raise {
   guard v is Object(m) &&
-    (m.length() == 4 || (m.length() == 5 && m.contains("cornerTolerance"))) &&
+    m
+    .keys()
+    .all(k => {
+      ["x", "z", "heights", "roads", "cornerTolerance", "bare"].contains(k)
+    }) &&
     m.get("x") is Some(xdata) &&
     m.get("z") is Some(zdata) &&
     m.get("heights") is Some(data) &&
@@ -149,6 +154,24 @@ fn read_tile(v : Json, path : String) -> Tile raise {
     }
     roads[n.to_int()] = true
   }
+  let bare = if m.get("bare") is Some(v) {
+    guard v is Array(cells) && cells.length() <= nx * nz else {
+      raise @forge.Invalid(path + ": expected bare terrain cell indices")
+    }
+    let mask = Array::make(nx * nz, false)
+    for cell in cells {
+      let n = @forge.number(cell, path + ".bare", 0, (nx * nz - 1).to_double())
+      if n != n.floor() || roads[n.to_int()] {
+        raise @forge.Invalid(
+          path + ": expected integer non-road bare cell index",
+        )
+      }
+      mask[n.to_int()] = true
+    }
+    mask
+  } else {
+    []
+  }
   let mut top = 0.001
   for row in h {
     for y in row {
@@ -161,7 +184,7 @@ fn read_tile(v : Json, path : String) -> Tile raise {
     0,
     z.y * 0.001,
   )
-  { x, z, h, roads, tolerance, size: @forge.vec(x.x, top, z.x), }
+  { x, z, h, roads, bare, tolerance, size: @forge.vec(x.x, top, z.x), }
 }
 
 ///|
@@ -299,7 +322,14 @@ fn Tile::draw(
       let b = vertex(i, j + 1)
       let c = vertex(i + 1, j + 1)
       let e = vertex(i + 1, j)
-      let col = if self.roads[j * nx + i] { road } else { base }
+      let key = j * nx + i
+      let col = if self.roads[key] {
+        road
+      } else if !self.bare.is_empty() && self.bare[key] {
+        @forge.vec(160, 146, 124)
+      } else {
+        base
+      }
       if a.x >= -w && a.z >= -d && c.x <= w && c.z <= d {
         let start = mesh.vertices.length()
         for v in [a, b, c, e] {

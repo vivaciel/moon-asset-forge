@@ -70,10 +70,16 @@ pub fn Project::query_land(
     guard q.length() == 1 && q["point"] is Array([x, z]) else {
       raise @forge.Invalid("land: use --point X Z alone")
     }
-    return field.surface.probe(
-      @forge.number(x, "x", -1.0e12, 1.0e12),
-      @forge.number(z, "z", -1.0e12, 1.0e12),
-    )
+    let px = @forge.number(x, "x", -1.0e12, 1.0e12)
+    let pz = @forge.number(z, "z", -1.0e12, 1.0e12)
+    let result = field.surface.probe(px, pz)
+    if field.grass is Some(cover) && result is Object(row) {
+      row["grass"] = Json::boolean(
+        cover.cells[field.surface.row(pz) * field.surface.nx +
+        field.surface.column(px)],
+      )
+    }
+    return result
   }
   let id = q.get("id").map(_ => str(q, "id", "land"))
   let batch = q.get("batch").map(_ => str(q, "batch", "land"))

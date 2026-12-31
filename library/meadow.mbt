@@ -99,14 +99,14 @@ fn register_meadow(book : @forge.Catalog, blade : @forge.Entry) -> Unit raise {
   fields["spread"] = @forge.field(
     Numeric(0, 3),
     0.29,
-    "草根散开的半径，0 只长一丛。大面积用散布。",
+    "草根散开的半径，0 只长一丛。铺满全局计划用 land.grass。",
   )
   fields["detail"] = natural_detail()
   fields["shapeSeed"] = shape_seed_field()
   @forge.register(book, {
     ..blade,
     id: "forge/grass@1.1.0",
-    purpose: "草地，成片弯曲的草叶，根深梢亮。spread 为 0 时只留一丛。",
+    purpose: "草地。单丛用 spread=0。全局计划用 land.grass=true 铺满，或用 255/0 网格选区。",
     tags: ["草", "草地", "草丛", "grass", "草叶", "草甸"],
     fields,
     algorithm: Generator(p => @forge.footprint(radius=grass_reach(p)), (p, s) => {

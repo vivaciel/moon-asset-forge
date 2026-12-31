@@ -1,6 +1,7 @@
 ///|
 priv struct Landscape {
   surface : @land.Surface
+  grass : GroundGrass?
   groups : Map[String, Array[Band]]
   filtered : Map[String, String]
   styles : Obj
@@ -25,7 +26,7 @@ fn landscape(
   let m = obj(
     value(raw, "land"),
     "land",
-    "terrain step relief roads maxGrade blocks gap avoid protect omit absolute color roadColor intent bands",
+    "terrain step relief roads maxGrade blocks gap avoid protect omit absolute color roadColor intent bands grass",
   )
   let terrain = m.get_or_default("terrain", "flat")
   if terrain is Array(_) && (m.contains("step") || m.contains("relief")) {
@@ -48,6 +49,7 @@ fn landscape(
   let boxes = grid.envelopes(inputs, calls)
   let result : Landscape = {
     surface,
+    grass: None,
     groups: Map([]),
     filtered: Map([]),
     styles: Map([]),
@@ -481,6 +483,9 @@ fn Landscape::ground(self : Landscape, zone : Zone) -> (Json, Json) raise {
     zone.area.width,
     zone.area.depth,
   )
+  if self.grass is Some(grass) {
+    grass.mark(tile, zone.frame.position)
+  }
   let params : Obj = { "tile": tile }
   for name in ["color", "roadColor"] {
     if self.options.get(name) is Some(color) {

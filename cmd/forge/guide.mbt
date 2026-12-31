@@ -147,6 +147,7 @@ fn guide(book : @core.Catalog, file : String?) -> Unit raise {
       "intent": "land.intent[BATCH or BATCH/KEY].onFail = error or skip, optional try with offset / position / scale, docs/intent.md",
       "ask": { "size": [2, 3], "points": [[15, 7], [15, 12]] },
       "terrain": "flat | hills | 高度二维数组",
+      "grass": "true 铺满可种地面，或用 [[255,0],[0,255]] 选区，自动避开 roads、blocks",
       "bands": "land.bands[BATCH] 距道路、边界、高程、坡度和内外筛选，渐变见 docs/road-space.md",
       "route": "land PLAN --road ID",
       "path": "scene[].space = road id, docs/road-space.md",
