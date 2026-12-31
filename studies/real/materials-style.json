@@ -1,0 +1,4 @@
+{
+  "materials":{"ceramic":{"roughness":0.36},"fabric":{"roughness":0.74}},
+  "paths":{"挂布":{"material":"fabric"},"陶罐":{"material":"ceramic"},"陶罐2":{"material":"ceramic"}}
+}

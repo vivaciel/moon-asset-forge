@@ -1,0 +1,9 @@
+{
+  "views":[{"name":"近看","eye":[0.34,0.45,1.19],"target":[0,0.175,0],"fov":36,"near":0.007}],
+  "lighting":"dusk",
+  "finishes":{"default":"timber"},
+  "weathering":{"age":0.14,"spots":0.15,"slots":{"default":{"groove":0.66,"cracks":0.32},"ceramic":{"glaze":0.16},"fabric":{"transmission":0.2}},"paths":{"陶罐":{"glaze":0.87,"crazing":0.67}}},
+  "fixedViews":true,
+  "reflectionProbe":[0,0.23,0.215],
+  "lights":[{"position":[-0.43,0.59,0.31],"color":"#F0F8FF","intensity":0.94,"distance":1.2},{"position":[0.48,0.46,0.36],"color":"#FFF0E4","intensity":0.78,"distance":1.26}]
+}

@@ -48,7 +48,7 @@ mkdir -p out
 | --- | --- |
 | 从草稿到精修 | [画轮廓](docs/quick.md) · [查部件](docs/search.md) · [单件修改](docs/focus.md) |
 | 搭场景 | [道路和植被](docs/land.md) · [街区与邻楼](docs/atlas.md) · [检查间距](docs/inspection.md) |
-| 试材质，交给引擎 | [玻璃与内灯](docs/glazing.md) · [写实材质](docs/real.md) · [导出静态 GLB](docs/glb.md) |
+| 试材质，交给引擎 | [玻璃与内灯](docs/glazing.md) · [木材、挂布与陶瓷](studies/real/README.md#只改一只陶罐) · [写实材质](docs/real.md) · [导出静态 GLB](docs/glb.md) |
 | 扩展工具 | [MoonBit SDK 和案例索引](docs/guide.md) · [架构](docs/architecture.md) · [完整命令](docs/agent-reference.md) |
 
 ## 只安装已发布的 CLI

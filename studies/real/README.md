@@ -1,6 +1,6 @@
 # 江湾和橱窗 · 自然写实
 
-[回到画风图册](../../docs/looks/README.md) · [打开交互稿](#打开交互稿) · [这次更新](#这次更新)
+[回到画风图册](../../docs/looks/README.md) · [打开交互稿](#打开交互稿) · [木材、挂布与陶瓷](#只改一只陶罐) · [这次更新](#这次更新)
 
 ![黄昏的高架列车，侧窗透出车厢内的扶手和座椅](train.jpg)
 
@@ -36,6 +36,18 @@ test -f out/review/three-0.174.0.tgz || curl -fsSL https://registry.npmjs.org/th
 打开 `out/bay/preview.html`，选「落脚点」切换黄昏和入夜，或切到「车门」「管道」看近景。按 H 隐藏操作栏。保存设置后，将命令里的 `views.json` 换成保存的文件，并使用新输出目录。
 
 ![入夜后从屋顶看楼群，窗户分组亮起](night.jpg)
+
+## 只改一只陶罐
+
+![同款陶罐放在木板上，左边亮釉开片，右边保留哑光，背后是五褶挂布](materials.jpg)
+
+按上文准备好预览环境，运行下面一行。点左罐，选「仅此件」，把「釉面开片」拉到零。右罐仍跟随整槽。
+
+```sh
+"$forge" pack studies/real/materials.json out/materials studies/real/materials-style.json --art real@1 --views studies/real/materials-views.json
+```
+
+改[造型](materials.json)里的 `folds` 调褶皱，改[材质分配](materials-style.json)指定部件，在[预览设置](materials-views.json)中调木纹、透光和釉面。也可以直接[在浏览器里改材质](../../docs/real.md#木材布料和陶瓷)。
 
 ## 这次更新
 
