@@ -8,17 +8,21 @@ export const forgeSurfaces = Object.freeze({
   glass:        {label:'幕墙玻璃', meters:2},
   fabric:       {label:'斜纹织物', meters:.064},
   rubber:       {label:'橡胶',     meters:.16},
+  apartments:   {label:'住宅外墙', meters:12,   bays:4},
+  curtainWall:  {label:'玻璃塔楼', meters:14.4, bays:8},
 });
 
 // RGBA8, first row at v=0 (bottom). Multiply the sRGB colour map in linear
 // light. Paint alpha is coverage of the tint, NOT opacity of the surface.
 // Normals point along +Z with green = +V. ORM stores occlusion, perceptual
 // roughness and metalness. All heights below are in millimetres.
-export function makeSurfaceMaps(id, size=256) {
+export function makeSurfaceMaps(id, size=256, weathering=0) {
   if(typeof id!=='string'||!Object.hasOwn(forgeSurfaces,id))
     throw new RangeError('Unknown surface: '+String(id));
   if(!Number.isInteger(size)||size<16||size>1024)
     throw new RangeError('Surface size must be an integer from 16 to 1024');
+  if(!Number.isFinite(weathering)||weathering<0||weathering>1)
+    throw new RangeError('weathering must be a number from 0 to 1');
   const count=size*size, color=new Uint8Array(4*count), normal=new Uint8Array(4*count),
     orm=new Uint8Array(4*count), height=new Float32Array(count);
   const byte=x=>Math.max(0,Math.min(255,Math.round(255*x)));
@@ -126,10 +130,73 @@ export function makeSurfaceMaps(id, size=256) {
     pixel(i,l,l,l,(.089*stipple+.045*fine)*(1-.63*worn),.674-.25*worn+.07*stipple);
   }
 
-  const sample=({concrete:slab,wetConcrete:slab,chippedPaint:paint,steel,glass,fabric,rubber})[id];
+  // Four floors per repeat. The low-roughness areas also tell the
+  // real-time lights which texels are panes. No extra mask or window meshes.
+  function wall(i,u,v,fine){
+    const tower=id==='curtainWall',columns=forgeSurfaces[id].bays;
+    const x=u*columns,y=v*4,j=Math.floor(x),k=Math.floor(y);
+    const a=x-j,b=y-k,lane=Math.min(a,1-a);
+    const tint=hash(j,k,101), shade=hash(j,k,102);
+    const wide=tower?.42:hash(j,1,103)>.26?.386:.276;
+    const side=lane+wide-.5, row=Math.min(b-(tower?.18:.29),(tower?.935:.85)-b);
+    const edge=Math.min(side,row);
+    const drip=grain(u,v,104,103,5)+.48*grain(u,v,105,32,3);
+    const w=.92+.066*drip+.03*fine+.047*grain(u,v,106,13);
+    const trim=lane<.051||Math.min(b,1-b)<.038;
+    if(edge>0){
+      const frame=Math.abs(a-.5)<(tower?.012:.011)||(!tower&&Math.abs(b-.701)<.011);
+      if(frame){pixel(i,.47,.46,.45,3,.42,0,.85);return}
+      const blind=shade>.14&&b>.83-shade*.46;
+      const light=(tower?.58:.39)+.14*tint+.13*(b-.5)+.04*drip;
+      const glow=light+(blind?.19:0)-.12*(a>.5&&tint<.1?1:0);
+      const shadow=.54+.46*ramp(0,.105,Math.min(edge*2,.855+(tower?.08:0)-b));
+      pixel(i,glow*.81,glow*.94,glow,-19+5*tint,blind?.24:.1+.037*shade,0,shadow);
+    }else if(edge>-.028){
+      const sill=row<0&&b<.5;
+      const c=sill?.88:.34+.07*fine;
+      pixel(i,c,c,c,sill?21:3,.52);
+    }else if(tower){
+      const c=trim?.83:.36+.16*b+.07*tint;
+      pixel(i,c*.86,c*.93,c,trim?9:-4,.51);
+    }else if(tint>.18&&a>.53&&a<.84&&b>.064&&b<.252){
+      const grill=Math.hypot(a-.728,b-.158)<.079;
+      const l=grill?.24+.16*Math.cos(b*117):.76+.09*fine;
+      pixel(i,l,l,l-.035,38,.58);
+    }else{
+      const c=w-(b<.052?.17:0)-.14*ramp(.81,.986,b)-.095*ramp(.3,.96,drip);
+      pixel(i,c,c*.983,c*.955,5*fine,.83,0,.93);
+    }
+  }
+
+  function age(i,u,v,fine){
+    const k=4*i, stain=grain(u,v,124,6,3),sand=grain(u,v,125,73);
+    const streak=.55*grain(u,v,121,55,3)+.37*grain(u,v,122,23,2)
+      +.24*grain(u,v,123,134,13)+.25*stain;
+    const deep=ramp(.15,.58,streak+.13*sand);
+    if(id==='chippedPaint'){
+      const crack=Math.abs(grain(u,v,127,6)+.22*grain(u,v,128,23)+.06*sand);
+      const chip=.67*ramp(.64,.95,deep-.84*crack+.24*fine);
+      color[k+3]*=1-weathering*chip;
+      height[i]-=weathering*chip*1.4;
+    }
+    const steel=id==='steel', paint=id==='chippedPaint';
+    const rust=steel?ramp(.4,.78,.46*stain+.31*sand+.4*streak+.24*fine):0;
+    const scar=steel?ramp(.69,.96,grain(u,v,126,2,192)):0;
+    const dirt=weathering*((paint?.22:steel?.18:.225)*deep+.084*stain+.055*fine+.04*sand);
+    const strength=rust*weathering;
+    const oxide=[145,81,42];
+    for(let ch=0;ch<3;ch++)color[k+ch]=byte(mix(color[k+ch]*(1-dirt*(1+ch*.09)),oxide[ch],strength)/255);
+    orm[k+1]=byte(mix(orm[k+1]/255,.9,strength)+.12*dirt-.15*scar*weathering);
+    orm[k+2]*=1-strength;
+    height[i]+=weathering*(steel?.059:.47)*(sand-fine+strength*4-scar);
+  }
+
+  const sample=({concrete:slab,wetConcrete:slab,chippedPaint:paint,steel,glass,fabric,rubber,apartments:wall,curtainWall:wall})[id];
   for(let y=0;y<size;y++)for(let x=0;x<size;x++){
     const u=(x+.5)/size,v=(y+.5)/size;
-    sample(y*size+x,u,v,grain(u,v,100,247));
+    const fine=grain(u,v,100,247);
+    sample(y*size+x,u,v,fine);
+    if(weathering&&(id==='concrete'||id==='chippedPaint'||id==='steel'))age(y*size+x,u,v,fine);
   }
   // Centred, periodic differences. Preserve feature slope across texture sizes.
   const slope=size/(2000*forgeSurfaces[id].meters);

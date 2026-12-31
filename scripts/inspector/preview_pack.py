@@ -94,6 +94,10 @@ def validate_lighting(options):
         return isinstance(p, list) and len(p)==3 and all(number(x) for x in p)
     if "lighting" in options and options["lighting"] not in ("day","dusk","night"):
         raise ValueError("lighting needs day, dusk or night")
+    if "windowDensity" in options and (not number(options["windowDensity"]) or not 0<=options["windowDensity"]<=1):
+        raise ValueError("windowDensity needs a number between 0 and 1")
+    if "hazeDistance" in options and (not number(options["hazeDistance"]) or options["hazeDistance"]<=0):
+        raise ValueError("hazeDistance needs a positive distance in metres")
     if "reflectionProbe" in options and not point(options["reflectionProbe"]):
         raise ValueError("reflectionProbe needs [x,y,z]")
     if "shadowFocus" in options:
@@ -215,7 +219,11 @@ def bundle(inputs, options, engine, *, branches=None):
     if real or "lighting" in options:
         validate_lighting(options)
         js = js.replace("/* SKYLIGHT */", (HERE/"skylight.mjs").read_text(encoding="utf-8"))
-    if real or any(f in ("concrete","wetConcrete","chippedPaint","steel","fabric","glass","rubber")
+    wear = options.get("weathering",0)
+    if type(wear) not in (int,float) or not 0<=wear<=1:
+        raise ValueError("weathering needs a number between 0 and 1")
+    if real or any(f in ("concrete","wetConcrete","chippedPaint","steel","fabric","glass","rubber",
+                         "apartments","curtainWall")
                    for f in finishes.values()):
         js = js.replace("/* COATINGS */", "\n".join((HERE/name).read_text(encoding="utf-8")
                                                   for name in ("pbr.mjs","pbr_finish.mjs")))

@@ -5,9 +5,9 @@ export function forgeSkylight(T,{world,gl,camera,dome,sun,hemi,center,span,optio
     day:{dir:[-.53,.85,-.48],direct:0xfff5e6,power:2.14,fill:0xd3e6ff,bounce:0xb4a89c,ambient:.93,
       horizon:0xe3ebf6,high:0x508dcc,ground:0x625f60,fog:0xbdd3eb,ibl:.76,disk:[1.6,1.51,1.4],light:0,lit:0},
     dusk:{dir:[-.53,.122,-.84],direct:0xffb06c,power:4.05,fill:0xb6d3ff,bounce:0xd6bcc0,ambient:.85,
-      horizon:0xe2ac8d,high:0x4979b3,ground:0x514052,fog:0xb29ba0,ibl:.64,disk:[4,1.67,.38],light:.42,lit:.14},
+      horizon:0xe2ac8d,high:0x4979b3,ground:0x514052,fog:0xb29ba0,ibl:.64,disk:[4,1.67,.38],light:.42,lit:.31},
     night:{dir:[.35,.58,.71],direct:0xa0cbff,power:.34,fill:0x8cb7ff,bounce:0x6c7091,ambient:.32,
-      horizon:0x3b3949,high:0x071328,ground:0x10162b,fog:0x323b55,ibl:.92,disk:[0,0,0],light:1,lit:.58}
+      horizon:0x3b3949,high:0x071328,ground:0x10162b,fog:0x323b55,ibl:.92,disk:[0,0,0],light:1,lit:1}
   };
   const u={};
   for(const key of ['direction','radiance','high','horizon','ground'])u[key]={value:new T.Vector3()};
@@ -59,8 +59,20 @@ export function forgeSkylight(T,{world,gl,camera,dome,sun,hemi,center,span,optio
         cloud*=.68+.20*(1.-density)+.36*glow;
         cloud+=radiance*(.15+.52*glow+.57*edge)*(1.-.67*density)*(.078+.63*halo);
         cloud+=.028*light*field(p*13.);
+        ${options.hazeDistance?`
+          float cloudPatch=clouds(p*.36+vec2(7.81,6.41));
+          float ridge=pow(max(.0,1.-abs(n-.54)*8.),3.);
+          cloud=mix(cloud,cloud*vec3(.53,.62,.83),hot*smoothstep(.1,.28,y));
+          cloud+=hot*vec3(.23,.085,.015)*ridge*glow;
+          cover*=smoothstep(.2,.62,cloudPatch+.19);
+          air=mix(air,high,hot*smoothstep(.08,.34,y)*.56);
+          air+=hot*vec3(1.,.27,.04)*exp(-r*32.);
+        `:''}
         vec3 col=mix(air,cloud,cover);
         col+=radiance*(.21*exp(-r*43.)+5.*(1.-smoothstep(.008,.011,r)))*(1.-cover);
+        ${options.hazeDistance?`
+          col+=vec3(.111,.052,.015)*(1.-light)*exp(-9.8*y);
+        `:''}
         gl_FragColor=vec4(mix(ground,col,smoothstep(-.37,.004,dir.y)),1.);
       }`
   });
@@ -104,11 +116,13 @@ export function forgeSkylight(T,{world,gl,camera,dome,sun,hemi,center,span,optio
       shader.fragmentShader='varying vec2 paneUV; varying float room;\n'+shader.fragmentShader
         .replace('#include <roughnessmap_fragment>',`
           #include <roughnessmap_fragment>
-          roughnessFactor=.13+room*.13;
+          float film=fract(dot(floor(paneUV*vec2(125.,7.)),vec2(.113,.051)));
+          roughnessFactor=.078+room*.093+.046*film;
         `)
         .replace('#include <emissivemap_fragment>',`
           #include <emissivemap_fragment>
           totalEmissiveRadiance=vec3(0.);
+          metalnessFactor=.14;
           // Antialias the trim and a single mullion when a window shrinks.
           vec2 edge=min(paneUV,1.-paneUV),aa=min(vec2(.14),fwidth(paneUV)*.5);
           vec2 rim=smoothstep(vec2(.048)-aa,vec2(.065)+aa,edge);
@@ -116,13 +130,33 @@ export function forgeSkylight(T,{world,gl,camera,dome,sun,hemi,center,span,optio
           float inside=rim.x*rim.y*post;
           float curtain=fract(room*59.);
           float halfPane=mix(.43,1.,step(curtain, .23+.55*step(.5,paneUV.x)));
-          diffuseColor.rgb*=mix(.19,.82+.51*paneUV.y*halfPane,inside);
+          float grazing=pow(1.-abs(dot(normal,normalize(vViewPosition))),3.);
+          float ripple=.5+.5*sin(45.*paneUV.x+3.*room);
+          float gauze=mix(1.,.42+.46*ripple,step(paneUV.x,curtain*.54));
+          float lightwell=smoothstep(.14,.76,paneUV.y);
+          diffuseColor.rgb*=mix(.16,.53+.4*lightwell*halfPane,inside)*gauze;
+          totalEmissiveRadiance+=vec3(.03,.043,.064)*grazing*inside*(.3+.7*lightwell);
           if(room<emissive.r){
             float tint=fract(room*63.7);
             totalEmissiveRadiance+=mix(vec3(1.8,.81,.27),vec3(.78,1.06,1.28),
               smoothstep(.69,.95,tint))*(.14+.77*fract(room*121.3))
-              *inside*halfPane*(.4+.8*paneUV.y+.78*smoothstep(.75,.89,paneUV.y));
+              *inside*halfPane*gauze*(.23+.84*paneUV.y+1.09*smoothstep(.75,.89,paneUV.y));
           }`);
+    };
+    mat.needsUpdate=true;
+    restore.push(()=>{mat.onBeforeCompile=before;mat.customProgramCacheKey=key;mat.needsUpdate=true});
+  }
+  function fixture(mat){
+    const before=mat.onBeforeCompile,key=mat.customProgramCacheKey,tag=key.call(mat);
+    mat.customProgramCacheKey=()=>tag+'/lamp';
+    mat.onBeforeCompile=function(shader,renderer){
+      before.call(this,shader,renderer);
+      shader.fragmentShader=shader.fragmentShader.replace('#include <emissivemap_fragment>',`
+        #include <emissivemap_fragment>
+        // Preserve the tint of coloured signal lamps on the original mesh.
+        float front=abs(dot(normal,normalize(vViewPosition)));
+        totalEmissiveRadiance*=diffuseColor.rgb*(.39+.61*front);
+      `);
     };
     mat.needsUpdate=true;
     restore.push(()=>{mat.onBeforeCompile=before;mat.customProgramCacheKey=key;mat.needsUpdate=true});
@@ -156,7 +190,7 @@ export function forgeSkylight(T,{world,gl,camera,dome,sun,hemi,center,span,optio
         const original=mat.emissive.clone();
         restore.push(()=>mat.emissive.copy(original));
         if(finish==='windowLight'){pane(mat);panes.push(mat)}
-        else emitters.push(mat);
+        else {fixture(mat);emitters.push(mat)}
       }
       if(finish==='lamp'&&!options.lights){
         for(const item of items){
@@ -203,8 +237,8 @@ export function forgeSkylight(T,{world,gl,camera,dome,sun,hemi,center,span,optio
       Object.assign(sun.shadow.camera,{left:-r,right:r,top:r,bottom:-r,near:r*.01,far:r*6});
       sun.shadow.camera.updateProjectionMatrix();sun.shadow.normalBias=r*.00046;
       hemi.color.set(p.fill);hemi.groundColor.set(p.bounce);hemi.intensity=p.ambient;
-      if(world.fog)world.fog=new T.FogExp2(p.fog,.78/Math.max(75,span));
-      for(const mat of panes)mat.emissive.setScalar(p.lit);
+      if(world.fog)world.fog=options.hazeDistance?null:new T.FogExp2(p.fog,.78/Math.max(75,span));
+      for(const mat of panes)mat.emissive.setScalar(p.lit*(options.windowDensity??.16));
       for(const {lamp,intensity} of lights)lamp.intensity=p.light*intensity;
       for(const mat of emitters)mat.emissive.setRGB(14,8,3.6).multiplyScalar(p.light);
       // Never bounce the previous period back into the next capture.

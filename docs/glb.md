@@ -42,3 +42,5 @@ for (const component of root.findComponents('render')) {
   component.batchGroupId = group.id
 }
 ```
+
+[住宅外墙和玻璃塔楼](real.md#一栋远楼只用一个体块)也复用同一组静态贴图。玻璃按有反射的实心面处理，水平封盖取不含窗格的面板色。`--views` 会把 `weathering` 对贴图的影响带入文件。预览中额外按包围盒计算的边角磨损、随视角变化的环境反光、实时亮窗和空气透视仍需在引擎内设置。

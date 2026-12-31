@@ -741,6 +741,24 @@ function finish(material, kind, layers, staggered, turf){
         `:''}
       }
     `);
+    if(surface==='water'&&options.hazeDistance){
+      shader.uniforms.riverPeriod=timeOfDay;
+      shader.fragmentShader='uniform float riverPeriod;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+        #include <opaque_fragment>
+        vec3 riverRay=normalize((vec4(-vViewPosition,0.)*viewMatrix).xyz);
+        vec2 w=atScene.xz;
+        float streak=n2(w*vec2(.23,.71))*.57+.43*n2(w*vec2(.57,1.23));
+        float sunColumn=abs(riverRay.x+.533+.19*(streak-.5));
+        float hot=1.-abs(1.-riverPeriod);
+        float glitter=2.6*exp(-sunColumn*32.)+.66*exp(-sunColumn*7.);
+        float reflection=.74+.66*n2(vec2(w.x*.056+.72*streak,3.));
+        gl_FragColor.rgb*=.60*(1.-.97*max(0.,riverPeriod-1.));
+        gl_FragColor.a=5.+streak;
+        gl_FragColor.rgb+=reflection*mix(vec3(.31,.38,.48),vec3(.22,.16,.19),hot)
+             *(1.-.94*max(0.,riverPeriod-1.));
+        gl_FragColor.rgb+=vec3(1.,.54,.175)*glitter*hot*(.44+streak);
+      `);
+    }
     if(kind==='meadow'){
       // Reuse the crown's print mask so every blade does not get a black border.
       shader.fragmentShader='#define INK_COVER 1.0\n'+shader.fragmentShader;
@@ -901,9 +919,25 @@ for(const {rows,matKey:baseKey,info,kind,surface,staggered,layers} of buckets.va
 // </forge:batches>
 // Explicit finishes belong to the material, even under another art card.
 // Name-based defaults apply only while a realistic look is selected.
-const paint=typeof forgeCoatings==='function'?forgeCoatings(T,gl):null;
+const timeOfDay={value:0},windowDensity={value:options.windowDensity??.16};
+const paint=typeof forgeCoatings==='function'?forgeCoatings(T,gl,options.weathering??0,timeOfDay,windowDensity):null;
 const coatedMaterials=new Map(), originals=new Map();
 function applyCoating(mesh,choice,source=originals.get(mesh)){
+  const g=mesh.geometry;
+  if(options.weathering&&['concrete','chippedPaint','steel'].includes(choice)&&!g.hasAttribute('surfaceSize')){
+    // One constant per prototype, repeated across vertices to keep batches
+    // sharing a single material. Pack positions are local to each instance.
+    const size=g.boundingBox.getSize(v()),origin=g.boundingBox.getCenter(v());
+    const count=g.attributes.position.count;
+    const dims=new T.BufferAttribute(new Float32Array(count*3),3);
+    const local=new T.BufferAttribute(new Float32Array(count*3),3);
+    for(let i=0;i<count;i++){
+      dims.setXYZ(i,size.x,size.y,size.z);
+      point.fromBufferAttribute(g.attributes.position,i).sub(origin);
+      local.setXYZ(i,point.x,point.y,point.z);
+    }
+    g.setAttribute('surfaceSize',dims);g.setAttribute('surfaceLocal',local);
+  }
   const key=source.uuid+'/'+choice;
   if(!coatedMaterials.has(key))coatedMaterials.set(key,paint(source,choice));
   mesh.material=coatedMaterials.get(key);
@@ -995,17 +1029,19 @@ if(wind&&daylight)wind.drift(dome);
 // Trace nearby visible banks. A miss retains the original sky highlight.
 const waterShader=shore||paint?`
   vec4 bank(vec4 water,vec3 p,sampler2D rgb,sampler2D depth,mat4 inv,mat4 view){
-    bool pool=water.a>3.;
-    if(!pool&&water.a>=0.)return water;
+    bool farWater=water.a>4.5;
+    bool pool=water.a>3.&&!farWater;
+    if(!pool&&!farWater&&water.a>=0.)return water;
     if(water.a< -1.45)return vec4(water.rgb,1.);
     vec3 up=view[1].xyz;
-    float slope=pool?0.:-water.a-.61;
+    float slope=farWater?(water.a-5.5)*.36:pool?0.:-water.a-.61;
     vec3 ray=reflect(normalize(p),up);
     vec2 scale=vec2(inv[0][0],inv[1][1]);
     vec3 tint=water.rgb;
     float fade=1.-max(0.,dot(-normalize(p),up));
     for(int i=1;i<=22;i++){
       float t=float(i)*(pool?(.056+.023*float(i)):(.039+.015*float(i)));
+      if(farWater)t=float(i*i)*max(.2,-p.z*.0034);
       vec3 at=p+t*ray;
       if(at.z>=-.01)break;
       vec2 st=.5-.5*at.xy/(at.z*scale);
@@ -1019,6 +1055,11 @@ const waterShader=shore||paint?`
       vec4 hit=texture2D(rgb,st);
       if(hit.a<=0.||hit.a>3.)continue;
       float strength=smoothstep(.0,.05,min(edge.x,edge.y))*(.20+.46*fade);
+      if(farWater){
+        float rough=clamp(.36+.73*slope,.22,.57);
+        tint=mix(tint,min(hit.rgb,vec3(2.2,1.2,.58)),rough*fade);
+        break;
+      }
       if(pool){
         float sheen=(water.a-3.)*smoothstep(.02,.10,min(edge.x,edge.y));
         tint=mix(tint,hit.rgb,.77*sheen*(.14+.86*fade));
@@ -1033,12 +1074,22 @@ const waterShader=shore||paint?`
 
 
 uniforms.bankView={value:camera.matrixWorldInverse};
+uniforms.haze={value:0};
+uniforms.period=timeOfDay;
+// Filter the bright pixels before reducing them. Sampling the original
+// image with sparse taps makes tiny warning lights appear as multiple dots.
+const halos=options.hazeDistance?new T.WebGLRenderTarget(1,1,{
+  depthBuffer:false,type:T.HalfFloatType,generateMipmaps:true,minFilter:T.LinearMipmapLinearFilter,
+}):null;
+if(halos)uniforms.glow={value:halos.texture};
 const finishing=new T.ShaderMaterial({uniforms,depthTest:false,depthWrite:false,
 vertexShader:'varying vec2 tex; void main(){tex=uv;gl_Position=vec4(position.xy,0.,1.);}',
 fragmentShader:`
   varying vec2 tex;
   uniform sampler2D pixels,depthTex;
   uniform mat4 bankView;
+  uniform float haze,period;
+  ${halos?'uniform sampler2D glow;':''}
   ${waterShader}
   uniform vec2 clip; uniform mat4 invP;uniform float radius,unit;
   vec3 reconstruct(vec2 uv){
@@ -1066,6 +1117,28 @@ fragmentShader:`
       }
       c*=1.-min(.49,ao*.103)*surface.a*vec3(1.,.94,.8);
     }
+    if(haze>0.&&-pos.z<clip.y*.97){
+      vec3 ray=normalize((vec4(pos,0.)*bankView).xyz);
+      float depth=max(0.,length(pos)-15.)/haze;
+      float opacity=1.-exp(-.65*depth);
+      float dusk=1.-abs(period-1.),night=max(period-1.,0.);
+      vec3 amber=normalize(vec3(-.53,.122,-.84));
+      float angle=length(amber-ray);
+      vec3 air=mix(vec3(.50,.64,.78),vec3(.21,.26,.39),dusk);
+      air+=dusk*vec3(.72,.234,.051)*exp(-angle*4.2);
+      air=mix(air,vec3(.010,.017,.031),night);
+      c=mix(c,air,opacity);
+      // A narrow band of forward scatter at sunset. It depends on view
+      // direction and actual distance. Leave local reflections alone.
+      c+=dusk*min(1.,depth*5.)*vec3(1.,.39,.117)*.46*exp(-angle*8.6);
+      c=mix(c,c*(1.08+.15*dusk)-.024*dusk,smoothstep(.01,.08,depth));
+    }
+    ${halos?`
+    if(haze>0.&&period>0.){
+      vec3 lightSpread=.45*textureLod(glow,tex,1.1).rgb+.36*textureLod(glow,tex,2.6).rgb+
+                       .19*textureLod(glow,tex,3.8).rgb;
+      c+=lightSpread*.16*period;
+    }`:''}
     c*=1.07;
     c=c/(1.+max(vec3(0.),c-.56)*.75);
     c=mix(vec3(dot(c,vec3(.2126,.7152,.0722))),c,1.08);
@@ -1076,6 +1149,21 @@ fragmentShader:`
   }`});
 const screenQuad=new T.Mesh(new T.PlaneGeometry(2,2),finishing);
 post.add(screenQuad);
+const bright=halos?new T.ShaderMaterial({
+  depthTest:false,depthWrite:false,uniforms:{pixels:uniforms.pixels},vertexShader:finishing.vertexShader,
+  fragmentShader:`
+    uniform sampler2D pixels;
+    varying vec2 tex;
+    void main(){
+      vec2 delta=.5/vec2(textureSize(pixels,0));
+      vec3 sum=vec3(0.);
+      for(int x=-1;x<=1;x+=2)for(int y=-1;y<=1;y+=2){
+        vec3 c=texture2D(pixels,tex+vec2(float(x),float(y))*delta).rgb;
+        sum+=min(c,vec3(7.))*smoothstep(.39,1.7,max(c.x,max(c.y,c.z)));
+      }
+      gl_FragColor=vec4(sum*.25,1.);
+    }`
+}):null;
 let prints=null;
 function saveViews(settings){
   const link=document.createElement('a');
@@ -1094,6 +1182,13 @@ function draw(){
   gl.setRenderTarget(target);
   gl.render(world,camera);
   state={calls:gl.info.render.calls-1,triangles:gl.info.render.triangles-dome.geometry.index.count/3,instances:drawn,nodes:n,meshes:prototypes.size,missing:unresolved.size};
+  if(halos&&screenQuad.material===finishing&&uniforms.haze.value>0&&timeOfDay.value>0){
+    gl.setRenderTarget(halos);
+    screenQuad.material=bright;
+    gl.render(post,ortho);
+    screenQuad.material=finishing;
+    state.calls++;
+  }
   gl.setRenderTarget(null);
   gl.render(post,ortho);
   id('metrics').textContent=pretty(state.calls)+' 次绘制 · '+pretty(state.triangles)+' 三角形 · '+pretty(state.meshes)+' 网格';
@@ -1108,6 +1203,7 @@ function sizeTarget(){
   const samples=step===1?4:0;
   if(target.samples!==samples){target.dispose();target.samples=samples}
   target.setSize(Math.ceil(width/step),Math.ceil(height/step));
+  if(halos)halos.setSize(Math.ceil(width/2),Math.ceil(height/2));
 }
 function size(){
   camera.aspect=innerWidth/innerHeight;
@@ -1296,7 +1392,7 @@ if(options.prints){
     pick.onchange=()=>{original=false;refresh()};
   }
   const real=profiles.art.some(c=>c.lighting);
-  let sunlight=null,period=null,selectedPeriod=options.lighting;
+  let sunlight=null,period=null,windows=null,selectedPeriod=options.lighting;
   if(real){
     const line=document.createElement('label');
     period=document.createElement('select');
@@ -1304,6 +1400,25 @@ if(options.prints){
     for(const [k,t] of [['day','白天'],['dusk','黄昏'],['night','入夜']])period.add(new Option(t,k));
     period.onchange=()=>{selectedPeriod=period.value;refresh()};
     line.append('时段',period);panel.append(line);
+    const hasWindows=renderables.some(m=>{
+      const slot=m.userData.items[0].row.material;
+      return ['windowLight','apartments','curtainWall'].includes(options.finishes?.[slot]??slot);
+    });
+    if(hasWindows){
+      windows=document.createElement('label');
+      const pick=document.createElement('select');
+      pick.id='windows';pick.setAttribute('aria-label','窗灯');
+      const levels=new Map([[0,'熄灭'],[.06,'零星'],[.16,'适中'],[.32,'较多']]);
+      if(!levels.has(windowDensity.value))levels.set(windowDensity.value,'自定');
+      for(const [d,label] of levels)pick.add(new Option(label,String(d)));
+      pick.value=String(windowDensity.value);
+      pick.onchange=()=>{
+        windowDensity.value=options.windowDensity=Number(pick.value);
+        sunlight?.set(null);
+        refresh();
+      };
+      windows.append('窗灯',pick);panel.append(windows);
+    }
   }
   // Try a finish on a shared slot, then reuse the same mapping in a GLB.
   // No extra passes or edits to the pack. Keep specialised surfaces intact.
@@ -1364,6 +1479,9 @@ if(options.prints){
     const realistic=profiles.art[selectors.art.value]?.lighting;
     if(period)period.parentNode.hidden=!realistic;
     if(pickedSlot!==undefined&&!id('tip').hidden)onPick(pickedSlot);
+    timeOfDay.value=realistic?({day:0,dusk:1,night:2})[selectedPeriod??realistic]:0;
+    if(windows)windows.hidden=!realistic||timeOfDay.value===0;
+    uniforms.haze.value=realistic&&options.fog!==false?(options.hazeDistance??0):0;
     if(!realistic)sunlight?.set(null);
     const printed=look.set(realistic?null:art,light);
     const active=printed||!!realistic;

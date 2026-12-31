@@ -59,7 +59,11 @@ for(const overrides of [{},{lights:[]},{lights:[{position:[6,7,8],intensity:53}]
   const dusk=level.r;
   assert.ok(dusk>0&&lamps.material.emissive.r>0);
   stage.set('night');
+  assert.equal(level.r,.16);
   assert.ok(dusk<level.r&&level.r<1);
+  const lampShader={fragmentShader:'#include <emissivemap_fragment>'};
+  lamps.material.onBeforeCompile(lampShader);
+  assert.match(lampShader.fragmentShader,/diffuseColor.rgb/);
   assert.ok(points().every(it=>it.intensity===(overrides.lights?53:14)));
   const before=captures;
   stage.set('night');

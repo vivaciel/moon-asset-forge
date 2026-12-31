@@ -43,7 +43,7 @@ const assert=require('node:assert/strict');
       select(surface,'steel');select(light,'night');
       return {maps:frames.size,periods:sky.size};
     });
-    assert.deepEqual(result,{maps:7,periods:3});
+    assert.deepEqual(result,{maps:9,periods:3});
     const saved=page.waitForEvent('download');
     await page.getByText('保存时段与材质').click();
     const settings=JSON.parse(fs.readFileSync(await (await saved).path()));
@@ -51,6 +51,6 @@ const assert=require('node:assert/strict');
     assert.equal(settings.finishes.default,'steel');
     assert.ok(!settings.prints);
     assert.deepEqual(failures,[]);
-    console.log('OK  7 materials, 3 periods, reset, unchanged camera and geometry, offline settings');
+    console.log('OK  9 materials, 3 periods, reset, unchanged camera and geometry, offline settings');
   } finally {await browser.close()}
 })().catch(error=>{console.error(error);process.exitCode=1});

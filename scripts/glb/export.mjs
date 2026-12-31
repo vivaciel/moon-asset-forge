@@ -17,7 +17,8 @@ const triple=(a,i)=>[a[3*i],a[3*i+1],a[3*i+2]];
 
 // Split a smooth vertex only where adjacent faces use different projections.
 // +X -> (-Z,Y), +Y -> (X,-Z), +Z -> (X,Y). Negative faces reverse U.
-function project({positions:p,normals:n,colors:c,indices:ix},meters) {
+function project({positions:p,normals:n,colors:c,indices:ix},surface) {
+  const {meters,bays}=surface;
   const seen=new Map(), positions=[], normals=[], colors=[], indices=[], uv=[], tangents=[];
   for(let i=0;i<ix.length;i+=3) {
     const origin=triple(p,ix[i]);
@@ -35,7 +36,10 @@ function project({positions:p,normals:n,colors:c,indices:ix},meters) {
         positions.push(...P);
         normals.push(...N);
         colors.push(...triple(c,old));
-        uv.push(sign*(axis===0?-P[2]:P[0])/meters,(axis===1?-P[2]:P[1])/meters);
+        // The facade covers vertical walls. Horizontal caps sample a
+        // single opaque trim texel with no windows.
+        if(bays&&axis===1)uv.push(.5/256,.5/256);
+        else uv.push(sign*(axis===0?-P[2]:P[0])/meters,(axis===1?-P[2]:P[1])/meters);
         // Increasing U lies on a line of constant V in the tangent plane.
         let t=cross(V,N);
         if(Math.hypot(...t)<1e-8) t=cross([1,0,0],N);
@@ -48,7 +52,7 @@ function project({positions:p,normals:n,colors:c,indices:ix},meters) {
   return {positions,normals,colors,indices,uv,tangents};
 }
 
-function geometry(file,key,meters) {
+function geometry(file,key,surface) {
   const raw=read(file);
   const {positions:p,normals:n,colors:c,indices:ix}=raw;
   check(p?.length>0&&p.length%3===0&&vector(p,p.length)&&vector(n,p.length)&&
@@ -56,7 +60,7 @@ function geometry(file,key,meters) {
     ix.every(v=>Number.isInteger(v)&&v>=0&&3*v<p.length),key+' 网格数据无效');
   for(let i=0;i<n.length;i+=3)
     check(Math.abs(Math.hypot(n[i],n[i+1],n[i+2])-1)<1e-5,key+' 法线未归一化');
-  return meters?project(raw,meters):raw;
+  return surface?project(raw,surface):raw;
 }
 
 // glTF multiplies all vertex colours by the base texture. Bake a uniform
@@ -75,6 +79,7 @@ function paintTexture(source,tint) {
 function assemble(path,views) {
   const root=dirname(realpathSync(path)), pack=read(path);
   check(views&&typeof views==='object'&&!Array.isArray(views),'views 应为对象');
+  check(views.weathering===undefined||unit(views.weathering),'weathering 需要 0 到 1 的数值');
   const finishes=views.finishes===undefined?{}:views.finishes;
   check(pack.packVersion===1&&pack.unit==='m'&&pack.rotation==='XYZW'&&
     pack.up==='+Y'&&pack.handedness==='right'&&pack.forward==='-Z','需要 Forge v1 米制右手 +Y 网格包');
@@ -106,7 +111,7 @@ function assemble(path,views) {
     const entry={name:slot,pbrMetallicRoughness:pbr};
     if(id) {
       if(!textures.has(id)) {
-        const {color,normal,orm}=makeSurfaceMaps(id);
+        const {color,normal,orm}=makeSurfaceMaps(id,256,views.weathering);
         textures.set(id,{color,normal:bin.texture(id+'-normal',normal),orm:bin.texture(id+'-orm',orm)});
       }
       const tex=textures.get(id);
@@ -134,12 +139,12 @@ function assemble(path,views) {
       (Object.hasOwn(forgeSurfaces,slot)||slot==='lamp'||slot==='windowLight'?slot:'base');
     const id=Object.hasOwn(forgeSurfaces,finish)?finish:null;
     if(!id&&finish!=='base')warnings.add(slot+' 的 '+finish+' 不含在静态 GLB 中，保留原材质');
-    const meters=id?forgeSurfaces[id].meters:null, geoKey=JSON.stringify([name,meters]);
+    const surface=id?forgeSurfaces[id]:null, geoKey=JSON.stringify([name,surface?.meters]);
     if(!primitives.has(geoKey)) {
       check(Object.hasOwn(pack.meshes,name),'缺少网格 '+name);
       const file=realpathSync(resolve(root,pack.meshes[name]));
       check(file.endsWith('.json')&&relative(root,file).split(sep)[0]!=='..','网格越界 '+name);
-      const {positions,normals,indices,colors,uv,tangents}=geometry(file,name,meters);
+      const {positions,normals,indices,colors,uv,tangents}=geometry(file,name,surface);
       const attrs={POSITION:bin.accessor(positions,3,true),NORMAL:bin.accessor(normals,3)};
       if(uv) {
         attrs.TEXCOORD_0=bin.accessor(uv,2);

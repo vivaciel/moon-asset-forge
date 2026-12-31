@@ -68,3 +68,20 @@ assert.ok(pools>.1*area&&pools<.4*area);
 assert.ok(unchanged>.15*area);
 assert.ok(bare>.03*area&&bare<.3*area);
 console.log('PBR textures OK');
+
+for(const n of [true,-1,1.01,null,NaN,Infinity])
+  assert.throws(()=>makeSurfaceMaps('steel',32,n),/weathering/);
+for(const id of ['concrete','chippedPaint','steel','wetConcrete','glass']){
+  const aged=makeSurfaceMaps(id,256,.8);
+  if(id==='wetConcrete'||id==='glass')assert.deepEqual(aged,tiles[id]);
+  else assert.notDeepEqual(aged,tiles[id]);
+}
+for(const id of ['curtainWall','apartments']){
+  const tile=tiles[id];
+  // Both wall and glazing present. The upper cap samples opaque trim.
+  assert.ok(tile.orm[1]>96);
+  let panes=0;
+  for(let i=1;i<tile.orm.length;i+=4)panes+=tile.orm[i]<76;
+  assert.ok(panes>area*.13&&panes<area*.75);
+}
+console.log('Facade tiles, weathering boundaries and unchanged wet slab OK');

@@ -67,6 +67,14 @@ try {
   build('brick/pack.json','copy.glb');
   assert.deepEqual(readFileSync(path('wet.glb')),readFileSync(path('copy.glb')));
   assert.deepEqual(read('brick/pack.json'),original);
+  save('views.json',{weathering:1.2});
+  build('brick/pack.json','bad.glb',/weathering/);
+  save('views.json',{finishes:{default:'apartments'},weathering:.6});
+  const houses=build('brick/pack.json','houses.glb');
+  const houseAttrs=houses.doc.meshes[0].primitives[0].attributes;
+  const coords=houses.vec(houseAttrs.TEXCOORD_0,houses.doc.accessors[houseAttrs.TEXCOORD_0].count*2);
+  assert.ok(coords.some(x=>x===.5/256)&&coords.some(x=>x!==.5/256));
+  assert.equal(houses.doc.materials[0].extras.forgeSurface,'apartments');
   forge('pack','examples/luggage.json',path('case'),'worlds/lacquer.json');
   save('views.json',{finishes:{paint:'chippedPaint',gold:'steel',jade:'lamp',hide:'base'}});
   const cases=build('case/pack.json','case.glb');
