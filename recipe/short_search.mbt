@@ -643,7 +643,7 @@ fn Project::short_page(
     result["hint"] = if start < end && groups[start].first.id == "real@1" {
       "源码版用 pack 草稿.json 新目录 --art real@1，点选模型试材质，切时段看光影。轻量版 build 静帧只看配色与形体。"
     } else {
-      "按效果搜 search 画风 关键词。已有初稿预览可直接用 build 初稿 试色 --compare 初稿 --art ID，试色填新目录。"
+      "search 画风 关键词。用 build 初稿 试色 --compare 初稿 --art ID 看同机位对照。"
     }
   } else if total > 0 && domain == "渲染" {
     result["hint"] = if requested == "auto" && all.any(r => r.kind == "art") {

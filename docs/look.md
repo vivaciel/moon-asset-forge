@@ -1,38 +1,23 @@
 # 用同一份模型试画风
 
-粗模有了大形，先给人看一张能比较的图。完整源码在仓库根运行下列命令，`forge` 代表[源码版 CLI](quick.md)，静帧需要[预览环境](quick.md#预览环境)。[GitHub 轻量包](../README.md)只需 Node.js 22 或更新版本，把 `forge` 换成 `node forge.mjs` 即可。
-
-```sh
-forge search 自由起形 --out 灯.json --preview
-forge build 灯 试色 --compare 灯 --art mini@1
-forge build 灯 像素 --like 灯 --art pixel@1
-```
-
-把 `试色/preview.png` 发给人看，左边原稿，右边彩绘微缩。`像素/preview.png` 是同机位单图。两次都直接读取灯的 OBJ。选好后，改稿时加 `--like 试色` 复用右图的画法。画风只影响预览，原稿仍可自由建模和着色。
-
 ## 看画面选方向
 
-[下载七种画风的离线演示](https://github.com/vivaciel/moon-asset-forge/releases/download/portable-20261231-4/MoonAssetForge-looks.html)，在支持 WebGL 2 的新版浏览器打开。左边选推荐搭配，右上角在当前模型上切换画风或看原稿。演示单独下载，给模型出图只需要轻量包。
+[看图选 ID，再用自己的初稿试色](looks/README.md) · [同一机位比较七种画风](looks-street.png) · [写实场景](../studies/real/README.md)
 
-![七种画风的实渲例子，上排两种山水、微缩小镇与街市，下排渡船、拱桥和林间栈道](looks-studies.png)
+[![雾谷、山脊、小镇、街市、渡船、拱桥与栈道](looks-studies.png)](looks/README.md)
 
-| 想要的效果 | `--art` | 画风做什么 | 模型和机位能帮什么忙 |
-| --- | --- | --- | --- |
-| 淡彩水墨 | `wash@1` | 按高低和远近积雾，借表面方向断开墨线 | 给谷地留白，近景留一处重墨 |
-| 青绿山水 | `mineral@1` | 赭金、石绿和石青随高度与坡向变化，保留向光面和折痕 | 错开高峰和岸线，陡坡聚色，平水面留空 |
-| 彩绘微缩 | `mini@1` | 保留部件色差，接缝压暗，边缘提亮 | 屋檐、台阶和窗口要有厚度 |
-| 色块三渲二 | `cel@1` | 沿用原色，以分档受光、硬投影和轮廓线组织大面 | 先定主色，给投影留出平面 |
-| 像素绘本 | `pixel@1` | 在粗网格上重新判断可见面和明暗，放大时保持方格 | 别让桅杆细到小于一格 |
-| 分层剪影 | `silhouette@1` | 景深分色，桥洞留出明亮的远层 | 让轮廓错开，太阳和窗光可用 `--keep` |
-| 黑白逆光 | `noir@1` | 以雾衬出剪影，远树虚焦，亮点向周围散光 | 把主体摆在清晰的前层，拉开背景距离 |
+<details>
+<summary>样例来源和重建方法</summary>
 
-题材图分别选模型和镜头，方便看各自擅长什么。[街景对照](looks-street.png)锁定同一 OBJ、同一机位，只换 `--art`。两组都来自带顶点色的三维模型。
+前七张是从 OBJ 渲染的静帧。写实列车来自 `pack` 的 WebGL 交互预览。最后两张用同一街市换色。下文的 `forge` 代表[源码版 CLI](quick.md)。
 
 渡船的[碧潭水面](../studies/looks/pond.py)单独建模。样例根据船体和码头的实际形状算出倒影，把波纹、倒影和浮叶写进水面顶点色。换机位或移船后需要重算。单用 `pixel@1` 只改变画法，水面由你决定。
 
 [可编辑样例](../studies/looks/make.py)复用草稿、地形和街市配方，树丛、山脊和桥洞等剪影按固定视角设计。重建整套样例需要轻量包和[预览环境](quick.md#预览环境)，平时用轻量包给已有模型换画风只需 Node.js。在仓库根执行 `python3 studies/looks/make.py out/portable/forge.mjs out/looks`，输出到新目录。
 
-用 `search --in 画风` 找卡片，`guide --short art/mini@1.json` 看造型建议。光影仍可从 `search --in 渲染` 独立查找。旧卡 `dusk@1`、`apricot@1` 继续只提供配色。要把材质或参数写进配方副本，沿用 `style`。
+两张配色图复用上一步的 `out/looks/market`，例如 `node out/portable/forge.mjs build out/looks/market out/looks/dusk --like out/looks/market --art dusk@1`。
+
+</details>
 
 <details>
 <summary>自己改画风、覆盖光影和交互预览的范围</summary>

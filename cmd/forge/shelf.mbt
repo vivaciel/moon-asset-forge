@@ -467,6 +467,13 @@ fn search(
     project.discover(text, book, kept~, methods~, cards~, offset~)
   }
   if result is Object(data) {
+    if short &&
+      scope == "画风" &&
+      text == "" &&
+      offset == 0 &&
+      data.get("hits") is Some(Array([_, ..])) {
+      data["gallery"] = "https://github.com/vivaciel/moon-asset-forge/blob/main/docs/looks/README.md"
+    }
     method_warnings(data, issues)
     if !invalid_cards.is_empty() {
       data["invalidCards"] = {

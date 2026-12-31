@@ -79,6 +79,8 @@ globalThis.fetch = async (url, options) => {
 
     index = run('search')
     looks = run('search', '画风', offline=True)
+    assert looks['gallery'].endswith('/docs/looks/README.md')
+    assert 'gallery' not in run('search','画风','古风',offline=True)
     assert len(looks['hits']) == 3 and looks['otherLooks']['pixel@1'] == '像素绘本'
     assert '分层剪影' in index['画风']
     assert '自然写实' in index['画风'] and run('search','写实',offline=True)['hits'][0]['id']=='real@1'
