@@ -61,7 +61,7 @@ def catalog():
                             sha256=hashlib.sha256(data).hexdigest(), info=info))
         # Tiny parameter patches ship with the generators they target. Large
         # style cards, visual looks and examples stay lazy and revision-pinned.
-        if key.startswith("styles/") and len(data) <= 512:
+        if (key.startswith("styles/") and len(data) <= 512) or key == "art/real@1.json":
             entries[-1]["inline"] = data.decode("utf-8")
     # Fail a release build if the working tree has drifted from its pinned data.
     stamp = hashlib.sha256(json.dumps([(e["path"], e["sha256"]) for e in entries if "inline" not in e]).encode()).hexdigest()

@@ -1,0 +1,210 @@
+// Convert one local Forge pack to a self-contained, static glTF 2.0 scene.
+// The pack is already pivot-relative. Do not subtract asset anchors again.
+import { readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { dirname, resolve, relative, sep } from 'node:path';
+import { parseArgs } from 'node:util';
+import { forgeSurfaces, makeSurfaceMaps } from '../inspector/pbr.mjs';
+import { binary } from './binary.mjs';
+
+const read=path=>JSON.parse(readFileSync(path,'utf8'));
+const linear=c=>c<=.04045?c/12.92:((c+.055)/1.055)**2.4;
+const srgb=c=>c<=.0031308?12.92*c:1.055*c**(1/2.4)-.055;
+const unit=c=>Number.isFinite(c)&&c>=0&&c<=1;
+const vector=(a,n)=>Array.isArray(a)&&a.length===n&&a.every(x=>Number.isFinite(x)&&Number.isFinite(Math.fround(x)));
+const check=(ok,message)=>{ if(!ok) throw Error(message); };
+const cross=([x,y,z],[a,b,c])=>[y*c-z*b,z*a-x*c,x*b-y*a];
+const triple=(a,i)=>[a[3*i],a[3*i+1],a[3*i+2]];
+
+// Split a smooth vertex only where adjacent faces use different projections.
+// +X -> (-Z,Y), +Y -> (X,-Z), +Z -> (X,Y). Negative faces reverse U.
+function project({positions:p,normals:n,colors:c,indices:ix},meters) {
+  const seen=new Map(), positions=[], normals=[], colors=[], indices=[], uv=[], tangents=[];
+  for(let i=0;i<ix.length;i+=3) {
+    const origin=triple(p,ix[i]);
+    const edge=j=>triple(p,ix[i+j]).map((v,k)=>v-origin[k]);
+    const face=cross(edge(1),edge(2)), magnitude=face.map(Math.abs);
+    const axis=magnitude[1]>=Math.max(magnitude[0],magnitude[2])?1:magnitude[0]>=magnitude[2]?0:2;
+    check(magnitude[axis]>0,'退化的三角形，无法投影');
+    const sign=Math.sign(face[axis]);
+    const V=axis===1?[0,0,-1]:[0,1,0];
+    for(let j=0;j<3;j++) {
+      const old=ix[i+j], key=6*old+2*axis+(sign<0?1:0);
+      if(!seen.has(key)) {
+        seen.set(key,positions.length/3);
+        const P=triple(p,old), N=triple(n,old);
+        positions.push(...P);
+        normals.push(...N);
+        colors.push(...triple(c,old));
+        uv.push(sign*(axis===0?-P[2]:P[0])/meters,(axis===1?-P[2]:P[1])/meters);
+        // Increasing U lies on a line of constant V in the tangent plane.
+        let t=cross(V,N);
+        if(Math.hypot(...t)<1e-8) t=cross([1,0,0],N);
+        const norm=Math.hypot(...t);
+        tangents.push(...t.map(x=>x/norm),1);
+      }
+      indices.push(seen.get(key));
+    }
+  }
+  return {positions,normals,colors,indices,uv,tangents};
+}
+
+function geometry(file,key,meters) {
+  const raw=read(file);
+  const {positions:p,normals:n,colors:c,indices:ix}=raw;
+  check(p?.length>0&&p.length%3===0&&vector(p,p.length)&&vector(n,p.length)&&
+    vector(c,p.length)&&c.every(unit)&&Array.isArray(ix)&&ix.length>0&&ix.length%3===0&&
+    ix.every(v=>Number.isInteger(v)&&v>=0&&3*v<p.length),key+' 网格数据无效');
+  for(let i=0;i<n.length;i+=3)
+    check(Math.abs(Math.hypot(n[i],n[i+1],n[i+2])-1)<1e-5,key+' 法线未归一化');
+  return meters?project(raw,meters):raw;
+}
+
+// glTF multiplies all vertex colours by the base texture. Bake a uniform
+// paint colour into the covered area only, leaving exposed concrete grey.
+function paintTexture(source,tint) {
+  const pixels=source.slice();
+  for(let i=0;i<pixels.length;i+=4) {
+    const coverage=source[i+3]/255;
+    for(let j=0;j<3;j++)
+      pixels[i+j]=Math.round(255*srgb(linear(source[i+j]/255)*(1+coverage*(tint[j]-1))));
+    pixels[i+3]=255;
+  }
+  return pixels;
+}
+
+function assemble(path,views) {
+  const root=dirname(realpathSync(path)), pack=read(path);
+  check(views&&typeof views==='object'&&!Array.isArray(views),'views 应为对象');
+  const finishes=views.finishes===undefined?{}:views.finishes;
+  check(pack.packVersion===1&&pack.unit==='m'&&pack.rotation==='XYZW'&&
+    pack.up==='+Y'&&pack.handedness==='right'&&pack.forward==='-Z','需要 Forge v1 米制右手 +Y 网格包');
+  check(finishes&&typeof finishes==='object'&&!Array.isArray(finishes)&&
+    Object.values(finishes).every(s=>typeof s==='string'&&s.length),'finishes 应为材质名到表面名的映射');
+  const scene={asset:{version:'2.0',generator:'MoonAssetForge'},scene:0,scenes:[{nodes:[]}],
+    nodes:[],meshes:[],materials:[]};
+  const bin=binary(scene);
+  const warnings=new Set(), textures=new Map(), mats=new Map(), meshes=new Map(), primitives=new Map();
+  const paints=new Map();
+  if(views.lighting)warnings.add('静态 GLB 只保留模型和材质，请在目标引擎中设置光照');
+
+  function material(slot,id,solid) {
+    const info=pack.materials[slot];
+    check(Object.hasOwn(pack.materials,slot)&&vector(info.baseColor,3)&&info.baseColor.every(unit)&&
+      unit(info.roughness)&&unit(info.metallic),'材质无效 '+slot);
+    const factor=info.baseColor.map(linear);
+    let tint;
+    if(id==='chippedPaint') {
+      if(solid) {
+        const rgb=solid.map((c,k)=>linear(c)*factor[k]);
+        if(paints.size<16||paints.has(rgb.join())) tint=rgb;
+      }
+      if(!tint) warnings.add(slot+' 多色顶点或超过 16 种漆色，裸露处也随底色着色');
+    }
+    const key=JSON.stringify([slot,tint]);
+    if(mats.has(key))return mats.get(key);
+    const pbr={baseColorFactor:[...(tint?[1,1,1]:factor),1],roughnessFactor:info.roughness,metallicFactor:info.metallic};
+    const entry={name:slot,pbrMetallicRoughness:pbr};
+    if(id) {
+      if(!textures.has(id)) {
+        const {color,normal,orm}=makeSurfaceMaps(id);
+        textures.set(id,{color,normal:bin.texture(id+'-normal',normal),orm:bin.texture(id+'-orm',orm)});
+      }
+      const tex=textures.get(id);
+      if(tint) {
+        if(!paints.has(tint.join()))paints.set(tint.join(),bin.texture(slot+'-paint',paintTexture(tex.color,tint)));
+        pbr.baseColorTexture=paints.get(tint.join());
+      } else {
+        tex.base??=bin.texture(id+'-color',id==='chippedPaint'?paintTexture(tex.color,[1,1,1]):tex.color);
+        pbr.baseColorTexture=tex.base;
+      }
+      pbr.metallicFactor=pbr.roughnessFactor=1;
+      pbr.metallicRoughnessTexture=entry.occlusionTexture=tex.orm;
+      entry.normalTexture=tex.normal;
+      entry.extras={forgeSurface:id};
+    }
+    const result={index:scene.materials.push(entry)-1,baked:!!tint};
+    mats.set(key,result);
+    return result;
+  }
+
+  function mesh({mesh:name,material:slot}) {
+    const key=JSON.stringify([name,slot]);
+    if(meshes.has(key))return meshes.get(key);
+    const finish=Object.hasOwn(finishes,slot)?finishes[slot]:
+      (Object.hasOwn(forgeSurfaces,slot)||slot==='lamp'||slot==='windowLight'?slot:'base');
+    const id=Object.hasOwn(forgeSurfaces,finish)?finish:null;
+    if(!id&&finish!=='base')warnings.add(slot+' 的 '+finish+' 不含在静态 GLB 中，保留原材质');
+    const meters=id?forgeSurfaces[id].meters:null, geoKey=JSON.stringify([name,meters]);
+    if(!primitives.has(geoKey)) {
+      check(Object.hasOwn(pack.meshes,name),'缺少网格 '+name);
+      const file=realpathSync(resolve(root,pack.meshes[name]));
+      check(file.endsWith('.json')&&relative(root,file).split(sep)[0]!=='..','网格越界 '+name);
+      const {positions,normals,indices,colors,uv,tangents}=geometry(file,name,meters);
+      const attrs={POSITION:bin.accessor(positions,3,true),NORMAL:bin.accessor(normals,3)};
+      if(uv) {
+        attrs.TEXCOORD_0=bin.accessor(uv,2);
+        attrs.TANGENT=bin.accessor(tangents,4);
+      }
+      const solid=colors.every((v,i)=>v===colors[i%3])?colors.slice(0,3):null;
+      primitives.set(geoKey,{attrs,indices:bin.accessor(indices,1),colors,solid});
+    }
+    const geo=primitives.get(geoKey), mat=material(slot,id,geo.solid);
+    const attributes={...geo.attrs};
+    if(!mat.baked) {
+      geo.color??=bin.accessor(geo.colors.map(linear),3);
+      attributes.COLOR_0=geo.color;
+    }
+    const primitive={attributes,indices:geo.indices,material:mat.index};
+    const index=scene.meshes.push({name,primitives:[primitive]})-1;
+    meshes.set(key,index);
+    return index;
+  }
+
+  const byID=new Map(), roots=scene.scenes[0].nodes;
+  function add(row) {
+    const {id,position,rotation,scale,asset,seed}=row;
+    check(typeof id==='string'&&id&&vector(position,3)&&vector(rotation,4)&&Math.abs(Math.hypot(...rotation)-1)<1e-5&&
+      vector(scale,3)&&scale.every(v=>v>0),id+' 变换无效');
+    const node={name:id,translation:position,rotation,scale,extras:{asset,seed}};
+    if(row.external)throw Error(id+' 引用了外部资源 '+row.external+'，请先绑定本地网格');
+    if(row.mesh)node.mesh=mesh(row);
+    return scene.nodes.push(node)-1;
+  }
+  if(pack.zone)roots.push(add(pack.zone));
+  for(const row of pack.instances) {
+    check(!byID.has(row.id),'重复实例 '+row.id);
+    byID.set(row.id,add(row));
+  }
+  for(const row of pack.instances) {
+    const parent=row.parent==null?(pack.zone?roots[0]:undefined):byID.get(row.parent);
+    if(row.parent==null&&!pack.zone)roots.push(byID.get(row.id));
+    else {
+      check(parent!==undefined,'找不到父级 '+row.parent);
+      (scene.nodes[parent].children??=[]).push(byID.get(row.id));
+    }
+  }
+  let count=0;
+  const pending=[...roots];
+  while(pending.length) {
+    const node=scene.nodes[pending.pop()];
+    count++;
+    if(node.children)for(const child of node.children)pending.push(child);
+  }
+  check(count===scene.nodes.length,'实例存在循环引用');
+  check(meshes.size,'没有可导出的网格');
+  return {bytes:bin.encode(),nodes:count,meshes:meshes.size,materials:mats.size,
+    textures:scene.textures?.length||0,warnings:[...warnings]};
+}
+
+try {
+  const {positionals,values}=parseArgs({allowPositionals:true,
+    options:{views:{type:'string'},output:{short:'o',type:'string'}}});
+  check(positionals.length===1&&values.output?.endsWith('.glb'),
+    'node scripts/glb/export.mjs pack.json [--views views.json] -o 新文件.glb');
+  const {bytes,...report}=assemble(positionals[0],values.views?read(values.views):{});
+  writeFileSync(values.output,bytes,{flag:'wx'});
+  console.log(JSON.stringify({file:values.output,bytes:bytes.length,...report}));
+} catch(error) {
+  console.error(error.message);
+  process.exitCode=1;
+}

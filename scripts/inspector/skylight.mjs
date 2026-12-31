@@ -1,0 +1,226 @@
+// The same linear sky illuminates PBR surfaces and fills the visible dome.
+// Changing a period does one prefilter pass. Orbiting never recaptures it.
+export function forgeSkylight(T,{world,gl,camera,dome,sun,hemi,center,span,options,renderables}){
+  const periods={
+    day:{dir:[-.53,.85,-.48],direct:0xfff5e6,power:2.14,fill:0xd3e6ff,bounce:0xb4a89c,ambient:.93,
+      horizon:0xe3ebf6,high:0x508dcc,ground:0x625f60,fog:0xbdd3eb,ibl:.76,disk:[1.6,1.51,1.4],light:0,lit:0},
+    dusk:{dir:[-.53,.122,-.84],direct:0xffb06c,power:4.05,fill:0xb6d3ff,bounce:0xd6bcc0,ambient:.85,
+      horizon:0xe2ac8d,high:0x4979b3,ground:0x514052,fog:0xb29ba0,ibl:.64,disk:[4,1.67,.38],light:.42,lit:.14},
+    night:{dir:[.35,.58,.71],direct:0xa0cbff,power:.34,fill:0x8cb7ff,bounce:0x6c7091,ambient:.32,
+      horizon:0x3b3949,high:0x071328,ground:0x10162b,fog:0x323b55,ibl:.92,disk:[0,0,0],light:1,lit:.58}
+  };
+  const u={};
+  for(const key of ['direction','radiance','high','horizon','ground'])u[key]={value:new T.Vector3()};
+  const sky=new T.ShaderMaterial({side:T.BackSide,depthWrite:false,uniforms:u,
+    vertexShader:dome.material.vertexShader,
+    fragmentShader:`
+      varying vec3 aim;
+      uniform vec3 direction,radiance,high,horizon,ground;
+      float grain(vec2 p){
+        vec3 a=fract(p.xyx*vec3(.1031,.11369,.13787));
+        a+=dot(a,a.yzx+19.19);
+        return fract((a.x+a.y)*a.z);
+      }
+      float field(vec2 p){
+        vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
+        return mix(mix(grain(i),grain(i+vec2(1,0)),f.x),
+          mix(grain(i+vec2(0,1)),grain(i+1.),f.x),f.y);
+      }
+      float clouds(vec2 p){
+        float n=0.,w=.50;
+        for(int i=0;i<6;++i){
+          n+=w*field(p);
+          p=mat2(1.63,-1.29,1.29,1.63)*p+2.7;
+          w*=.5;
+        }
+        return n;
+      }
+      void main(){
+        vec3 dir=normalize(aim);
+        float y=max(.0,dir.y),r=length(direction-dir);
+        float hot=smoothstep(1.7,3.,radiance.r),light=min(1.,radiance.r);
+        float halo=exp(-r*3.45);
+        vec3 air=mix(horizon,high,pow(smoothstep(-.005,mix(.185,.48,light),y),.36));
+        air=mix(air,vec3(1.13,.205,.021),hot*min(.96,1.4*halo));
+        air+=radiance*(.30*exp(-r*13.)+.069*halo);
+        vec2 p=dir.xz*1.38/(y+.085)+vec2(9.5,3.4);
+        // Wispy background and finer, side-lit edges on the near cloud bank.
+        float veil=field(p*vec2(.76,3.4))*.57+field(p*3.5)*.28+field(p*13.)*.15;
+        air+=vec3(1.,.92,.86)*smoothstep(.58,.80,veil)*smoothstep(.012,.13,y)*.084*light;
+        float detail=.08*(field(p*17.)-.5)+.043*(field(p*33.)-.5)+.025*(field(p*65.)-.5);
+        float n=clouds(p)+detail;
+        float cover=smoothstep(.405,.535,n)*smoothstep(.025,.155,y)*mix(.23,1.,light);
+        float density=smoothstep(.44,.63,n);
+        float edge=1.-smoothstep(.46,.53,n);
+        float glow=clamp(.48+4.1*(n-clouds(p+direction.xz*.095)),.0,1.);
+        vec3 cloud=mix(high,horizon,.55+.24*edge);
+        cloud=mix(cloud,vec3(.89,.94,1.04),.66*light*(1.-hot));
+        cloud=mix(cloud,vec3(.215,.143,.183),hot*.61);
+        cloud*=.68+.20*(1.-density)+.36*glow;
+        cloud+=radiance*(.15+.52*glow+.57*edge)*(1.-.67*density)*(.078+.63*halo);
+        cloud+=.028*light*field(p*13.);
+        vec3 col=mix(air,cloud,cover);
+        col+=radiance*(.21*exp(-r*43.)+5.*(1.-smoothstep(.008,.011,r)))*(1.-cover);
+        gl_FragColor=vec4(mix(ground,col,smoothstep(-.37,.004,dir.y)),1.);
+      }`
+  });
+  const skyOnly=new T.Scene();
+  skyOnly.add(new T.Mesh(dome.geometry,sky));
+  const filter=new T.PMREMGenerator(gl);
+  const restore=[], lights=[], emitters=[], panes=[], bindings=new Map();
+  let current=null,env=null;
+  // Per-instance occupancy follows the existing transform, never the order
+  // of the batches or the camera. No duplicate meshes or light per window.
+  // Each pane is one mesh. Local extents define the inset frame on a
+  // rectangular window. Repeated instances share the same two coordinates.
+  const paneUV=new WeakSet();
+  function frame(geo){
+    if(paneUV.has(geo))return;
+    paneUV.add(geo);
+    const {position,normal}=geo.attributes,box=geo.boundingBox;
+    const uv=new T.BufferAttribute(new Float32Array(position.count*2),2);
+    const extent=box.getSize(new T.Vector3());
+    for(let i=0;i<position.count;i++){
+      const x=Math.abs(normal.getZ(i))>=Math.abs(normal.getX(i));
+      const u=x?(position.getX(i)-box.min.x)/Math.max(.001,extent.x)
+        :(position.getZ(i)-box.min.z)/Math.max(.001,extent.z);
+      uv.setXY(i,u,(position.getY(i)-box.min.y)/Math.max(.001,extent.y));
+    }
+    geo.setAttribute('paneCoord',uv);
+  }
+  function pane(mat){
+    const before=mat.onBeforeCompile,key=mat.customProgramCacheKey,tag=key.call(mat);
+    mat.customProgramCacheKey=()=>tag+'/windows';
+    mat.onBeforeCompile=function(shader,renderer){
+      before.call(this,shader,renderer);
+      // Three keeps one uniform dictionary across cached shader variants.
+      // The built-in emissive weight survives a look → raw → look round-trip.
+      shader.vertexShader='attribute vec2 paneCoord; varying vec2 paneUV; varying float room;\n'+shader.vertexShader.replace('#include <project_vertex>',`
+        #include <project_vertex>
+        paneUV=paneCoord;
+        vec3 cell=fract(instanceMatrix[3].xyz*vec3(.135,.183,.193));
+        cell+=dot(cell,cell.yzx+19.19);
+        room=fract((cell.x+cell.y)*cell.z);`);
+      shader.fragmentShader='varying vec2 paneUV; varying float room;\n'+shader.fragmentShader
+        .replace('#include <roughnessmap_fragment>',`
+          #include <roughnessmap_fragment>
+          roughnessFactor=.13+room*.13;
+        `)
+        .replace('#include <emissivemap_fragment>',`
+          #include <emissivemap_fragment>
+          totalEmissiveRadiance=vec3(0.);
+          // Antialias the trim and a single mullion when a window shrinks.
+          vec2 edge=min(paneUV,1.-paneUV),aa=min(vec2(.14),fwidth(paneUV)*.5);
+          vec2 rim=smoothstep(vec2(.048)-aa,vec2(.065)+aa,edge);
+          float post=smoothstep(.012-aa.x,.023+aa.x,abs(paneUV.x-.5));
+          float inside=rim.x*rim.y*post;
+          float curtain=fract(room*59.);
+          float halfPane=mix(.43,1.,step(curtain, .23+.55*step(.5,paneUV.x)));
+          diffuseColor.rgb*=mix(.19,.82+.51*paneUV.y*halfPane,inside);
+          if(room<emissive.r){
+            float tint=fract(room*63.7);
+            totalEmissiveRadiance+=mix(vec3(1.8,.81,.27),vec3(.78,1.06,1.28),
+              smoothstep(.69,.95,tint))*(.14+.77*fract(room*121.3))
+              *inside*halfPane*(.4+.8*paneUV.y+.78*smoothstep(.75,.89,paneUV.y));
+          }`);
+    };
+    mat.needsUpdate=true;
+    restore.push(()=>{mat.onBeforeCompile=before;mat.customProgramCacheKey=key;mat.needsUpdate=true});
+  }
+  function activate(){
+    const shadow=sun.shadow;
+    const original={fog:world.fog,environment:world.environment,environmentIntensity:world.environmentIntensity};
+    const oldSky=dome.material,order=dome.renderOrder,bias=shadow.normalBias;
+    const oldSun=sun.clone(),oldHemi=hemi.clone();
+    restore.push(()=>{
+      Object.assign(world,original);
+      dome.material=oldSky;dome.renderOrder=order;
+      sun.color.copy(oldSun.color);sun.intensity=oldSun.intensity;sun.position.copy(oldSun.position);
+      sun.target.position.copy(oldSun.target.position);
+      shadow.normalBias=bias;
+      shadow.camera.copy(oldSun.shadow.camera);
+      hemi.color.copy(oldHemi.color);hemi.groundColor.copy(oldHemi.groundColor);hemi.intensity=oldHemi.intensity;
+    });
+    // Run the procedural sky only for fragments still visible behind opaque models.
+    dome.material=sky;dome.renderOrder=100;
+    const fixtures=[],pos=new T.Vector3();
+    const focus=new T.Vector3().fromArray(options.views?.[0]?.eye??center.toArray());
+    for(const mesh of renderables){
+      const items=mesh.userData.items,slot=items[0].row.material;
+      const finish=options.finishes?.[slot]??slot;
+      if(finish!=='windowLight'&&finish!=='lamp')continue;
+      const mat=mesh.material;
+      if(finish==='windowLight')frame(mesh.geometry);
+      if(!bindings.has(mat)){
+        bindings.set(mat,mesh);
+        const original=mat.emissive.clone();
+        restore.push(()=>mat.emissive.copy(original));
+        if(finish==='windowLight'){pane(mat);panes.push(mat)}
+        else emitters.push(mat);
+      }
+      if(finish==='lamp'&&!options.lights){
+        for(const item of items){
+          // A city may have thousands of fixtures. Keep only four candidates.
+          mesh.geometry.boundingBox.getCenter(pos).applyMatrix4(item.pose);
+          const d=pos.distanceToSquared(focus);
+          if(fixtures.length===4&&d>=fixtures[3].d)continue;
+          fixtures.push({position:pos.toArray(),d});
+          fixtures.sort((a,b)=>a.d-b.d);
+          if(fixtures.length>4)fixtures.pop();
+        }
+      }
+    }
+    const selected=options.lights??fixtures;
+    for(const {position,color='#ffbc79',intensity=14,distance=7} of selected){
+      const lamp=new T.PointLight(color,0,distance);
+      lamp.position.fromArray(position);world.add(lamp);lights.push({lamp,intensity});
+    }
+  }
+  function set(period){
+    if(period!==null&&(typeof period!=='string'||!Object.hasOwn(periods,period)))throw Error('lighting needs day, dusk or night');
+    // Changing the print renderer swaps material instances even when the
+    // period stays fixed. Restore old references, then bind the new ones.
+    if(period&&current)for(const [mat,mesh] of bindings){
+      if(mesh.material!==mat){set(null);break}
+    }
+    if(period===current)return;
+    if(period===null){
+      for(const {lamp} of lights){world.remove(lamp);lamp.dispose()}
+      for(const reset of restore)reset();
+      lights.length=restore.length=emitters.length=panes.length=0;
+      bindings.clear();
+      env.dispose();env=null;
+    }else{
+      if(!current)activate();
+      const p=periods[period],dir=u.direction.value.fromArray(p.dir).normalize();
+      for(const k of ['high','horizon','ground'])u[k].value.fromArray(new T.Color(p[k]).toArray());
+      u.radiance.value.fromArray(p.disk);
+      const focus=options.shadowFocus,r=focus?.radius??span*.507;
+      const anchor=focus?new T.Vector3().fromArray(focus.center):center;
+      sun.target.position.copy(anchor);
+      sun.position.copy(anchor).addScaledVector(dir,r*3);
+      sun.color.set(p.direct);sun.intensity=p.power;
+      Object.assign(sun.shadow.camera,{left:-r,right:r,top:r,bottom:-r,near:r*.01,far:r*6});
+      sun.shadow.camera.updateProjectionMatrix();sun.shadow.normalBias=r*.00046;
+      hemi.color.set(p.fill);hemi.groundColor.set(p.bounce);hemi.intensity=p.ambient;
+      if(world.fog)world.fog=new T.FogExp2(p.fog,.78/Math.max(75,span));
+      for(const mat of panes)mat.emissive.setScalar(p.lit);
+      for(const {lamp,intensity} of lights)lamp.intensity=p.light*intensity;
+      for(const mat of emitters)mat.emissive.setRGB(14,8,3.6).multiplyScalar(p.light);
+      // Never bounce the previous period back into the next capture.
+      world.environment=null;
+      env?.dispose();
+      if(options.reflectionProbe){
+        const position=new T.Vector3().fromArray(options.reflectionProbe),original=dome.position.clone();
+        dome.position.copy(position);gl.shadowMap.needsUpdate=true;
+        try{env=filter.fromScene(world,0,.03,camera.far,{size:128,position})}
+        finally{dome.position.copy(original)}
+      }else env=filter.fromScene(skyOnly,0,.05,2,{size:128});
+      world.environment=env.texture;
+      world.environmentIntensity=p.ibl;
+    }
+    current=period;
+    gl.shadowMap.needsUpdate=true;
+  }
+  return {set,dispose(){set(null);filter.dispose();sky.dispose()}};
+}

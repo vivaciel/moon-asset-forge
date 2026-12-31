@@ -16,6 +16,8 @@ node forge.mjs build 窗 试色 --compare 窗 --art mini@1
 
 下载轻量包后，用 `node forge.mjs search 自然植被 --preview` 离线挑树、草地和岩石。搜 [`铺满草地`](docs/land.md#只画草地范围) 或 `沿路种树`，加 `--out 草稿.json --preview` 看图。在完整项目的交互稿里，树草换材质也保留风动和远近细节。[复制同形资产，单独换细节、材质或画风](studies/meadow/README.md#只借一层)。
 
+**完整源码版**　搜 `街区规划` 起稿，[按街区查找和修改](docs/atlas.md)，搜 `隔壁` 试放邻楼。用 [自然写实](docs/real.md) 在同一机位切换日夜、试材质，再把[带贴图的 GLB](docs/glb.md) 交给引擎。
+
 内置造型可离线使用，素材和画风按需下载。共用轮廓搜 `包边`，正反面搜 `双面`，重生成后搜 `保留精修`。[轻量包用法](scripts/portable/README.md) · [本地打包与验证](#验证)
 
 **从源码或已发布版起步**　[只安装 CLI](#只安装已发布的-cli) 或 [下载完整项目](#第一次运行)，任选一种。已有作品用 `guide --short 路径`。新建作品只需取一份能改的草稿。[给 AI 的短入口](https://github.com/vivaciel/moon-asset-forge/blob/main/SKILL.md) · [起稿和同机位复看](https://github.com/vivaciel/moon-asset-forge/blob/main/docs/quick.md#从几笔轮廓到局部细化)

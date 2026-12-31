@@ -627,14 +627,18 @@ fn Project::short_page(
     // discovery, a few more ID/name pairs fit without fetching any cards.
     if needle == "" && offset == 0 && end < total {
       let more : Obj = Map([])
-      for group in groups[end:(end + 6).min(total)] {
+      for group in groups[end:(end + 9).min(total)] {
         if group.first.row.get("purpose") is Some(String(text)) {
           more[group.first.id] = profile_label(text)
         }
       }
       result["otherLooks"] = Json::object(more)
     }
-    result["hint"] = "按效果搜 search 画风 关键词。已有初稿预览可直接用 build 初稿 试色 --compare 初稿 --art ID，试色填新目录。"
+    result["hint"] = if start < end && groups[start].first.id == "real@1" {
+      "源码版用 pack 草稿.json 新目录 --art real@1，点选模型试材质，切时段看光影。轻量版 build 静帧只看配色与形体。"
+    } else {
+      "按效果搜 search 画风 关键词。已有初稿预览可直接用 build 初稿 试色 --compare 初稿 --art ID，试色填新目录。"
+    }
   } else if total > 0 && domain == "渲染" {
     result["hint"] = if requested == "auto" && all.any(r => r.kind == "art") {
       "只调光影用 --render ID。想连配色和笔触一起选，用 search 画风 关键词。"

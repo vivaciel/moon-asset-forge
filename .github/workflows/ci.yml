@@ -20,6 +20,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
+      - name: Check procedural surfaces and static GLB exports
+        run: |
+          node scripts/inspector/pbr_test.mjs
+          node scripts/glb/export_test.mjs
+
       - name: Verify the extracted portable CLI with local data
         run: python3 -B scripts/portable/test.py
       - uses: actions/setup-python@v5

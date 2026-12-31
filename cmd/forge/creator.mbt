@@ -175,6 +175,19 @@ fn guide_creator(path : String, doc : Json) -> Json raise {
   if art {
     card["shape"] = m["shape"]
     card["focus"] = m["focus"]
+    if m.contains("lighting") {
+      let live : Json = ["pack", "输入", "NEW", "--art", path]
+      card["interactive"] = live
+      if portable("enabled", "") == "" {
+        card["next"] = live
+        card["provide"] = {
+          "输入": "草稿、配方或 pack.json。依赖 Python 3 与 Three.js r174 归档",
+          "NEW": "新目录，打开 preview.html",
+        }
+      }
+      card["hint"] = "交互稿用源码版。材质槽名可直接用 concrete、wetConcrete、chippedPaint、steel、glass、fabric、rubber。静帧只看配色与形体。"
+      card["more"] = "docs/real.md"
+    }
   } else {
     card["effect"] = m["effect"]
   }

@@ -3,6 +3,7 @@ import argparse
 import hashlib
 import json
 import math
+import re
 from pathlib import Path
 import sys
 import tarfile
@@ -65,6 +66,10 @@ def profiles(art, render, keep, *, auto=False):
         if load is art_profile:
             # Keep version-pinned art data portable. Artists can supply
             # their own pairing (including an empty one) on a local card.
+            if "lighting" in doc:
+                if doc["lighting"] not in ("day","dusk","night"):
+                    raise ValueError("art.lighting needs day, dusk or night")
+                entry["lighting"] = doc["lighting"]
             if "vegetation" in doc:
                 entry["vegetation"] = tree_finishes(doc, card=True)
             elif isinstance(doc.get("id"), str) and doc["id"] in TREE_PAIRS:
@@ -80,6 +85,32 @@ def profiles(art, render, keep, *, auto=False):
             print(f"Skipping optional art card {f}: {exc}", file=sys.stderr)
     return {"art": cards, "render": [option(f, settings) for f in render],
             "keep": keep, "auto": auto}
+
+
+def validate_lighting(options):
+    def number(n):
+        return type(n) in (int, float) and math.isfinite(n)
+    def point(p):
+        return isinstance(p, list) and len(p)==3 and all(number(x) for x in p)
+    if "lighting" in options and options["lighting"] not in ("day","dusk","night"):
+        raise ValueError("lighting needs day, dusk or night")
+    if "reflectionProbe" in options and not point(options["reflectionProbe"]):
+        raise ValueError("reflectionProbe needs [x,y,z]")
+    if "shadowFocus" in options:
+        v = options["shadowFocus"]
+        if (not isinstance(v,dict) or not point(v.get("center")) or
+                not number(v.get("radius")) or v["radius"]<=0):
+            raise ValueError("shadowFocus needs center [x,y,z] and a positive radius")
+    lights = options.get("lights",[])
+    if not isinstance(lights,list) or len(lights)>4:
+        raise ValueError("lights: expected at most four local lights")
+    for i, light in enumerate(lights):
+        if (not isinstance(light,dict) or light.keys()-{"position","color","intensity","distance"}
+                or not point(light.get("position"))
+                or not re.fullmatch("#[0-9a-fA-F]{6}",str(light.get("color","#ffbc79")))
+                or not number(light.get("intensity",14)) or light.get("intensity",14)<0
+                or not number(light.get("distance",7)) or light.get("distance",7)<=0):
+            raise ValueError(f"lights[{i}] needs position [x,y,z], optional #RRGGBB, intensity >= 0, distance > 0")
 
 
 def bundle(inputs, options, engine, *, branches=None):
@@ -131,9 +162,13 @@ def bundle(inputs, options, engine, *, branches=None):
     plant_slots = {row["material"] for pack in packs for row in pack["nodes"]
                    if row.get("mesh") and pack["sources"].get(row["asset"])
                    in ("forge/tree@1.4.0", "forge/tree@1.5.0", "forge/grass@1.1.0")}
-    if "prints" not in options and "default" in plant_slots and "default" not in finishes:
+    if "prints" not in options and "lighting" not in options and "default" in plant_slots and "default" not in finishes:
         cards = sorted((HERE.parents[1]/"art").glob("*.json")) if HERE.parent.name == "scripts" else []
         options = dict(options, prints=profiles(cards, [], [], auto=True))
+    if "lighting" in options and not options.get("prints",{}).get("art"):
+        menu = options.get("prints") or profiles([], [], [])
+        entry = dict(id="real@1", name="自然写实", value=None, lighting=options["lighting"])
+        options = dict(options, prints=dict(menu,art=[entry]))
     if options.get("prints"):
         options = dict(options, prints=dict(options["prints"], treeFinishes=TREE_FINISHES))
         # Resolve by exact ID once. Never select an ambiguous name across zones.
@@ -176,6 +211,14 @@ def bundle(inputs, options, engine, *, branches=None):
         js = js.replace('/* LOD */', (HERE/'lod.mjs').read_text(encoding='utf-8'))
     if outdoor and not options.get('model') and options.get('wind') != [0, 0]:
         js = js.replace('/* WIND */', (HERE/'wind.mjs').read_text(encoding='utf-8'))
+    real = any("lighting" in card for card in options.get("prints",{}).get("art",[]))
+    if real or "lighting" in options:
+        validate_lighting(options)
+        js = js.replace("/* SKYLIGHT */", (HERE/"skylight.mjs").read_text(encoding="utf-8"))
+    if real or any(f in ("concrete","wetConcrete","chippedPaint","steel","fabric","glass","rubber")
+                   for f in finishes.values()):
+        js = js.replace("/* COATINGS */", "\n".join((HERE/name).read_text(encoding="utf-8")
+                                                  for name in ("pbr.mjs","pbr_finish.mjs")))
     if options.get("prints"):
         js = js.replace("/* PRINT LOOK */", (HERE/'print_look.mjs').read_text(encoding="utf-8"))
     payload = json.dumps([packs, meshes, options, engine], ensure_ascii=False, separators=(',',':'))

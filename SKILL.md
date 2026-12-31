@@ -21,4 +21,6 @@ forge="$PWD/_build/native/debug/build/cmd/forge/forge.exe"
 
 **粗模就能试画风。** `search 画风` 看 ID，也可搜 `search 画风 古风`。保留原色试 `cel@1`，小件多试 `mini@1`。直接用 `build 初稿 试色 --compare 初稿 --art mini@1`，把 `试色/preview.png` 发给人选。选定后改稿加 `--like 试色`。需要时再看[七种搭配](docs/look.md#看画面选方向)。
 
+**在完整源码里做城市。** `search 街区规划 --out 城市.json` 先按[地块分批](docs/atlas.md)，各自定楼型和疏密。搜 `隔壁` 给邻楼[找空位](docs/land.md#在已有物件旁找空位)。单件或已有网格包用 `pack 输入 新目录 --art real@1`，点模型试[写实材质和日夜](docs/real.md)。
+
 可只借一项，也可继续用自己的代码。[从几笔到复看](docs/quick.md#从几笔轮廓到局部细化) · [按类查找](docs/search.md) · [完整用法](docs/agent-reference.md)

@@ -81,6 +81,7 @@ globalThis.fetch = async (url, options) => {
     looks = run('search', '画风', offline=True)
     assert len(looks['hits']) == 3 and looks['otherLooks']['pixel@1'] == '像素绘本'
     assert '分层剪影' in index['画风']
+    assert '自然写实' in index['画风'] and run('search','写实',offline=True)['hits'][0]['id']=='real@1'
     assert {h['id'] for h in run('search','画风','古风',offline=True)['hits']} == {'wash@1','mineral@1'}
     assert run('search','提高完成度',offline=True)['hits'][0]['next'] == ['search','--in','画风']
     requests()
@@ -101,6 +102,8 @@ globalThis.fetch = async (url, options) => {
     run('search','百叶窗','--out','窗.json','--render','ink@1',offline=True)
     run('locate','窗.json','--id','窗/右','--params','{"yaw":35}','--out','新窗.json',offline=True)
     run('pack','新窗.json','窗包',offline=True)
+    run('build','新窗.json','写实底色','--art','real@1',offline=True)
+    assert read('写实底色/preview.json')['art']['id']=='real@1'
     decoded = subprocess.check_output([sys.executable, tmp/'examples/read_pack.py', '窗包/pack.json','84'],cwd=work)
     assert json.loads(decoded)['id']=='窗/右/上'
     run('build','窗','远近','--compare','窗','--mist','0.75','--keep','窗/右',offline=True)

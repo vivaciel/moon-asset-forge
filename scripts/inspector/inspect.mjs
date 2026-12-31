@@ -4,6 +4,8 @@ addEventListener('unhandledrejection',e=>{
   id('missing').textContent=e.reason?.message||String(e.reason);
 });
 const [packs, sources, options, [core, rendererModule, orbitModule]] = JSON.parse(id('data').textContent);
+/* SKYLIGHT */
+/* COATINGS */
 /* PRINT LOOK */
 const model=options.model===true;
 id('data').remove();
@@ -897,6 +899,21 @@ for(const {rows,matKey:baseKey,info,kind,surface,staggered,layers} of buckets.va
   renderables.push(batch);
 }
 // </forge:batches>
+// Explicit finishes belong to the material, even under another art card.
+// Name-based defaults apply only while a realistic look is selected.
+const paint=typeof forgeCoatings==='function'?forgeCoatings(T,gl):null;
+const coatedMaterials=new Map(), originals=new Map();
+function applyCoating(mesh,choice,source=originals.get(mesh)){
+  const key=source.uuid+'/'+choice;
+  if(!coatedMaterials.has(key))coatedMaterials.set(key,paint(source,choice));
+  mesh.material=coatedMaterials.get(key);
+  mesh.material.wireframe=source.wireframe;
+}
+if(paint)for(const mesh of renderables){
+  originals.set(mesh,mesh.material);
+  const slot=mesh.userData.items[0].row.material;
+  if(Object.hasOwn(forgeSurfaces,options.finishes?.[slot]))applyCoating(mesh,options.finishes[slot]);
+}
 /* SHORE */
 if(typeof shoreField!=='undefined')shore=shoreField(T,renderables,options.flow);
 /* WIND */
@@ -976,18 +993,19 @@ const uniforms={pixels:{value:target.texture},depthTex:{value:target.depthTextur
 if(wind&&daylight)wind.drift(dome);
 // Negative alpha is reserved for horizontal water on the offscreen target.
 // Trace nearby visible banks. A miss retains the original sky highlight.
-const waterShader=shore?`
+const waterShader=shore||paint?`
   vec4 bank(vec4 water,vec3 p,sampler2D rgb,sampler2D depth,mat4 inv,mat4 view){
-    if(water.a>=0.)return water;
+    bool pool=water.a>3.;
+    if(!pool&&water.a>=0.)return water;
     if(water.a< -1.45)return vec4(water.rgb,1.);
     vec3 up=view[1].xyz;
-    float slope=-water.a-.61;
+    float slope=pool?0.:-water.a-.61;
     vec3 ray=reflect(normalize(p),up);
     vec2 scale=vec2(inv[0][0],inv[1][1]);
     vec3 tint=water.rgb;
     float fade=1.-max(0.,dot(-normalize(p),up));
     for(int i=1;i<=22;i++){
-      float t=float(i)*(.039+.015*float(i));
+      float t=float(i)*(pool?(.056+.023*float(i)):(.039+.015*float(i)));
       vec3 at=p+t*ray;
       if(at.z>=-.01)break;
       vec2 st=.5-.5*at.xy/(at.z*scale);
@@ -999,8 +1017,13 @@ const waterShader=shore?`
       float dz=1./((z*2.-1.)*inv[2][3]+inv[3][3])+at.z;
       if(dz>0.||dz<-.19-.35*t)continue;
       vec4 hit=texture2D(rgb,st);
-      if(hit.a<=0.)continue;
+      if(hit.a<=0.||hit.a>3.)continue;
       float strength=smoothstep(.0,.05,min(edge.x,edge.y))*(.20+.46*fade);
+      if(pool){
+        float sheen=(water.a-3.)*smoothstep(.02,.10,min(edge.x,edge.y));
+        tint=mix(tint,hit.rgb,.77*sheen*(.14+.86*fade));
+        break;
+      }
       tint=mix(tint,hit.rgb*vec3(.56,.77,.95)+vec3(.003,.035,.049),strength);
       break;
     }
@@ -1054,6 +1077,13 @@ fragmentShader:`
 const screenQuad=new T.Mesh(new T.PlaneGeometry(2,2),finishing);
 post.add(screenQuad);
 let prints=null;
+function saveViews(settings){
+  const link=document.createElement('a');
+  link.href=URL.createObjectURL(new Blob([JSON.stringify(settings,null,2)],{type:'application/json'}));
+  link.download='views.json';
+  link.click();
+  setTimeout(()=>URL.revokeObjectURL(link.href),1000);
+}
 let state={}, pending=false;
 const pretty=n=>n.toLocaleString('zh-CN');
 function draw(){
@@ -1174,7 +1204,9 @@ if(wind||shore){
   };
 }
 button('线框',b=>{
-  for(const m of materials.values())m.wireframe=!m.wireframe;
+  const wire=b.getAttribute('aria-pressed')!=='true';
+  for(const m of materials.values())m.wireframe=wire;
+  for(const m of coatedMaterials.values())m.wireframe=wire;
   for(const geo of prototypes.values())if(geo.userData.solidCount){
     geo.setDrawRange(0,b.getAttribute('aria-pressed')==='true'?Infinity:geo.userData.solidCount);
   }
@@ -1212,6 +1244,7 @@ gl.domElement.addEventListener('pointerup',e=>{
   id('item').textContent=[zone,row.id].filter(Boolean).join('/');
   const key=focusKey(row.id);
   id('desc').textContent=row.asset+' · '+row.material+(key ? ' · edit.json 键 '+key : '');
+  prints?.onPick?.(row.material);
   const kind=hit.object.userData.kind;
   const params=kind==='grove'||kind==='meadow'||kind==='rock'?row.params:{};
   const copyShape=id('copyShape');
@@ -1262,6 +1295,58 @@ if(options.prints){
     pick.value=index>=0?String(index):(profiles.auto||saved===''?'':'0');
     pick.onchange=()=>{original=false;refresh()};
   }
+  const real=profiles.art.some(c=>c.lighting);
+  let sunlight=null,period=null,selectedPeriod=options.lighting;
+  if(real){
+    const line=document.createElement('label');
+    period=document.createElement('select');
+    period.id='lighting';period.setAttribute('aria-label','时段');
+    for(const [k,t] of [['day','白天'],['dusk','黄昏'],['night','入夜']])period.add(new Option(t,k));
+    period.onchange=()=>{selectedPeriod=period.value;refresh()};
+    line.append('时段',period);panel.append(line);
+  }
+  // Try a finish on a shared slot, then reuse the same mapping in a GLB.
+  // No extra passes or edits to the pack. Keep specialised surfaces intact.
+  let onPick,slotControl,pickedSlot;
+  const choices=new Map();
+  if(real){
+    slotControl=document.createElement('div');
+    const label=document.createElement('label'),pick=document.createElement('select');
+    const count=document.createElement('span'),save=document.createElement('button');
+    label.append(count,pick);
+    pick.id='surface';pick.setAttribute('aria-label','写实材质');
+    pick.add(new Option('沿用原稿',''));
+    pick.add(new Option('基础材质','base'));
+    for(const [k,entry] of Object.entries(forgeSurfaces))pick.add(new Option(entry.label,k));
+    save.textContent='保存时段与材质';
+    slotControl.append(label,save);
+    id('tip').append(slotControl);
+    onPick=slot=>{
+      pickedSlot=slot;
+      const bound=options.finishes?.[slot];
+      const initial=bound??slot;
+      slotControl.hidden=period.parentNode.hidden||!!selectors.render.value||
+        (bound!==undefined&&bound!=='base'&&!Object.hasOwn(forgeSurfaces,bound))||
+        ['lamp','windowLight'].includes(initial);
+      if(slotControl.hidden)return;
+      const n=renderables.reduce((v,m)=>v+(m.userData.items[0].row.material===slot?m.count:0),0);
+      count.textContent='整槽 '+pretty(n)+' 件';
+      pick.options[0].textContent='沿用'+(forgeSurfaces[initial]?.label??'原稿');
+      pick.value=choices.get(slot)??'';
+      pick.onchange=()=>{
+        if(pick.value)choices.set(slot,pick.value);
+        else choices.delete(slot);
+        if(options.reflectionProbe)sunlight.set(null);
+        refresh();
+      };
+    };
+    save.onclick=()=>{
+      const settings={...options,lighting:period.value,finishes:{...options.finishes,...Object.fromEntries(choices)}};
+      if(settings.vegetation)settings.vegetation={...settings.vegetation,art:profiles.art[selectors.art.value].id,render:''};
+      delete settings.prints;
+      saveViews(settings);
+    };
+  }
   const reset=document.createElement('button');
   panel.append(reset);
   function refresh(){
@@ -1276,7 +1361,24 @@ if(options.prints){
       coated ||= level!==0;
     }
     if(previous!==tuning.crownFinish.value)gl.shadowMap.needsUpdate=true;
-    const active=look.set(art,light);
+    const realistic=profiles.art[selectors.art.value]?.lighting;
+    if(period)period.parentNode.hidden=!realistic;
+    if(pickedSlot!==undefined&&!id('tip').hidden)onPick(pickedSlot);
+    if(!realistic)sunlight?.set(null);
+    const printed=look.set(realistic?null:art,light);
+    const active=printed||!!realistic;
+    if(realistic){
+      for(const mesh of renderables){
+        const slot=mesh.userData.items[0].row.material;
+        if(printed&&options.finishes?.[slot]!==undefined)continue;
+        const surface=choices.get(slot)??options.finishes?.[slot]??slot;
+        if(choices.has(slot)||Object.hasOwn(forgeSurfaces,surface))
+          applyCoating(mesh,surface,printed?mesh.material:originals.get(mesh));
+      }
+      sunlight??=forgeSkylight(T,{world,gl,camera,dome,sun,hemi,center,span,options,renderables});
+      period.value=selectedPeriod??realistic;
+      sunlight.set(period.value);
+    }
     for(const mesh of renderables){
       const mat=mesh.material;
       if(mat.userData.layered && !!mat.userData.coated!==coated){
@@ -1286,7 +1388,7 @@ if(options.prints){
     }
     cellSize=art?.print?.pixel??1;
     sizeTarget();
-    screenQuad.material=active?colorPass:finishing;
+    screenQuad.material=printed?colorPass:finishing;
     reset.setAttribute('aria-pressed',String(!active&&!coated));
     reset.textContent=active||coated?'看原稿':'恢复选择';
     reset.hidden=profiles.auto&&!active&&!coated&&!original&&!Object.values(last).some(Boolean);
@@ -1354,6 +1456,10 @@ if(options.prints){
     save.onclick=()=>{
       const settings={...options,vegetation:{}};
       delete settings.prints;
+      if(period&&!period.parentNode.hidden){
+        settings.lighting=period.value;
+        if(choices.size)settings.finishes={...options.finishes,...Object.fromEntries(choices)};
+      }
       if(!original)for(const [key,pick] of Object.entries(pins)){
         if(pick.value)settings.vegetation[key]=pick.value;
       }
@@ -1362,17 +1468,13 @@ if(options.prints){
         const card=profiles[key][selectors[key].value];
         if(profiles[key].length)settings.vegetation[key]=card?.id??'';
       }
-      const link=document.createElement('a');
-      link.href=URL.createObjectURL(new Blob([JSON.stringify(settings,null,2)],{type:'application/json'}));
-      link.download='views.json';
-      link.click();
-      setTimeout(()=>URL.revokeObjectURL(link.href),1000);
+      saveViews(settings);
     };
     box.append(clear,save);
     addEventListener('pointerdown',e=>{if(!panel.contains(e.target))menu.open=false});
     addEventListener('keydown',e=>{if(e.key==='Escape')menu.open=false});
   }
-  prints={refresh};
+  prints={refresh,onPick};
   refresh();
 }
 view(0);

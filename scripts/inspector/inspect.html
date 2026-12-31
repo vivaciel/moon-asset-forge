@@ -20,6 +20,9 @@ button[aria-pressed="true"]{background:#f2eada;color:#14242b}
 #tip button{display:block;font-size:12px;padding:3px 0 0;color:#ffde8b}
 #missing{color:#ffe09d;max-width:370px}
 #prints{position:fixed;display:flex;gap:14px;align-items:center;top:18px;right:20px;background:#141329e8;border-radius:14px;padding:7px 10px;box-shadow:0 4px 16px #15133225;font-size:13px}
+#tip label{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:8px 0}
+#surface{padding:5px 7px;border:0;color:#fff;background:#3f505b;border-radius:6px;max-width:100%}
+#prints label[hidden]{display:none}
 #prints label{display:flex;align-items:center;gap:6px;color:#f5e8d4}
 #prints select,#prints button{padding:7px 9px;border:none;font:inherit;border-radius:8px}
 #prints select{max-width:22vw;color:#fff;background:#393649}
@@ -40,7 +43,7 @@ body:has(#prints) #tip{top:86px}
 #prints details button:first-of-type{background:#405059;color:white;margin-right:10px}
 body:has(#prints details[open]) #tip{display:none}
 @media(max-width:880px){#prints details div{top:auto;bottom:calc(100% + 6px);right:50%;transform:translateX(50%);max-height:55vh}
-#prints:has(details){max-width:98vw;flex-wrap:wrap;justify-content:center;width:max-content}}
+#prints:has(details),#prints:has(#lighting){max-width:98vw;flex-wrap:wrap;justify-content:center;width:max-content}}
 </style>
 <aside><h1 id="title">MoonAssetForge</h1><div id="count">正在载入本地资源…</div><div id="metrics" hidden></div><div id="missing"></div></aside>
 <div id="tip" hidden><strong id="item"></strong><div id="desc"></div><button id="copy">复制精修模板</button><button id="copyShape" hidden>复制同形资产</button></div>

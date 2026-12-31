@@ -66,6 +66,21 @@ options(
       "command": ":embed --text -i $input -o $output --name embedded_shore",
     },
     {
+      "input": "../../scripts/inspector/pbr.mjs",
+      "output": "embedded_pbr.mbt",
+      "command": ":embed --text -i $input -o $output --name embedded_pbr",
+    },
+    {
+      "input": "../../scripts/inspector/pbr_finish.mjs",
+      "output": "embedded_pbr_finish.mbt",
+      "command": ":embed --text -i $input -o $output --name embedded_pbr_finish",
+    },
+    {
+      "input": "../../scripts/inspector/skylight.mjs",
+      "output": "embedded_skylight.mbt",
+      "command": ":embed --text -i $input -o $output --name embedded_skylight",
+    },
+    {
       "input": "../../scripts/inspector/print_look.mjs",
       "output": "embedded_look.mbt",
       "command": ":embed --text -i $input -o $output --name embedded_look",

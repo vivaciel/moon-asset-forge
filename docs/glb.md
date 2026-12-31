@@ -1,0 +1,44 @@
+# 把带材质的静态模型交给游戏引擎
+
+在完整项目里使用 Node.js 22+，导出只需 Node 自带模块。[网格包](pack.md)已有几何、层级与材质，无需重建或在引擎里逐件贴图。只有 OBJ 时，请从源配方重新 `pack`。用新文件名，保留原稿。
+
+```sh
+moon build --target native --debug
+forge=_build/native/debug/build/cmd/forge/forge.exe
+mkdir -p out
+"$forge" pack examples/luggage.json out/cases worlds/lacquer.json
+printf '%s\n' '{"finishes":{"paint":"chippedPaint","gold":"steel","hide":"fabric","jade":"glass"}}' > out/cases/views.json
+node scripts/glb/export.mjs out/cases/pack.json --views out/cases/views.json -o out/cases.glb
+```
+
+已有交互预览就沿用它的 `views.json`。材质名是 `steel` 等[写实表面名](../scripts/inspector/pbr.mjs)时可省略 `--views`。显式 `finishes` 优先，单独给某个名字填 `"base"` 可恢复该材质的原始粗糙度和金属度。命令返回文件大小、节点、网格、材质、贴图数量和警告。
+
+- 每次读一个 pack 或分区包。保留局部变换、米制、父子关系、实例名、种子和资产 ID。分区包另加区变换根。缺失原型、外部模型引用或循环层级会中止。相同网格和材质共用一份 glTF mesh，目标引擎的批处理需要另设。
+- 普通材质保留底色、粗糙度、金属度和顶点色。写实材质改用与交互预览同源的 256×256 贴图。颜色转线性后相乘。嵌入颜色、切线空间法线、遮蔽/粗糙度/金属度三张 PNG。旧漆的单色顶点与底色合并到漆面贴图上，让缺口露出灰水泥。多色网格或超过 16 种独立漆色后，缺口也会随底色着色，命令会提示。
+- 按模型局部米制与面朝向生成盒投影 UV，再拆分接缝并写出切线。实例缩放会缩放纹理，曲面与斜角可能显出接缝，细节分辨率和重复图案需要在游戏距离复核。
+- 只交付静态资产。预览的灯光、天空、反射算法、发光窗、风、水流、LOD 和画风不会写入 GLB。对应的旧特效材质按 pack 基础参数保存。宿主要布置自己的灯光和反射环境，尤其要复核金属和玻璃。没有生成角色、蒙皮、骨骼动画或物理碰撞。
+
+## 实机复核
+
+`node scripts/glb/export_test.mjs` 检查双砖与旅行箱的层级、复用、颜色、贴图通道和错误路径。可选浏览器探针需要本地安装 playcanvas、playwright-core 与 Chrome。按实际路径设置 NODE_PATH 和 CHROME。传入机位文件时使用 `views` 的第一项，省略或给 `-` 则自动取景。末尾可加新 PNG 文件名。
+
+```sh
+node scripts/glb/playcanvas_probe.cjs out/cases.glb - out/cases-playcanvas.png
+```
+
+本地以 PlayCanvas 2.25.0、Chrome 159 和 WebGL 2 实际加载旅行箱 64 个可绘制实例、17 个网格和 13 张贴图。Khronos glTF Validator 2.0.0-dev.3.10 校验该文件及无贴图小院均为 0 错误、0 警告。探针只用一个方向光和环境色，固定 1280×720，预热 15 帧后统计 90 次浏览器帧间隔和末帧绘制次数。保留层级的小院实测 1,771 次绘制。反射环境、动态阴影、角色开销、设备帧率与正式场景仍需单测。
+
+### 重复建筑较多时
+
+对同一个文件和机位再执行一次 `BATCH_METRES=32 node scripts/glb/playcanvas_probe.cjs out/cases.glb`，比较 `calls`。这会在 PlayCanvas 中把相邻、材质兼容的静态物件合并绘制，GLB 原件保留。数值是批次包围盒的最大边长（米），按场景调整；常规导入默认不开。整组可见时可能会把屏幕外的部分也提交，注意检查内存、加载时间和实际帧耗时。
+
+游戏中已加载资产时可以复用以下部分。示例假设整份文件只放静止建筑。需要单独移动或换材质的门、角色和开关灯应留在组外。
+
+```js
+const root = asset.resource.instantiateRenderEntity()
+app.root.addChild(root)
+const group = app.batcher.addGroup('static', false, 32)
+for (const component of root.findComponents('render')) {
+  component.batchGroupId = group.id
+}
+```
