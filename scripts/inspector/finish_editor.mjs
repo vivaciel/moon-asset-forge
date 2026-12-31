@@ -34,6 +34,8 @@ function finishEditor({panel,options,meshes,choices,refresh,save}){
       <label>斑点多少<input id="finish-spots" aria-label="斑点多少" type="range" min="0" max="100" step="1"><output for="finish-spots"></output></label>
       <label title="增强近看的金属擦痕和墙面肌理">近景纹理<input id="finish-detail" aria-label="近景纹理" type="range" min="0" max="100" step="1"><output for="finish-detail"></output></label>
       <label title="0% 沿用原表面。增强反射清晰度，保留锈斑和漆层">金属光泽<input id="finish-gloss" aria-label="金属光泽" type="range" min="0" max="100" step="1"><output for="finish-gloss"></output></label>
+      <label title="正视时的透光量。斜看仍有反射">玻璃透光<input id="finish-transmission" aria-label="玻璃透光" type="range" min="0" max="100" step="1"><output for="finish-transmission"></output></label>
+      <label title="调节灯带与附近受光内饰的亮度">灯带亮度<input id="finish-power" aria-label="灯带亮度" type="range" min="0" max="100" step="1"><output for="finish-power"></output></label>
     </div>
     <label hidden>楼间差异<input id="finish-facades" aria-label="全场楼间差异" type="range" min="0" max="100" step="1"><output for="finish-facades"></output></label>
     <div id="finish-info"></div>
@@ -43,7 +45,8 @@ function finishEditor({panel,options,meshes,choices,refresh,save}){
   const range=id('finish-slot'),pick=id('surface'),dials=id('finish-dials');
   const hints={chippedPaint:'漆面褪色 · 露底',concrete:'水泥风化 · 斑驳',wetConcrete:'表面磨耗 · 水渍',
     sheetMetal:'裸板 · 提高光泽可收窄亮带',paintedMetal:'漆面反光 · 斑点露铁',oxidizedSteel:'钢面反光 · 锈斑保持哑光',
-    steel:'镀锌层 · 晶粒反光与锈斑',glass:'玻璃雾化 · 水迹',fabric:'织物褪色 · 污渍',
+    steel:'镀锌层 · 晶粒反光与锈斑',glass:'不透明幕墙 · 水迹',
+    clearGlass:'透过真实开口看内景 · 斜看反光',interior:'接收附近室内灯带的光',lightStrip:'照亮附近的受光内饰 · 随时段变化',fabric:'织物褪色 · 污渍',
     rubber:'橡胶磨损 · 擦痕',apartments:'外墙风化 · 污渍',curtainWall:'玻璃老化 · 污迹'};
   range.add(new Option('整场默认',''));
   for(const [k,n] of counts)range.add(new Option(k+' · 整槽 '+pretty(n)+' 件',k));
@@ -51,7 +54,7 @@ function finishEditor({panel,options,meshes,choices,refresh,save}){
   pick.add(new Option('基础材质','base'));
   for(const [k,entry] of Object.entries(forgeSurfaces))pick.add(new Option(entry.label,k));
   let active=false,slot,dragging=false,timer;
-  const axes={age:'做旧',spots:'斑点',detail:'纹理',gloss:'光泽'};
+  const axes={age:'做旧',spots:'斑点',detail:'纹理',gloss:'光泽',transmission:'透光',power:'亮度'};
   const review=id('finish-review'),list=id('finish-list'),facades=id('finish-facades');
   const label=k=>Object.hasOwn(forgeSurfaces,k)?forgeSurfaces[k].label:k==='default'?'默认':k;
   let picked,scope,reviewed;
@@ -121,22 +124,25 @@ function finishEditor({panel,options,meshes,choices,refresh,save}){
     const value=old?{age:resolved,spots:finishDefaults.spots}:resolved;
     const pins=wear?.slots&&Object.hasOwn(wear.slots,slot)&&!global?wear.slots[slot]:null;
     // An unassigned slot can still have individually coated parts.
-    let overrides=0,coated=false,textured=false,metal=false;
+    let overrides=0,coated=false;
+    const visible=new Set([name]);
     if(!scope&&!global&&options.finishPaths){
       for(const path of Object.keys(options.finishPaths)){
         if(byPath.get(path)?.slot!==slot)continue;
         overrides++;
         if(Object.hasOwn(forgeSurfaces,options.finishPaths[path]))coated=true;
-        if(forgeSurfaces[options.finishPaths[path]]?.detail)textured=true;
-        if(forgeSurfaces[options.finishPaths[path]]?.gloss)metal=true;
+        visible.add(options.finishPaths[path]);
       }
     }
     dials.hidden=!!scope||(!global&&!coated&&!Object.hasOwn(forgeSurfaces,name));
-    id('finish-gloss').parentNode.hidden=!global&&!metal&&!forgeSurfaces[name]?.gloss;
-    id('finish-detail').parentNode.hidden=!global&&!textured&&!forgeSurfaces[name]?.detail;
+    const defaults={transmission:forgeSurfaces.clearGlass.transmission,power:forgeSurfaces.lightStrip.power};
+    for(const key of ['detail','gloss','transmission','power']){
+      const supported=[...visible].some(k=>forgeSurfaces[k]?.[key]!==undefined);
+      id('finish-'+key).parentNode.hidden=global?key in defaults:!supported;
+    }
     for(const key of Object.keys(axes)){
       const input=id('finish-'+key);
-      input.value=Math.round((value[key]??0)*100);
+      input.value=Math.round((value[key]??defaults[key]??0)*100);
       input.nextElementSibling.value=input.value+'%';
       input.closest('label').classList.toggle('pinned',!!pins&&key in pins);
     }
@@ -147,7 +153,7 @@ function finishEditor({panel,options,meshes,choices,refresh,save}){
       (old?'原版纹理 · 拖动启用新设置':desc)+(global?'':'　·　'+inheritance);
     if(overrides)id('finish-info').textContent+=' '+overrides+' 件另选了表面。';
     if(scope)id('finish-info').textContent=(mixed?'多种表面。':scope.suggested?'建议试 '+label(scope.suggested)+'。':'')+
-      '只换表面，纹理与做旧随 '+slot+' 整槽。';
+      '单件只换表面。选「'+slot+' · 整槽」再调参数。';
     if(!facades.parentNode.hidden)id('finish-info').textContent+=' 楼间差异影响全场住宅和塔楼。';
     id('finish-inherit').hidden=!!scope||!pins;
     id('finish-undo').disabled=!undo.length;
@@ -338,7 +344,7 @@ function pathBatches(meshes,originals,eligible){
           // Only delete this batch's private instanced attribute.
           const geo=part.geometry;
           geo.index=null;
-          geo.attributes=geo.attributes.finishShift?{finishShift:geo.attributes.finishShift}:{};
+          geo.attributes=Object.fromEntries(Object.entries(geo.attributes).filter(([,a])=>a.isInstancedBufferAttribute));
           geo.dispose();
         }
         split.delete(mesh);
@@ -355,10 +361,11 @@ function pathBatches(meshes,originals,eligible){
         const g=mesh.geometry,view=new T.BufferGeometry();
         Object.assign(view,{attributes:{...g.attributes},index:g.index,drawRange:g.drawRange,
           boundingBox:g.boundingBox,boundingSphere:g.boundingSphere,userData:g.userData});
-        delete view.attributes.finishShift;
+        for(const key of ['finishShift','stripA','stripB','stripRGB'])delete view.attributes[key];
         const part=new T.InstancedMesh(view,originals.get(mesh),items.length);
         part.userData={...mesh.userData,items,override:name,baseBatch:mesh};
-        part.castShadow=mesh.castShadow;
+        part.userData.clearPane=false;
+        part.castShadow=mesh.userData.clearPane||mesh.castShadow;
         part.receiveShadow=mesh.receiveShadow;
         items.forEach((item,i)=>part.setMatrixAt(i,item.pose));
         originals.set(part,originals.get(mesh));

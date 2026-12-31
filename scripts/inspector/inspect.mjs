@@ -934,7 +934,7 @@ function applyCoating(mesh,choice,source=originals.get(mesh)){
   const wear=resolveWeathering(options.weathering,slot),edit=typeof wear==='object';
   if(edit)mesh.renderOrder=finishOrder.get(originals.get(mesh));
   let g=mesh.geometry;
-  if(wear&&['concrete','chippedPaint','steel','sheetMetal','paintedMetal'].includes(choice)&&!g.hasAttribute('surfaceSize')){
+  if((choice==='clearGlass'||wear&&['concrete','chippedPaint','steel','sheetMetal','paintedMetal'].includes(choice))&&!g.hasAttribute('surfaceSize')){
     // One constant per prototype, repeated across vertices to keep batches
     // sharing a single material. Pack positions are local to each instance.
     const size=g.boundingBox.getSize(v()),origin=g.boundingBox.getCenter(v());
@@ -948,7 +948,7 @@ function applyCoating(mesh,choice,source=originals.get(mesh)){
     }
     g.setAttribute('surfaceSize',dims);g.setAttribute('surfaceLocal',local);
   }
-  if(edit&&!forgeSurfaces[choice].bays&&choice!=='wetConcrete'&&!g.hasAttribute('finishShift')){
+  if((edit||choice==='interior')&&!forgeSurfaces[choice].bays&&choice!=='wetConcrete'&&!g.hasAttribute('finishShift')){
     // Only the per-instance offsets belong to this batch. Reuse the original
     // position, colour, index, draw range and bounds even across slot names.
     const view=mesh.userData.baseBatch?g:new T.BufferGeometry();
@@ -961,6 +961,8 @@ function applyCoating(mesh,choice,source=originals.get(mesh)){
   }
   const saved=resolveWeathering(initialWear,slot);
   const live=edit&&(wear.age!==saved.age||wear.spots!==saved.spots||
+    (choice==='clearGlass'&&wear.transmission!==saved.transmission)||
+    (choice==='lightStrip'&&wear.power!==saved.power)||
     (forgeSurfaces[choice].gloss&&wear.gloss!==saved.gloss)||
     (forgeSurfaces[choice].detail&&wear.detail!==saved.detail));
   const key=source.uuid+'/'+choice+'/'+(edit?(live?'edit':'saved'):wear);
@@ -975,8 +977,27 @@ function applyCoating(mesh,choice,source=originals.get(mesh)){
 if(paint)for(const mesh of renderables){
   originals.set(mesh,mesh.material);
   const slot=mesh.userData.items[0].row.material;
-  if(Object.hasOwn(forgeSurfaces,options.finishes?.[slot]))applyCoating(mesh,options.finishes[slot]);
+  // The print pipeline takes opaque bases. Apply transmissive panes and
+  // their local lighting only after the real look has been selected.
+  const surface=options.finishes?.[slot];
+  if(options.prints&&['clearGlass','lightStrip','interior'].includes(surface))continue;
+  if(Object.hasOwn(forgeSurfaces,surface))applyCoating(mesh,surface);
 }
+function syncInteriors(){
+  let inside=false;
+  for(const mesh of renderables){
+    const finish=mesh.material.userData.finish;
+    inside ||= finish==='interior';
+    const clear=finish==='clearGlass';
+    if(clear!==!!mesh.userData.clearPane){
+      mesh.userData.clearPane=clear;
+      mesh.castShadow=!clear;
+      gl.shadowMap.needsUpdate=true;
+    }
+  }
+  if(inside)bindInteriorLights(T,renderables);
+}
+if(paint)syncInteriors();
 /* SHORE */
 if(typeof shoreField!=='undefined')shore=shoreField(T,renderables,options.flow);
 /* WIND */
@@ -1560,7 +1581,12 @@ if(options.prints){
       return ['windowLight','apartments','curtainWall'].includes(m.userData.override??choices.get(slot)??options.finishes?.[slot]??slot);
     });
     uniforms.haze.value=realistic&&options.fog!==false?(options.hazeDistance??0):0;
-    if(!realistic)sunlight?.set(null);
+    if(!realistic){
+      sunlight?.set(null);
+      for(const mesh of renderables)if(mesh.userData.clearPane){
+        mesh.castShadow=true;mesh.userData.clearPane=false;gl.shadowMap.needsUpdate=true;
+      }
+    }
     const printed=look.set(realistic?null:art,light);
     const active=printed||!!realistic;
     if(editor)for(const mesh of renderables)mesh.renderOrder=0;
@@ -1574,6 +1600,7 @@ if(options.prints){
         if(override||choices.has(slot)||Object.hasOwn(forgeSurfaces,surface))
           applyCoating(mesh,surface,printed?mesh.material:originals.get(mesh));
       }
+      syncInteriors();
       sunlight??=forgeSkylight(T,{world,gl,camera,dome,sun,hemi,center,span,options,renderables,lod});
       period.value=selectedPeriod??realistic;
       sunlight.set(period.value);

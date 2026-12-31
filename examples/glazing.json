@@ -1,0 +1,14 @@
+{
+  "format":1, "seed":31,
+  "assets":[
+    {"id":"case","source":"forge/glazing@1","params":{"width":2.4,"height":2.1,"depth":0.7,"columns":2,"transom":0.19,"shelves":1,"sill":0.13,"color":[98,81,63]}},
+    {"id":"plinth","source":"forge/block@1","params":{"size":[2.8,0.3,1.2],"color":[86,82,77]}},
+    {"id":"vase","source":"forge/lathe@1.0.0","params":{"height":0.56,"radius":0.17,"bore":0.17,"color":[79,158,156],"profile":[[0,0.64,0],[0.28,1,0],[0.68,0.85,0],[0.84,0.32,0],[1,0.36,0.4]]}}
+  ],
+  "scene":[
+    {"id":"台","asset":"plinth"},
+    {"id":"窗","asset":"case","at":"台.top","pitch":90,"pin":"front"},
+    {"id":"瓶","asset":"vase","at":"窗.deck","position":[-0.63,0,0.1]},
+    {"id":"瓶二","asset":"vase","at":"窗.shelf1","position":[0.52,0,0.04]}
+  ]
+}

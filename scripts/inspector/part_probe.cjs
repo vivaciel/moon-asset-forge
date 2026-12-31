@@ -99,8 +99,76 @@ const assert=require('node:assert/strict');
     assert.equal((await settings()).weathering.slots.default.age,.91);
     await page.click('#finish-undo');
     assert(fresh===await shot());
+    // A clear pane and a receiver can both be split off a shared box.
+    await edit({finishPaths:{窗框1:'clearGlass',窗框2:'interior',外墙:'lightStrip'}});
+    assert(await page.isVisible('#finish-transmission'));
+    assert(await page.isVisible('#finish-power'));
+    const mixed=await shot();
+    await page.locator('#finish-transmission').fill('0');
+    assert(mixed!==await shot());
+    await page.click('#finish-undo');
+    assert(mixed===await shot());
+    async function display(name,config,file='examples/glazing.json'){
+      const output=join(dir,name);
+      execFileSync('_build/native/debug/build/cmd/forge/forge.exe',[
+        'pack',file,output,'worlds/glazing.json','--art','real@1',
+        '--views',save(name+'.json',config)]);
+      await page.goto(pathToFileURL(join(output,'preview.html')).href);
+      await page.waitForFunction(()=>!!window.inspectPack);
+    }
+    await display('case',{lighting:'night',views:[{name:'展柜',eye:[1.65,1.52,3.65],
+      target:[0,1.28,0],fov:41,near:.04}],fixedViews:true,weathering:{age:.2,spots:.1},
+      finishes:{clearGlass:'clearGlass'}});
+    const light=await shot();
+    const sampleWall=()=>page.evaluate(()=>{
+      const canvas=document.querySelector('canvas'),gl=canvas.getContext('webgl2');
+      const pixels=new Uint8Array(4);
+      window.inspectPack.draw();
+      // Interior back panel, away from the luminous strip and frame.
+      gl.readPixels(Math.round(.39*canvas.width),Math.round(.60*canvas.height),1,1,
+        gl.RGBA,gl.UNSIGNED_BYTE,pixels);
+      return pixels[0];
+    });
+    const wall=await sampleWall();
+    await page.click('#edit-materials');
+    await page.selectOption('#finish-slot','lightStrip');
+    assert(!await page.isVisible('#finish-transmission'));
+    await page.locator('#finish-power').fill('0');
+    assert((await sampleWall())+20<wall,'strip must light the lining');
+    await page.click('#finish-undo');
+    assert(light===await shot());
+    await page.selectOption('#finish-slot','clearGlass');
+    assert(!await page.isVisible('#finish-power'));
+    await page.locator('#finish-transmission').fill('12');
+    const tinted=await shot();
+    assert(tinted!==light);
+    const saved=await settings();
+    assert.equal(saved.weathering.slots.clearGlass.transmission,.12);
+    await edit({weathering:{power:2}});
+    assert.match(await page.innerText('#finish-message'),/weathering.power/);
+    assert(tinted===await shot());
+    await display('saved',saved);
+    assert(tinted===await shot());
+    await page.click('#prints>button');
+    await page.click('#prints>button');
+    assert(tinted===await shot());
+    // Reuse the same exhibit placements in a taller case on a higher base.
+    const taller=JSON.parse(fs.readFileSync('examples/glazing.json'));
+    taller.assets.find(a=>a.id==='case').params.height+=.4;
+    taller.assets.find(a=>a.id==='plinth').params.size[1]+=.1;
+    await display('taller',saved,save('resized.json',taller));
+    const exhibits=name=>JSON.parse(fs.readFileSync(join(dir,name,'pack.json')))
+      .instances.filter(row=>['瓶','瓶二'].includes(row.id));
+    const initial=exhibits('case'),resized=exhibits('taller');
+    assert.equal(resized.length,2);
+    for(const row of resized){
+      const before=initial.find(r=>r.id===row.id);
+      assert.deepEqual(row.rotation,[0,0,0,1]);
+      assert.equal(row.seed,before.seed);
+      assert(Math.abs(row.position[1]-before.position[1]-(row.id==='瓶'?.1:.3))<1e-8);
+    }
     assert.deepEqual(errors,[]);
-    console.log('OK  pair gap and depth, isolated finish, pending group, undo, reload and shared geometry');
+    console.log('OK  pair gap and depth, isolated finish, pending group, undo, reload, shared geometry, clear panes and local strip illumination');
   }finally{
     await browser.close();
     fs.rmSync(dir,{recursive:true,force:true});

@@ -123,20 +123,21 @@ def validate_weathering(value):
     def unit(n, path):
         if type(n) not in (int,float) or not 0 <= n <= 1:
             raise ValueError(f"{path} needs a number between 0 and 1")
+    axes = ("age", "spots", "detail", "gloss", "transmission", "power")
     def fields(obj, path, root=False):
         if not isinstance(obj, dict):
             raise ValueError(f"{path} needs an object")
         for k, v in obj.items():
             if root and k == "slots":
                 continue
-            if k not in ("age", "spots", "detail", "gloss") and not (root and k == "legacy"):
+            if k not in axes and not (root and k == "legacy"):
                 raise ValueError(f"{path}.{k} unknown setting")
             unit(v, f"{path}.{k}")
     if not isinstance(value, dict):
         return unit(value, "weathering")
     fields(value, "weathering", True)
-    if "legacy" in value and any(k in value for k in ("age", "spots", "detail", "gloss")):
-        raise ValueError("weathering.legacy conflicts with scene age, spots, detail or gloss")
+    if "legacy" in value and any(k in value for k in axes):
+        raise ValueError("weathering.legacy conflicts with scene finish controls")
     slots = value.get("slots", {})
     if not isinstance(slots, dict):
         raise ValueError("weathering.slots needs an object")
@@ -148,7 +149,7 @@ def validate_weathering(value):
 
 REAL_SURFACES = ("concrete", "wetConcrete", "chippedPaint", "steel", "sheetMetal",
                  "paintedMetal", "oxidizedSteel", "fabric", "glass", "rubber",
-                 "apartments", "curtainWall")
+                 "apartments", "curtainWall", "clearGlass", "interior", "lightStrip")
 
 
 def validate_finish_edits(options):
@@ -269,7 +270,7 @@ def bundle(inputs, options, engine, *, branches=None):
         validate_lighting(options)
         js = js.replace("/* SKYLIGHT */", (HERE/"skylight.mjs").read_text(encoding="utf-8"))
     if real or any(f in REAL_SURFACES for f in finishes.values()):
-        modules = ["finish_options.mjs", "pbr.mjs", "pbr_finish.mjs"]
+        modules = ["finish_options.mjs", "pbr.mjs", "pbr_finish.mjs", "interior.mjs"]
         if real:
             modules.append("finish_editor.mjs")
         js = js.replace("/* COATINGS */", "\n".join((HERE/name).read_text(encoding="utf-8")

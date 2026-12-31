@@ -119,7 +119,7 @@ for(const [id,baseline] of Object.entries(tiles)){
   const both=makeSurfaceMaps(id,256,{age:1,spots:1});
   const sample=makeSurfaceMaps(id,256,tune);
   assert.deepEqual(sample,makeSurfaceMaps(id,256,tune));
-  originalMaps.update(sample.color).update(sample.orm).update(sample.normal);
+  if(!['clearGlass','interior','lightStrip'].includes(id))originalMaps.update(sample.color).update(sample.orm).update(sample.normal);
   assert.deepEqual(sample,makeSurfaceMaps(id,256,{...tune,detail:0}));
   for(const tile of [fresh,aged,spotted,both,sample]){
     for(const map of Object.values(tile))for(const axis of [1,256])checkSeams(map,256,axis,id);

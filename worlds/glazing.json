@@ -1,0 +1,11 @@
+{
+  "materials": {
+    "sheetMetal": {}, "rubber": {}, "clearGlass": {}, "interior": {}, "lightStrip": {}
+  },
+  "assets": {"vase":{"material":"interior"}},
+  "slots": {
+    "frame": {"material":"sheetMetal"}, "bar": {"material":"sheetMetal"},
+    "seal": {"material":"rubber"}, "pane": {"material":"clearGlass"},
+    "lining": {"material":"interior"}, "strip": {"material":"lightStrip"}
+  }
+}

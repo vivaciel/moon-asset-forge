@@ -12,7 +12,7 @@ export function validateWeathering(value){
     if(!object(v))throw TypeError(path+' 需要对象');
     for(const [k,n] of Object.entries(v)){
       if(global&&k==='slots')continue;
-      if(k!=='detail'&&k!=='gloss'&&!Object.hasOwn(finishDefaults,k)&&!(global&&k==='legacy'))
+      if(!['detail','gloss','transmission','power'].includes(k)&&!Object.hasOwn(finishDefaults,k)&&!(global&&k==='legacy'))
         throw TypeError(path+'.'+k+' 未知设置');
       unit(n,path+'.'+k);
     }
@@ -20,8 +20,8 @@ export function validateWeathering(value){
   if(value===undefined)return;
   if(typeof value==='number')return unit(value,'weathering');
   fields(value,'weathering',true);
-  if('legacy' in value&&('age' in value||'spots' in value||'detail' in value||'gloss' in value))
-    throw TypeError('weathering.legacy 与整场 age、spots、detail、gloss 不能同时使用');
+  if('legacy' in value&&Object.keys(value).some(k=>k!=='slots'&&k!=='legacy'))
+    throw TypeError('weathering.legacy 与整场材质设置不能同时使用');
   if('slots' in value){
     if(!object(value.slots))throw TypeError('weathering.slots 需要对象');
     for(const [slot,v] of Object.entries(value.slots)){
@@ -36,7 +36,10 @@ export function resolveWeathering(value=0,slot){
   const override=slot!==undefined&&value.slots&&Object.hasOwn(value.slots,slot)?value.slots[slot]:null;
   if(!override&&value.legacy!==undefined)return value.legacy;
   const detail=override?.detail??value.detail, gloss=override?.gloss??value.gloss;
+  const transmission=override?.transmission??value.transmission, power=override?.power??value.power;
   return {
+    ...(transmission===undefined?{}:{transmission}),
+    ...(power===undefined?{}:{power}),
     ...(detail?{detail}:{}),
     ...(gloss?{gloss}:{}),
     age:override?.age??value.age??value.legacy??finishDefaults.age,

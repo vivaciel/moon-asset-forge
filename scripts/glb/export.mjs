@@ -139,7 +139,7 @@ function assemble(path,views) {
       }
       if(!tint) warnings.add(slot+' 多色顶点或超过 16 种漆色，裸露处也随底色着色');
     }
-    const key=JSON.stringify([slot,id,tint]);
+    const key=JSON.stringify([slot,id,tint,id==='lightStrip'?solid:null]);
     if(mats.has(key))return mats.get(key);
     const pbr={baseColorFactor:[...(tint?[1,1,1]:factor),1],roughnessFactor:info.roughness,metallicFactor:info.metallic};
     const entry={name:slot,pbrMetallicRoughness:pbr};
@@ -158,6 +158,15 @@ function assemble(path,views) {
       pbr.metallicRoughnessTexture=entry.occlusionTexture=tex.orm;
       entry.normalTexture=tex.normal;
       entry.extras={forgeSurface:id};
+      if(id==='clearGlass'){
+        entry.alphaMode='BLEND';
+        pbr.baseColorFactor[3]=1-.935*(wear.transmission??forgeSurfaces.clearGlass.transmission);
+      }
+      if(id==='lightStrip'){
+        const power=wear.power??forgeSurfaces.lightStrip.power;
+        entry.emissiveFactor=(solid??[1,1,1]).map((c,i)=>linear(c)*factor[i]*power);
+        warnings.add('室内灯带保留自发光，内饰的局部照明请在目标引擎中设置');
+      }
     }
     const result={index:scene.materials.push(entry)-1,baked:!!tint};
     mats.set(key,result);

@@ -13,6 +13,9 @@ export const forgeSurfaces = Object.freeze({
   rubber:       {label:'橡胶',     meters:.16},
   apartments:   {label:'住宅外墙', meters:12,  detail:true,bays:4},
   curtainWall:  {label:'玻璃塔楼', meters:14.4, bays:8},
+  clearGlass:   {label:'透光玻璃', meters:2, transmission:.76},
+  interior:     {label:'受光内饰', meters:1},
+  lightStrip:   {label:'室内灯带', meters:1, power:.72},
 });
 
 // RGBA8, first row at v=0 (bottom). Multiply the sRGB colour map in linear
@@ -28,17 +31,15 @@ export function makeSurfaceMaps(id, size=256, weathering=0) {
   // editable variant, age changes the finish and spots changes local damage.
   const edit=typeof weathering==='object'&&weathering!==null;
   const unit=x=>Number.isFinite(x)&&x>=0&&x<=1;
-  const hasDetail=edit&&Object.hasOwn(weathering,'detail');
+  const allowed=['age','spots','detail','gloss','transmission','power'];
   const hasGloss=edit&&Object.hasOwn(weathering,'gloss');
-  if(edit?(Array.isArray(weathering)||Object.keys(weathering).length!==2+Number(hasDetail)+Number(hasGloss)||
-    !Object.hasOwn(weathering,'age')||!Object.hasOwn(weathering,'spots')||
-    (hasGloss&&!unit(weathering.gloss))||
-    !unit(weathering.age)||!unit(weathering.spots)||(hasDetail&&!unit(weathering.detail))):!unit(weathering))
-    throw new RangeError('weathering expects a number or {age, spots, detail?, gloss?} from 0 to 1');
+  if(edit?(Array.isArray(weathering)||!Object.hasOwn(weathering,'age')||!Object.hasOwn(weathering,'spots')||
+    Object.entries(weathering).some(([key,value])=>!allowed.includes(key)||!unit(value))):!unit(weathering))
+    throw new RangeError('weathering expects a number or age, spots and optional finish controls from 0 to 1');
   // The three newer metals read the same starting values that the editor
   // shows when opening a numeric recipe. The first nine keep their v1 path.
   const years=edit?weathering.age:weathering, spots=edit?weathering.spots:.35;
-  const detail=hasDetail?weathering.detail:0;
+  const detail=edit?weathering.detail??0:0;
   const gloss=hasGloss&&forgeSurfaces[id].gloss?weathering.gloss:0;
   const facade=edit&&forgeSurfaces[id].bays;
   const count=size*size, color=new Uint8Array(4*count), normal=new Uint8Array(4*count),
@@ -272,6 +273,15 @@ export function makeSurfaceMaps(id, size=256, weathering=0) {
     pixel(i,l-.084,l,l+.012,2.7*pane+.03*trail,.081+.015*trail+.117*dust);
   }
 
+  // Fine matte liner or opal diffuser. Light is evaluated in world space,
+  // independent of these maps and the local UV phase of an instance.
+  function liner(i,u,v,fine){
+    const mottling=grain(u,v,311,9),dust=spots*ramp(.12,.72,grain(u,v,312,24,5)+.26*fine);
+    const c=.969+.012*mottling+.013*fine-.11*years-.096*dust;
+    pixel(i,c,c-.02*years,c-.04*years,.016*fine,
+      (id==='lightStrip'?.34:.62)+.12*years+.073*dust+.024*fine);
+  }
+
   function fabric(i,u,v,fine){
     // Two over, two under. The phase shifts by one yarn for each row.
     const n=40,x=u*n+.09*grain(u,v,71,6),y=v*n+.085*grain(u,v,72,7);
@@ -370,7 +380,7 @@ export function makeSurfaceMaps(id, size=256, weathering=0) {
   }
 
   const sample=({concrete:slab,wetConcrete:slab,chippedPaint:paint,paintedMetal:paint,
-    steel,sheetMetal,oxidizedSteel,glass,fabric,rubber,apartments:wall,curtainWall:wall})[id];
+    steel,sheetMetal,oxidizedSteel,glass,clearGlass:glass,interior:liner,lightStrip:liner,fabric,rubber,apartments:wall,curtainWall:wall})[id];
   const metal=detail&&['sheetMetal','paintedMetal','steel','oxidizedSteel'].includes(id);
   for(let y=0;y<size;y++)for(let x=0;x<size;x++){
     const u=(x+.5)/size,v=(y+.5)/size;

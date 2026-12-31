@@ -177,6 +177,7 @@ pub fn catalog() -> @forge.Catalog raise {
   })
   register_block(book)
   register_bevel(book)
+  register_glazing(book)
   register_sweep(book)
   register_surface(book)
   register_rules(book)

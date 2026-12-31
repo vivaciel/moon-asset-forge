@@ -23,6 +23,9 @@ function forgeCoatings(T,renderer,period,density,variation={value:0}){
     if(!Object.hasOwn(forgeSurfaces,name))return {material:source};
     const m=source.clone(), wet=name==='wetConcrete';
     const edit=typeof weathering==='object';
+    const control={value:0};
+    m.userData.finish=name;
+    if(name==='clearGlass'){m.transparent=true;m.depthWrite=false}
     const wall=forgeSurfaces[name].bays, tower=name==='curtainWall';
     const worn=(edit||weathering>0)&&['steel','concrete','chippedPaint','sheetMetal','paintedMetal'].includes(name);
     const shift=edit&&!wall&&!wet;
@@ -33,6 +36,8 @@ function forgeCoatings(T,renderer,period,density,variation={value:0}){
     // maps and release old GPU textures when the last slot lets go of them.
     let current;
     function update(next){
+      if(name==='clearGlass')control.value=next.transmission??forgeSurfaces[name].transmission;
+      if(name==='lightStrip')m.userData.stripPower=control.value=next.power??forgeSurfaces[name].power;
       const detail=edit&&forgeSurfaces[name].detail?next.detail??0:0;
       gloss.value=edit&&forgeSurfaces[name].gloss?next.gloss??0:0;
       const key=name+JSON.stringify(edit?[next.age,next.spots,detail,gloss.value]:next);
@@ -321,6 +326,7 @@ function forgeCoatings(T,renderer,period,density,variation={value:0}){
           #endif
         }
       `);
+      if(['clearGlass','interior','lightStrip'].includes(name))interiorShader(shader,name,control);
       if(name==='glass')shader.fragmentShader=shader.fragmentShader.replace('#include <emissivemap_fragment>',`
         #include <emissivemap_fragment>
         // A darker backing at normal incidence, a thin reflected sky
