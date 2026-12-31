@@ -224,9 +224,30 @@ function leafEdges(mesh,anchors){
   mesh.setIndex(faces);
   mesh.setAttribute('brush',new T.BufferAttribute(corners,3));
 }
-function geometry(key,kind,staggered,coveredRock){
+// Use the tile's road cells, not the palette. Rim values are shared over
+// welded corners, including at clipped triangles on the edge of a zone.
+function pathMask(tile,xyz,indices,joins){
+  const mask=new T.BufferAttribute(new Float32Array(xyz.count),1);
+  if(!tile?.roads?.length)return mask;
+  const paths=new Set(tile.roads),nx=tile.heights[0].length-1;
+  const cell=(n,[size,step,start])=>Math.floor((n/3+size*.5+start)/step);
+  for(let i=0;i<indices.length;i+=3){
+    const a=indices[i],b=indices[i+1],c=indices[i+2];
+    const x=cell(xyz.getX(a)+xyz.getX(b)+xyz.getX(c),tile.x);
+    const z=cell(xyz.getZ(a)+xyz.getZ(b)+xyz.getZ(c),tile.z);
+    if(paths.has(z*nx+x)){
+      mask.setX(a,1);mask.setX(b,1);mask.setX(c,1);
+    }
+  }
+  for(const ids of joins.values()){
+    const weight=ids.reduce((sum,i)=>sum+mask.getX(i),0)/ids.length;
+    for(const i of ids)mask.setX(i,weight);
+  }
+  return mask;
+}
+function geometry(key,kind,staggered,coveredRock,tile){
   const variant=staggered ? tieredTree+'/'+key :
-    coveredRock ? 'covered-rock/'+key :
+    coveredRock ? 'covered-rock/'+key : tile ? 'verge/'+key :
     ['ground','canopy','foliage','grove','meadow','rock'].includes(kind) ? kind+'/'+key : key;
   if(prototypes.has(variant))return prototypes.get(variant);
   const {positions,normals,colors,indices}=sources[key];
@@ -258,6 +279,7 @@ function geometry(key,kind,staggered,coveredRock){
     const oval=staggered&&options.prints ? new T.BufferAttribute(new Float32Array(xyz.count*4),4) : null;
     if(oval)m.setAttribute('oval',oval);
     if(kind==='foliage'||grove)anchors=crownAnchors(surfaces(joins,indices,height),height,xyz,masses,staggered,oval);
+    if(tile)m.setAttribute('road',pathMask(tile,xyz,indices,joins));
     if(kind==='meadow')grassRoots(m,surfaces(joins,indices,height));
     const avg=v(),temp=v(),values=leaves||stone?m.attributes.normal:rgb;
     if(kind!=='meadow')for(const ids of joins.values()){
@@ -472,6 +494,65 @@ function coat(shader,tree,id){
   `);
 }
 
+// World-scale paint for the thin grass between clumps. Drop the smallest
+// strokes before they reach one pixel. Leave the larger colour masses.
+const sward=`
+  varying float verge;
+  float bladeMark(vec2 p,float lean){
+    float t=clamp(p.y+.36,0.,1.);
+    p.x-=t*(lean+.12*t);
+    return 1.-smoothstep(.86,1.12,length(vec2(p.x/(.095-.067*t),p.y*2.4)));
+  }
+  float tuftMark(vec2 p){
+    vec2 id=floor(p),q=fract(p)-.5;
+    float k=rand2(id),j=rand2(id+7.);
+    q+=.41*(vec2(k,j)-.5);
+    q*=.91+.33*j;
+    q.x+=(k-.47)*1.22*q.y;
+    float leaf=bladeMark(q,.14*(k-.5));
+    leaf=max(leaf,bladeMark(vec2(q.x-.075,q.y*1.44+.16),.21));
+    leaf=max(leaf,bladeMark(vec2(q.x+.058,q.y*1.28+.12),-.16));
+    return leaf*(smoothstep(.03,.32,q.y+.24)*(.64+.41*k)-.29-.17*j);
+  }
+`;
+const shortGrass=`
+  vec2 q=p.xz;
+  float pixel=max(length(dFdx(q)),length(dFdy(q)));
+  float midRange=1.-smoothstep(.044,.18,pixel);
+  float closeUp=1.-smoothstep(.015,.058,pixel);
+  float meadow=n2(q*1.26+2.8);
+  float fleck=n2(q*vec2(6.1,10.7)+meadow);
+  float bed=n2(q*.63+vec2(1.,2.)+.50*meadow);
+  float moss=.68*bed+.19*meadow+.13*fleck;
+  float path=smoothstep(.16,.79,verge+.58*(fleck-.5)+.36*(meadow-.5));
+  float tuftTint=smoothstep(.34,.68,moss);
+  vec3 lawn=mix(vec3(.30,.55,.84),vec3(1.02,1.01,.87),tuftTint);
+  float stroke=n2(q*vec2(18.,33.)+1.63*fleck);
+  float dab=.58*fleck+.42*stroke;
+  lawn*=.88+.22*smoothstep(.43,.55,dab);
+  lawn+=vec3(.31,.21,.075)*smoothstep(.69,.76,dab)*midRange;
+  if(closeUp>0. && path<1.){
+    vec2 uv=q*vec2(1.,.88)+.19*vec2(meadow,bed)+.042*vec2(fleck,n2(q*6.));
+    float mark=tuftMark(uv*vec2(7.8,5.8));
+    float small=tuftMark(mat2(.93,-.36,.36,.93)*uv*vec2(13.5,10.4)+.37);
+    float spears=tuftMark(mat2(.9,.43,-.43,.9)*uv*vec2(6.1,3.7)-.27);
+    float marks=mark*(.33+.71*fleck)+.61*small+.74*spears*smoothstep(.32,.65,stroke);
+    lawn*=1.+closeUp*.53*max(-.48,marks);
+    lawn+=closeUp*vec3(.40,.29,.14)*max(0.,marks);
+    lawn+=vec3(.39,.37,.27)*smoothstep(.63,.8,dab)*closeUp;
+  }
+  // Dust and gravel stay quieter in the middle of the actual path.
+  vec3 soil=vec3(.88,.81,.77)*(.91+.21*meadow+.085*fleck+.095*stroke);
+  vec2 at=q*vec2(6.,8.);
+  float chip=rand2(floor(at));
+  float r=length(fract(at)-vec2(.28+.33*chip,.55));
+  soil+=closeUp*step(.79,chip)*(.48+.52*fleck)*vec3(1.,.97,.83)*
+    (mix(-.16,.31,step(.93,chip))*(1.-smoothstep(.04,.22,r)));
+  soil+=vec3(.19,.14,.11)*(smoothstep(.38,.62,bed)-.57)
+    -.095*(1.-smoothstep(.14,.28,dab));
+  diffuseColor.rgb*=mix(vec3(1.),mix(lawn,soil,path),min(1.,grassLight));
+`;
+
 // Interrupted furrows with a sunlit lip. The same grain works on a plain
 // timber slot, on the default tiered tree and on a pinned trunk.
 const barkShader=`
@@ -487,7 +568,7 @@ const barkShader=`
           +nearMark*(vec3(.34,.23,.12)*lip*ridge-.52*split);
       }`;
 
-function finish(material, kind, layers, staggered){
+function finish(material, kind, layers, staggered, turf){
   const grove=kind==='grove';
   // World-space deposition keeps the underside clear, lets growth favour
   // shaded slopes, and keeps a thin, darker edge around the patches.
@@ -557,7 +638,7 @@ function finish(material, kind, layers, staggered){
         float moss=smoothstep(.02,.09,diffuseColor.g-diffuseColor.r);
         diffuseColor.rgb*=.82+.16*fibers+.16*grain+.08*strata
             -.17*step(.96,strata)+.16*chips+moss*(n3(p*19.)-.57)*.59;`,
-    ground:`float pigment=n2(p.xz*2.+grain*.31);
+    ground:turf?shortGrass:`float pigment=n2(p.xz*2.+grain*.31);
         float tile=n2(p.xz*vec2(8.,23.)+pigment);
         float stroke=step(.56,tile+.16*(grain-.5));
         diffuseColor.rgb*=mix(vec3(.61,.79,.89),vec3(1.12,1.06,1.05),pigment)+.13*stroke+.08*(grain-.5);
@@ -595,7 +676,7 @@ function finish(material, kind, layers, staggered){
   // a card or a manual choice actually requests a second surface.
   const enabled=()=>layers&&!material.wireframe&&(tuning.crownFinish.value||tuning.trunkFinish.value);
   material.userData.layered=layers;
-  material.customProgramCacheKey=()=>kind+(staggered?'/tiered':'')+(enabled()?'/layers':'');
+  material.customProgramCacheKey=()=>kind+(staggered?'/tiered':'')+(turf?'/verge':'')+(enabled()?'/layers':'');
   material.onBeforeCompile=shader=>{
     const coated=enabled();
     const tide=(kind==='sand'||kind==='shallows') && shore;
@@ -605,6 +686,10 @@ function finish(material, kind, layers, staggered){
     shader.vertexShader=(y==='crownY'?'attribute float crownY;':'')+'varying vec3 atScene; varying float localY;\n'+shader.vertexShader.replace(
       '#include <project_vertex>',
       '#include <project_vertex>\nlocalY='+y+'; atScene=(modelMatrix*instanceMatrix*vec4(position,1.)).xyz;');
+    if(turf){
+      shader.vertexShader='attribute float road; varying float verge;\n'+shader.vertexShader.replace(
+        '#include <begin_vertex>','#include <begin_vertex>\nverge=road;');
+    }
     if(kind==='meadow'){
       shader.vertexShader='attribute vec4 blade;\n'+shader.vertexShader.replace('#include <shadowmap_vertex>',`
         #if defined( USE_SHADOWMAP )
@@ -618,6 +703,7 @@ function finish(material, kind, layers, staggered){
       varying vec3 atScene; varying float localY;
       ${noise2}
       ${tide?tideGLSL:''}
+      ${turf?sward:''}
       float n3(vec3 p){
         vec2 uv=p.xy+floor(p.z)*vec2(31.,17.);
         return mix(n2(uv),n2(uv+vec2(31.,17.)),smoothstep(0.,1.,fract(p.z)));
@@ -758,17 +844,20 @@ layeredDepth.onBeforeCompile=shader=>{
     if(oval.w>1.5&&(crownFinish==2.||crownFinish==3.))gl_Position=vec4(2.,2.,2.,1.);`);
 };
 const renderables=[], point=v();
-for(const {rows,matKey,info,kind,staggered,layers} of buckets.values()){
-  const {mesh} = rows[0].row;
+for(const {rows,matKey:baseKey,info,kind,staggered,layers} of buckets.values()){
+  const {mesh,params,material:slot}=rows[0].row;
+  const tile=fieldLight&&kind==='ground'&&options.finishes?.[slot]===undefined
+    &&rows[0].source==='forge/terrain@1'&&params?.tile;
+  const matKey=tile?baseKey+'/verge':baseKey;
   if(!materials.has(matKey)){
     const material=new T.MeshStandardMaterial({vertexColors:true,color:srgb(info.baseColor),
       roughness:info.roughness,metalness:info.metallic,side:T.FrontSide});
     material.userData.nature=kind;
-    finish(material,kind,layers,staggered);
+    finish(material,kind,layers,staggered,!!tile);
     materials.set(matKey,material);
   }
   const coveredRock=rows[0].source==='forge/rock@1'&&(kind==='moss'||kind==='snow');
-  const geo=geometry(mesh,kind,staggered,coveredRock);
+  const geo=geometry(mesh,kind,staggered,coveredRock,tile);
   const batch=new T.InstancedMesh(geo,materials.get(matKey),rows.length);
   batch.userData.items=rows;
   batch.receiveShadow=true;
