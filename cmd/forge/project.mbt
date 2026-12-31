@@ -103,8 +103,8 @@ fn local_project(missing? : Array[String]) -> @recipe.Project raise {
 }
 
 ///|
-fn load_recipe(path : String) -> Json raise {
-  expand_recipe(read(path))
+fn load_recipe(path : String, draft~ : Bool = false) -> Json raise {
+  expand_recipe(read(path), draft~)
 }
 
 ///|
@@ -142,9 +142,9 @@ fn recipe_input(
 }
 
 ///|
-fn expand_recipe(input : Json) -> Json raise {
+fn expand_recipe(input : Json, draft~ : Bool = false) -> Json raise {
   // Plain builds can resolve the draft once, after expanding live refs.
-  let doc = @recipe.recipe_source(input)
+  let doc = @recipe.recipe_source(input, draft~)
   if doc is Object(m) && m.get("assets") is Some(Array(items)) {
     if m.contains("namespace") ||
       m.contains("about") ||

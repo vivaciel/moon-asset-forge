@@ -24,10 +24,10 @@ const assert=require('node:assert/strict');
     }});
     const views={lighting:'day',weathering:{age:.52,spots:.38},finishes:{default:'concrete'},
       views:[{name:'正面',eye:[0,.5,4],target:[0,.5,0],fov:40}]};
-    const make=(name,settings)=>{
+    const make=(name,settings,render=false)=>{
       const output=join(dir,name);
       execFileSync('_build/native/debug/build/cmd/forge/forge.exe',
-        ['pack',source,output,'--art','real@1','--views',save(name+'.json',settings)]);
+        ['pack',source,output,'--art','real@1','--views',save(name+'.json',settings),...(render?['--render','relief@1']:[])]);
       return pathToFileURL(join(output,'preview.html')).href;
     };
     const page=await browser.newPage({offline:true,viewport:{width:1120,height:680}});
@@ -64,6 +64,33 @@ const assert=require('node:assert/strict');
     assert(before===await shot(),'measurement must not edit the scene');
     await page.mouse.click(360,340);
     assert.match(await page.innerText('#finish-slot option:checked'),/仅此件/);
+    // Two copies still share one mesh and slot. A numeric single-part pin
+    // must split only the draw batch and survive print lighting and reopen.
+    await page.locator('#finish-age').fill('83');
+    const aged=await shot(),pinned=await settings();
+    assert(aged!==before);
+    assert.deepEqual(pinned.weathering.paths,{窗框1:{age:.83}});
+    assert.equal(pinned.weathering.age,.52);
+    await page.click('#finish-inherit');
+    assert(before===await shot());
+    await open('pin-reload',pinned);
+    assert(aged===await shot());
+    await page.mouse.click(360,340);
+    await page.click('#finish-inherit');
+    await page.selectOption('#surface','timber');
+    assert(await page.isVisible('#finish-grainDirection'));
+    const wood=await shot();
+    await page.locator('#finish-grainDirection').fill('50');
+    assert(wood!==await shot());
+    await page.selectOption('#surface','ceramic');
+    assert(await page.isVisible('#finish-glaze'));
+    assert(!await page.isVisible('#finish-grainDirection'));
+    await page.selectOption('#surface','fabric');
+    const cloth=await shot();
+    await page.locator('#finish-transmission').fill('90');
+    assert(cloth!==await shot());
+    await open('reset',views);
+    await page.mouse.click(360,340);
     await page.selectOption('#surface','oxidizedSteel');
     const one=await shot(),doc=await settings();
     assert(before!==one);
@@ -89,6 +116,20 @@ const assert=require('node:assert/strict');
     assert(glass===await shot());
     await open('reopened',doc);
     assert(one===await shot());
+    const render=async(name,opts)=>{
+      const url=make(name,opts,true);
+      await page.goto(url);await page.waitForFunction(()=>!!window.inspectPack);
+      assert(await page.isVisible('#edit-materials'));
+      return shot();
+    };
+    const lit=await render('lit',views);
+    assert(lit!==await render('lit-part',doc));
+    assert(lit!==await render('lit-pin',pinned));
+    await page.selectOption('#print-render','');
+    assert(aged===await shot());
+    await open('stale',{...views,finishPaths:{旧件:'timber'},weathering:{paths:{旧件:{age:.5}}}});
+    await page.click('#edit-materials');
+    assert.match(await page.innerText('#finish-warning'),/未匹配.*旧件/);
     await open('bare',{...views,finishes:{},finishPaths:{窗框1:'oxidizedSteel'}});
     await page.mouse.click(360,340);
     await page.selectOption('#finish-slot','default');
@@ -144,6 +185,20 @@ const assert=require('node:assert/strict');
     assert(tinted!==light);
     const saved=await settings();
     assert.equal(saved.weathering.slots.clearGlass.transmission,.12);
+    await edit({weathering:{slots:{lightStrip:{power:.24}}}});
+    const merged=await settings();
+    assert.equal(merged.weathering.slots.clearGlass.transmission,.12);
+    assert.equal(merged.weathering.slots.lightStrip.power,.24);
+    assert.equal(merged.weathering.age,.2);
+    const pickFile=page.waitForEvent('filechooser');
+    await page.click('#finish-replace');
+    await (await pickFile).setFiles({name:'patch.json',mimeType:'application/json',
+      buffer:Buffer.from(JSON.stringify({weathering:{age:.6}}))});
+    await page.waitForFunction(()=>document.getElementById('finish-message').textContent.includes('整套替换'));
+    assert.deepEqual((await settings()).weathering,{age:.6});
+    await page.click('#finish-undo');
+    assert.deepEqual((await settings()).weathering,merged.weathering);
+    await page.click('#finish-undo');
     await edit({weathering:{power:2}});
     assert.match(await page.innerText('#finish-message'),/weathering.power/);
     assert(tinted===await shot());

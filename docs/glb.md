@@ -11,7 +11,7 @@ printf '%s\n' '{"finishes":{"paint":"chippedPaint","gold":"steel","hide":"fabric
 node scripts/glb/export.mjs out/cases/pack.json --views out/cases/views.json -o out/cases.glb
 ```
 
-已有交互预览就沿用它的 `views.json`。材质名是 `steel` 等[写实表面名](../scripts/inspector/pbr.mjs)时可省略 `--views`。显式 `finishes` 优先，单独给某个名字填 `"base"` 可恢复该材质的原始粗糙度和金属度。命令返回文件大小、节点、网格、材质、贴图数量和警告。
+已有交互预览就沿用它的 `views.json`。材质名是 `steel` 等[写实表面名](../scripts/inspector/finishes.json)时可省略 `--views`。显式 `finishes` 优先，单独给某个名字填 `"base"` 可恢复该材质的原始粗糙度和金属度。命令返回文件大小、节点、网格、材质、贴图数量和警告。
 
 - 每次读一个 pack 或分区包。保留局部变换、米制、父子关系、实例名、种子和资产 ID。分区包另加区变换根。缺失原型、外部模型引用或循环层级会中止。相同网格、材质和纹理偏移共用一份 glTF mesh，目标引擎的批处理需要另设。
 - 普通材质保留底色、粗糙度、金属度和顶点色。写实材质改用与交互预览同源的 256×256 贴图。颜色转线性后相乘。嵌入颜色、切线空间法线、遮蔽/粗糙度/金属度三张 PNG。剥落旧漆和喷漆金属按漆面覆盖率合并单色顶点和底色，缺口分别露出灰水泥和金属，整面保持不透明。多色网格或超过 16 种独立漆色后，缺口也会随底色着色，命令会提示。
@@ -30,9 +30,11 @@ node scripts/glb/export.mjs out/cases/pack.json --views out/cases/views.json -o 
 }
 ```
 
-`finishPaths` 按编辑器允许换表面的实例完整 `id` 精确匹配，导出分区包时在路径前加上分区 ID 和 `/`。只接受写实表面名或 `base`，优先于 `finishes`。单件换表面沿用原槽底色和新旧、斑点设置。要让第一个扣子重新跟随 `gold`，删掉它的路径条目。
+`finishPaths` 按编辑器允许换表面的实例完整 `id` 精确匹配，导出分区包时在路径前加上分区 ID 和 `/`。只接受写实表面名或 `base`，优先于 `finishes`。单件沿用原槽底色。新旧、斑点等独立数值填到 `weathering.paths` 下的同一路径。删掉单件的表面和数值条目后重新跟随整槽。
 
 父级路径不影响子件，其他分区的设置可以保留在同一份文件里。没有匹配到本包可编辑实例的路径会被跳过，导出报告汇总数量。遇到提示时可先核对分区 ID、部件名，以及是否选到了灯光或植被等特殊对象。
+
+[木纹与陶瓷](real.md#木材布料和陶瓷)使用颜色、法线和 ORM 贴图。薄布的逆光散射在静态 GLB 中用双面透明近似，导出会提示。也可读材质的 `extras.clothTransmission` 在引擎中实现透光。
 
 ## 带走编辑器里调整过的新旧和斑点
 

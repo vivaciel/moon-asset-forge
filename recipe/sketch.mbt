@@ -383,15 +383,15 @@ fn back_part(parts : Obj, id : String, patch : Obj) -> Obj raise {
 ///|
 /// Lower a drawing only in memory. The caller keeps the original for edits.
 /// Ordinary recipes pass through untouched, including unresolved project refs.
-pub fn recipe_source(input : Json) -> Json raise {
+pub fn recipe_source(input : Json, draft~ : Bool = false) -> Json raise {
   guard input is Object(doc) && doc.contains("parts") else { return input }
   let raw = obj(
     copy_example(input),
     "sketch",
     if doc.contains("repeat") {
-      "parts seed repeat spaces edits"
+      "parts seed repeat spaces edits accents"
     } else {
-      "parts seed edits"
+      "parts seed edits accents"
     },
   )
   let original = params(raw, "parts", "sketch")
@@ -444,6 +444,12 @@ pub fn recipe_source(input : Json) -> Json raise {
   for id in order {
     let item = parts[id]
     let fields = obj(item, id, "").copy()
+    if fields.contains("accents") &&
+      !fields.contains("ref") &&
+      fields.get_or_default("source", "forge/sweep@1") == "forge/sweep@1" {
+      ignore(accent_switch(fields, id, true))
+      fields.remove("accents")
+    }
     let call : Obj = { "id": id, "asset": id }
     for
       key in [
@@ -565,6 +571,9 @@ pub fn recipe_source(input : Json) -> Json raise {
   }
   for item in borrowed {
     assets[item.0] = borrow_path(item.1, guides)
+  }
+  if raw.contains("accents") {
+    sketch_accents(raw, parts, guides, assets, rows, draft)
   }
   let result : Obj = {
     "format": 1,

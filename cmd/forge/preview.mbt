@@ -494,7 +494,7 @@ fn drawing_scene(
   draft~ : Bool = false,
 ) -> (Json, @recipe.Scene) raise {
   if !is_plan(raw) {
-    let data = expand_recipe(raw)
+    let data = expand_recipe(raw, draft~)
     return (data, @recipe.build(data, book, draft~))
   }
   guard !draft else {
@@ -521,7 +521,12 @@ fn export_recipe(
   preview : Preview?,
 ) -> @core.Params raise {
   let (data, scene) = drawing_scene(raw, book, draft~)
-  export_scene(op, file, dir, data, draft, preview, scene)
+  let input = if draft && raw is Object(m) && m.contains("parts") {
+    raw
+  } else {
+    data
+  }
+  export_scene(op, file, dir, input, draft, preview, scene)
 }
 
 ///|
@@ -619,11 +624,14 @@ fn export_scene(
       }
       report["hint"] = "已导出模型。按需用 next 看图。"
       if draft {
-        if data is Object(m) && m.get("refine") is Some(Array([_, ..])) {
+        if data is Object(m) && m.get("accents") == Some(true) {
+          report["accents"] = ["build", file, "NEW"]
+          report["hint"] = "已跳过自动细化。去掉 --draft 查看适用的接头和收边，NEW 换新目录。"
+        } else if data is Object(m) && m.get("refine") is Some(Array([_, ..])) {
           report["refine"] = ["build", file, "NEW"]
           report["hint"] = "可先试光看轮廓。要换实物用 refine，NEW 换新目录。"
         } else {
-          report["hint"] = "没有换件表，去掉 --draft 不会自动补细节。可先试光，或搜 提高完成度。"
+          report["hint"] = "未开启细化。自由草稿搜 自动细化，占位换件搜 细化。"
         }
       }
     }
@@ -663,8 +671,11 @@ fn export_scene(
     if report.contains("refine") {
       report["refine"] = ["build", file, "NEW", "--compare", dir]
       report["hint"] = "需要换件时，refine 用同一机位和画法对比两稿。NEW 用新目录。"
+    } else if report.contains("accents") {
+      report["accents"] = ["build", file, "NEW", "--compare", dir]
+      report["hint"] = "已跳过自动细化。用 accents 同机位对照接头和收边，NEW 换新目录。"
     } else if draft {
-      report["hint"] = "没有换件表，普通构建不会补细节。改形后用 --compare 旧目录 对照。"
+      report["hint"] = "未开启细化。自由草稿搜 自动细化，占位换件搜 细化。改形后用 --compare 旧目录 对照。"
     }
   }
   report

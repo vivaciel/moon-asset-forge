@@ -118,34 +118,50 @@ fn curved_panel(c : @forge.Call, p : @forge.Params) -> @forge.Part raise {
   let back = @forge.num(p, "backLift")
   let taper = @forge.num(p, "taper")
   let thickness = @forge.num(p, "thickness")
-  let size = @forge.vec(span, thickness + lift.max(back + rise), depth)
+  let cloth = drape(p, span, depth)
+  let height = match cloth {
+    None => lift.max(back + rise)
+    Some(d) => d.envelope(rise, back, lift)
+  }
+  let size = @forge.vec(span, thickness + height, depth)
   fn width(v : Double) -> Double {
     span * (1 - taper * (2 * v - 1) * (2 * v - 1))
   }
   fn bend(v : Double) -> Double {
     back * (1 - v) + lift * v
   }
-  let surface = @forge.Surface::new(
-    (u, v) => {
-      let x = 2.0 * u - 1
-      @forge.vec(
-        (u - 0.5) * width(v),
-        thickness + rise * (1 - v) * (1 - v) + x * x * bend(v),
-        (v - 0.5) * depth,
-      )
-    },
-    tangents=(u, v) => {
-      let x = 2.0 * u - 1
-      (
-        @forge.vec(width(v), 4 * x * bend(v), 0),
-        @forge.vec(
-          -2 * x * span * taper * (2 * v - 1),
-          -2 * rise * (1 - v) + x * x * (lift - back),
-          depth,
-        ),
-      )
-    },
-  )
+  fn point(u : Double, v : Double) -> @forge.Vec {
+    let x = 2.0 * u - 1
+    @forge.vec(
+      (u - 0.5) * width(v),
+      thickness + rise * (1 - v) * (1 - v) + x * x * bend(v),
+      (v - 0.5) * depth,
+    )
+  }
+  let steps_u = @forge.num(p, "stepsU").to_int()
+  let steps_v = @forge.num(p, "stepsV").to_int()
+  let (surface, nu, nv) = match cloth {
+    None => {
+      let surface = @forge.Surface::new((u, v) => point(u, v), tangents=(u, v) => {
+        let x = 2.0 * u - 1
+        (
+          @forge.vec(width(v), 4 * x * bend(v), 0),
+          @forge.vec(
+            -2 * x * span * taper * (2 * v - 1),
+            -2 * rise * (1 - v) + x * x * (lift - back),
+            depth,
+          ),
+        )
+      })
+      (surface, steps_u, steps_v)
+    }
+    Some(d) => {
+      let surface = d.surface(point, width)
+      let nu = steps_u.max(10 * d.folds)
+      let nv = steps_v.max(8)
+      (surface, nu, nv)
+    }
+  }
   let sockets = Map([])
   for
     (name, u, v) in [
@@ -157,17 +173,24 @@ fn curved_panel(c : @forge.Call, p : @forge.Params) -> @forge.Part raise {
     ] {
     sockets[name] = surface.sample(u, v, path=c.path).frame
   }
-  c.part(@forge.footprint(size~), surface~, sockets~, draw=() => {
+  fn draw() -> @forge.Mesh raise {
     surface_mesh(
       surface,
-      surface_knots(@forge.num(p, "stepsU").to_int()),
-      surface_knots(@forge.num(p, "stepsV").to_int()),
+      surface_knots(nu),
+      surface_knots(nv),
       color=@forge.color(p, "color"),
       thickness~,
       edge_color=@forge.color(p, "edgeColor"),
       path=c.path,
     )
-  })
+  }
+  let bounds = @forge.footprint(size~)
+  if cloth is Some(_) {
+    let (render, normal) = cloth_shading(draw, surface, nu, nv, thickness)
+    c.part(bounds, surface~, sockets~, normal~, draw=render)
+  } else {
+    c.part(bounds, surface~, sockets~, draw~)
+  }
 }
 
 ///|
@@ -207,6 +230,21 @@ fn register_surface(book : @forge.Catalog) -> Unit raise {
       ),
       "stepsU": @forge.field(Count(2, 128), 32, "U 方向等参数分段数"),
       "stepsV": @forge.field(Count(2, 128), 16, "V 方向等参数分段数"),
+      "folds": @forge.field(
+        Count(0, 12),
+        null,
+        "挂布大褶数量，填 5 起稿，0 关闭褶皱与垂坠，省略全部挂布字段保留原曲面",
+      ),
+      "foldDepth": @forge.field(
+        Numeric(0, 100),
+        null,
+        "褶皱的最大起伏（米），默认随褶宽和布长调整",
+      ),
+      "sag": @forge.field(
+        Numeric(0, 400),
+        null,
+        "下摆中央比两角低多少米，默认布长的 5%，最多 40%，保持顶边和最大布长",
+      ),
       "color": @forge.field(
         RGB,
         [46, 75, 86],

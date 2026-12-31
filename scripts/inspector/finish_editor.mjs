@@ -13,13 +13,21 @@ function finishEditor({panel,options,meshes,choices,refresh,save}){
   const groups=finishGroups(packs,options.finishes??{},forgeSurfaces);
   const byPath=new Map();
   for(const group of groups)for(const path of group.paths)byPath.set(path,group);
+  const warnings=finishWarnings(packs,options,byPath);
+  for(const [key,value] of Object.entries(options.finishes??{})){
+    if(value==='base'||Object.hasOwn(forgeSurfaces,value)||['lamp','windowLight'].includes(value))continue;
+    const upgrade=({wood:'timber',glaze:'ceramic'})[value];
+    warnings.push(key+' 的 '+value+' 不在写实表面清单中。'+
+      (typeof upgrade==='string'?'保留旧预览，改用 '+upgrade+' 可编辑和导出。':'请核对表面名或旧画风。'));
+  }
   const regroup=pathBatches(meshes,originals,byPath);
   const open=document.createElement('button'),box=document.createElement('section');
   open.id='edit-materials';open.textContent='调材质';panel.append(open);
   box.id='finish-editor';box.hidden=true;
   box.innerHTML=`
     <div class="finish-title"><b>材质</b>
-      <button id="finish-load" title="从 views.json 读入同名材质和整套做旧参数，保留当前机位和时段">读入材质</button>
+      <button id="finish-load" title="只合并文件写明的材质与参数，保留其余设置">读入材质</button>
+      <button id="finish-replace" title="读入同名表面，整套替换做旧参数及其单件设置">替换做旧</button>
       <input id="finish-file" type="file" accept=".json,application/json" hidden>
       <button id="finish-close" aria-label="关闭材质面板">×</button>
     </div>
@@ -29,24 +37,31 @@ function finishEditor({panel,options,meshes,choices,refresh,save}){
     </details>
     <label>范围<select id="finish-slot" aria-label="编辑范围"></select></label>
     <label>表面<select id="surface" aria-label="写实材质"></select></label>
-    <div id="finish-dials">
-      <label title="0% 全新，100% 陈旧">做旧程度<input id="finish-age" aria-label="新旧程度" type="range" min="0" max="100" step="1"><output for="finish-age"></output></label>
-      <label>斑点多少<input id="finish-spots" aria-label="斑点多少" type="range" min="0" max="100" step="1"><output for="finish-spots"></output></label>
-      <label title="增强近看的金属擦痕和墙面肌理">近景纹理<input id="finish-detail" aria-label="近景纹理" type="range" min="0" max="100" step="1"><output for="finish-detail"></output></label>
-      <label title="0% 沿用原表面。增强反射清晰度，保留锈斑和漆层">金属光泽<input id="finish-gloss" aria-label="金属光泽" type="range" min="0" max="100" step="1"><output for="finish-gloss"></output></label>
-      <label title="正视时的透光量。斜看仍有反射">玻璃透光<input id="finish-transmission" aria-label="玻璃透光" type="range" min="0" max="100" step="1"><output for="finish-transmission"></output></label>
-      <label title="调节灯带与附近受光内饰的亮度">灯带亮度<input id="finish-power" aria-label="灯带亮度" type="range" min="0" max="100" step="1"><output for="finish-power"></output></label>
-    </div>
+    <div id="finish-dials"></div>
+    <div id="finish-warning" role="status"></div>
     <label hidden>楼间差异<input id="finish-facades" aria-label="全场楼间差异" type="range" min="0" max="100" step="1"><output for="finish-facades"></output></label>
     <div id="finish-info"></div>
     <div id="finish-message" role="status"></div>
     <div class="finish-row"><button id="finish-inherit">跟随整场</button><button id="finish-undo">撤销</button><button id="finish-save">保存时段与材质</button></div>`;
   tip.prepend(box);
   const range=id('finish-slot'),pick=id('surface'),dials=id('finish-dials');
-  const hints={chippedPaint:'漆面褪色 · 露底',concrete:'水泥风化 · 斑驳',wetConcrete:'表面磨耗 · 水渍',
+  if(warnings.length){
+    id('finish-warning').textContent=warnings.join('。');
+    open.textContent+=' · '+warnings.length+' 条提示';
+  }
+  const axes=finishAxes;
+  for(const [key,text] of Object.entries(axes)){
+    const label=document.createElement('label'),input=document.createElement('input');
+    input.type='range';input.min=0;input.max=100;input.step=1;input.id='finish-'+key;
+    input.setAttribute('aria-label',text);
+    const out=document.createElement('output');
+    out.setAttribute('for',input.id);
+    label.append(text,input,out);dials.append(label);
+  }
+  const hints={timber:'顺纹裂缝 · 方向按局部投影，90° 为纵纹',ceramic:'从哑陶到亮釉 · 开片可独立调节',chippedPaint:'漆面褪色 · 露底',concrete:'水泥风化 · 斑驳',wetConcrete:'表面磨耗 · 水渍',
     sheetMetal:'裸板 · 提高光泽可收窄亮带',paintedMetal:'漆面反光 · 斑点露铁',oxidizedSteel:'钢面反光 · 锈斑保持哑光',
     steel:'镀锌层 · 晶粒反光与锈斑',glass:'不透明幕墙 · 水迹',
-    clearGlass:'透过真实开口看内景 · 斜看反光',interior:'接收附近室内灯带的光',lightStrip:'照亮附近的受光内饰 · 随时段变化',fabric:'织物褪色 · 污渍',
+    clearGlass:'透过真实开口看内景 · 斜看反光',interior:'接收附近室内灯带的光',lightStrip:'照亮附近的受光内饰 · 随时段变化',fabric:'织物褪色 · 薄布透光，褶皱在造型中调整',
     rubber:'橡胶磨损 · 擦痕',apartments:'外墙风化 · 污渍',curtainWall:'玻璃老化 · 污迹'};
   range.add(new Option('整场默认',''));
   for(const [k,n] of counts)range.add(new Option(k+' · 整槽 '+pretty(n)+' 件',k));
@@ -54,7 +69,6 @@ function finishEditor({panel,options,meshes,choices,refresh,save}){
   pick.add(new Option('基础材质','base'));
   for(const [k,entry] of Object.entries(forgeSurfaces))pick.add(new Option(entry.label,k));
   let active=false,slot,dragging=false,timer;
-  const axes={age:'做旧',spots:'斑点',detail:'纹理',gloss:'光泽',transmission:'透光',power:'亮度'};
   const review=id('finish-review'),list=id('finish-list'),facades=id('finish-facades');
   const label=k=>Object.hasOwn(forgeSurfaces,k)?forgeSurfaces[k].label:k==='default'?'默认':k;
   let picked,scope,reviewed;
@@ -98,13 +112,18 @@ function finishEditor({panel,options,meshes,choices,refresh,save}){
     if(!scope||scope===group||(scope.current&&scope.paths.length>1))add('仅此件 · '+picked,{slot:group.slot,name:picked,paths:[picked]});
   }
   function update(){
-    open.hidden=!active||!counts.size;
+    open.hidden=!active||(!counts.size&&!warnings.length);
     box.hidden=!active||(slot!==undefined&&!counts.has(slot));
     if(box.hidden){
       if(tip.classList.contains('finish-only'))tip.hidden=true;
       return;
     }
     if(!scope)range.value=slot??'';
+    if(!counts.size){
+      for(const element of box.children)element.hidden=element!==id('finish-warning')&&!element.classList.contains('finish-title');
+      id('finish-load').hidden=id('finish-replace').hidden=true;
+      return;
+    }
     if(!reviewed)reviewGroups();
     const global=slot===undefined,bound=surface(slot),parent=choices.get(slot)??bound;
     const paths=options.finishPaths??{};
@@ -119,10 +138,11 @@ function finishEditor({panel,options,meshes,choices,refresh,save}){
     facades.value=Math.round(100*(options.facadeVariation??0));
     facades.nextElementSibling.value=facades.value+'%';
     const wear=options.weathering;
-    const resolved=resolveWeathering(wear,slot);
+    const path=scope?.paths.length===1?scope.paths[0]:undefined;
+    const resolved=resolveWeathering(wear,slot,path);
     const old=typeof resolved==='number';
     const value=old?{age:resolved,spots:finishDefaults.spots}:resolved;
-    const pins=wear?.slots&&Object.hasOwn(wear.slots,slot)&&!global?wear.slots[slot]:null;
+    const pins=scope?own(wear?.paths,path):own(wear?.slots,slot);
     // An unassigned slot can still have individually coated parts.
     let overrides=0,coated=false;
     const visible=new Set([name]);
@@ -134,28 +154,28 @@ function finishEditor({panel,options,meshes,choices,refresh,save}){
         visible.add(options.finishPaths[path]);
       }
     }
-    dials.hidden=!!scope||(!global&&!coated&&!Object.hasOwn(forgeSurfaces,name));
-    const defaults={transmission:forgeSurfaces.clearGlass.transmission,power:forgeSurfaces.lightStrip.power};
-    for(const key of ['detail','gloss','transmission','power']){
-      const supported=[...visible].some(k=>forgeSurfaces[k]?.[key]!==undefined);
-      id('finish-'+key).parentNode.hidden=global?key in defaults:!supported;
-    }
+    dials.hidden=!!(scope&&!path)||(!global&&!coated&&!Object.hasOwn(forgeSurfaces,name));
     for(const key of Object.keys(axes)){
       const input=id('finish-'+key);
-      input.value=Math.round((value[key]??defaults[key]??0)*100);
-      input.nextElementSibling.value=input.value+'%';
-      input.closest('label').classList.toggle('pinned',!!pins&&key in pins);
+      const match=[...visible].map(k=>forgeSurfaces[k]?.[key]).find(v=>v!==undefined);
+      const supported=key in finishDefaults||(global?['gloss','detail'].includes(key):match!==undefined);
+      input.parentNode.hidden=!supported;
+      const n=value[key]??(typeof match==='number'?match:0);
+      input.value=Math.round(n*100);
+      input.nextElementSibling.value=key==='grainDirection'?Math.round(180*n)+'°':input.value+'%';
+      input.closest('label').classList.toggle('pinned',!!pins&&Object.hasOwn(pins,key));
     }
     const desc=global?'调整全场写实材质，保留单独设置的数值。':hints[name]??'调整槽内已选写实表面的部件。';
     const pinned=pins&&Object.keys(axes).filter(k=>k in pins);
-    const inheritance=pinned?.length?pinned.map(k=>axes[k]).join('、')+'独立':'随整场';
+    const inheritance=pinned?.length?pinned.map(k=>axes[k]).join('、')+'独立':scope?'随整槽':'随整场';
     id('finish-info').textContent=dials.hidden?'先选一种写实表面，再调新旧和斑点。':
       (old?'原版纹理 · 拖动启用新设置':desc)+(global?'':'　·　'+inheritance);
     if(overrides)id('finish-info').textContent+=' '+overrides+' 件另选了表面。';
-    if(scope)id('finish-info').textContent=(mixed?'多种表面。':scope.suggested?'建议试 '+label(scope.suggested)+'。':'')+
-      '单件只换表面。选「'+slot+' · 整槽」再调参数。';
+    if(scope&&dials.hidden)id('finish-info').textContent=(mixed?'多种表面。':scope.suggested?'建议试 '+label(scope.suggested)+'。':'')+
+      (path?'先选表面，再调单件参数。':'选「仅此件」或「整槽」调参数。');
     if(!facades.parentNode.hidden)id('finish-info').textContent+=' 楼间差异影响全场住宅和塔楼。';
-    id('finish-inherit').hidden=!!scope||!pins;
+    id('finish-inherit').hidden=!pins;
+    id('finish-inherit').textContent=scope?'随整槽':'跟随整场';
     id('finish-undo').disabled=!undo.length;
   }
   function remember(){
@@ -222,7 +242,7 @@ function finishEditor({panel,options,meshes,choices,refresh,save}){
     input.oninput=()=>{
       if(!dragging)remember();
       dragging=true;
-      options.weathering=changeWeathering(options.weathering,slot,{[key]:Number(input.value)/100});
+      options.weathering=changeWeathering(options.weathering,slot,{[key]:Number(input.value)/100},scope?.paths[0]);
       update();
       // Coalesce expensive all-scene texture updates during a rapid drag.
       if(!timer)timer=setTimeout(()=>{timer=null;refresh()},slot===undefined?120:32);
@@ -238,7 +258,7 @@ function finishEditor({panel,options,meshes,choices,refresh,save}){
   facades.onchange=commit;
   id('finish-inherit').onclick=()=>{
     remember();
-    options.weathering=changeWeathering(options.weathering,slot,null);
+    options.weathering=changeWeathering(options.weathering,slot,null,scope?.paths[0]);
     if(options.weathering===0&&initial===undefined)delete options.weathering;
     commit();
   };
@@ -258,11 +278,13 @@ function finishEditor({panel,options,meshes,choices,refresh,save}){
     commit();
   };
   const file=id('finish-file');
-  id('finish-load').onclick=()=>file.click();
+  let replaceWear=false;
+  id('finish-load').onclick=()=>{replaceWear=false;file.click()};
+  id('finish-replace').onclick=()=>{replaceWear=true;file.click()};
   file.onchange=async()=>{
     const input=file.files[0],message=id('finish-message');
     if(!input)return;
-    file.value='';
+    const replace=replaceWear;replaceWear=false;file.value='';message.textContent='';
     try{
       const doc=JSON.parse(await input.text());
       if(!doc||typeof doc!=='object'||Array.isArray(doc))throw Error('需要 views.json');
@@ -274,21 +296,30 @@ function finishEditor({panel,options,meshes,choices,refresh,save}){
       if(!names||typeof names!=='object'||Array.isArray(names)||
          Object.values(names).some(v=>typeof v!=='string'||!v))throw Error('finishes 需要材质名到表面名的映射');
       const matches=Object.entries(names).filter(([k,v])=>counts.has(k)&&(v==='base'||Object.hasOwn(forgeSurfaces,v)));
-      if(!matches.length&&!edits.length&&doc.weathering===undefined&&doc.facadeVariation===undefined)
-        throw Error('没有同名材质、可用部件或做旧参数');
+      const notes=finishWarnings(packs,doc,byPath);
+      for(const [k,v] of Object.entries(names))if(counts.has(k)&&v!=='base'&&!Object.hasOwn(forgeSurfaces,v))
+        notes.push('跳过未知表面 '+v);
+      const wear=doc.weathering;
+      if(wear&&typeof wear==='object'){
+        for(const [key,allowed] of [['slots',counts],['paths',byPath]])if(wear[key]){
+          wear[key]=Object.fromEntries(Object.entries(wear[key]).filter(([name])=>allowed.has(name)));
+          if(!Object.keys(wear[key]).length)delete wear[key];
+        }
+      }
+      const hasWear=typeof wear==='number'||!!(wear&&(Object.keys(wear).length||!notes.length));
+      if(!matches.length&&!edits.length&&!hasWear&&doc.facadeVariation===undefined)
+        throw Error(notes.join('。')||'没有同名材质、可用部件或做旧参数');
       remember();
       reviewed=false;
       for(const [k,v] of matches)choices.set(k,v);
       if(edits.length)options.finishPaths={...options.finishPaths,...Object.fromEntries(edits)};
       if(doc.facadeVariation!==undefined)options.facadeVariation=doc.facadeVariation;
-      if(doc.weathering!==undefined)options.weathering=doc.weathering;
+      if(hasWear)options.weathering=replace?wear:mergeWeathering(options.weathering,wear);
       commit();
-      const applied=[doc.weathering!==undefined?'做旧参数':'',matches.length?matches.length+' 个同名材质':''];
+      const applied=[hasWear?(replace?'整套替换做旧参数':'合并做旧参数'):'',matches.length?matches.length+' 个同名材质':''];
       if(edits.length)applied.push(edits.length+' 个部件');
       if(doc.facadeVariation!==undefined)applied.push('楼间差异');
-      const skipped=Object.keys(doc.finishPaths??{}).length-edits.length;
-      if(skipped)applied.push('跳过 '+skipped+' 个未匹配部件');
-      message.textContent='已读入'+applied.filter(Boolean).join('和')+'。机位与时段保留。';
+      message.textContent=applied.filter(Boolean).join('，')+'。机位与时段保留。'+notes.join('。');
     }catch(error){
       message.textContent='读取失败 · '+(error instanceof SyntaxError?'请检查 JSON 格式':error.message);
     }
@@ -297,14 +328,14 @@ function finishEditor({panel,options,meshes,choices,refresh,save}){
   return {
     onPick(slot,zone,name){
       const path=finishPath(zone,name);
-      const local=byPath.has(path)&&(Object.hasOwn(options.finishPaths??{},path)||
-        (counts.get(slot)>1&&groups.some(g=>g.slot===slot&&g!==byPath.get(path))));
+      const local=byPath.has(path)&&(Object.hasOwn(options.finishPaths??{},path)||Object.hasOwn(options.weathering?.paths??{},path)||
+        counts.get(slot)>1);
       review.open=false;
       show(slot,false,path,local?{slot,name:path,paths:[path]}:undefined);
     },
     sync(enabled){
       active=enabled;
-      regroup(enabled?options.finishPaths:undefined);
+      regroup(enabled?options.finishPaths:undefined,enabled?options.weathering?.paths:undefined);
       update();
     }
   };
@@ -314,17 +345,17 @@ function finishEditor({panel,options,meshes,choices,refresh,save}){
 // Each child shares vertex buffers but owns its transforms and UV phases.
 function pathBatches(meshes,originals,eligible){
   const base=meshes.slice(),split=new Map();
-  let previous;
-  return paths=>{
-    if(paths===previous)return;
-    previous=paths;
+  let previous,lastPins;
+  return (paths,pins)=>{
+    if(paths===previous&&pins===lastPins)return;
+    previous=paths;lastPins=pins;
     const next=[];
     for(const mesh of base){
       const rows=mesh.userData.items;
       const names=new Map();
-      if(paths)for(const item of rows){
+      if(paths||pins)for(const item of rows){
         const path=finishPath(item.zone,item.row.id);
-        const name=eligible.has(path)&&Object.hasOwn(paths,path)?paths[path]:undefined;
+        const name=eligible.has(path)?JSON.stringify([own(paths,path),own(pins,path)]):undefined;
         if(!names.has(name))names.set(name,[]);
         names.get(name).push(item);
       }
@@ -351,7 +382,9 @@ function pathBatches(meshes,originals,eligible){
         mesh.visible=true;
       }
       if(names.size<2){
-        mesh.userData.override=names.keys().next().value;
+        const path=finishPath(rows[0].zone,rows[0].row.id);
+        mesh.userData.wearPath=names.size&&eligible.has(path)?path:undefined;
+        mesh.userData.override=own(paths,mesh.userData.wearPath);
         next.push(mesh);
         continue;
       }
@@ -363,7 +396,8 @@ function pathBatches(meshes,originals,eligible){
           boundingBox:g.boundingBox,boundingSphere:g.boundingSphere,userData:g.userData});
         for(const key of ['finishShift','stripA','stripB','stripRGB'])delete view.attributes[key];
         const part=new T.InstancedMesh(view,originals.get(mesh),items.length);
-        part.userData={...mesh.userData,items,override:name,baseBatch:mesh};
+        const wearPath=name?finishPath(items[0].zone,items[0].row.id):undefined;
+        part.userData={...mesh.userData,items,override:own(paths,wearPath),wearPath,baseBatch:mesh};
         part.userData.clearPane=false;
         part.castShadow=mesh.userData.clearPane||mesh.castShadow;
         part.receiveShadow=mesh.receiveShadow;

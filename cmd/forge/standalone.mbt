@@ -49,6 +49,8 @@ fn Preview::spawn(
       files["inspector/wind.mjs"] = embedded_wind
       files["inspector/shore.mjs"] = embedded_shore
       files["inspector/pbr.mjs"] = embedded_pbr
+      files["inspector/interior.mjs"] = embedded_interior
+      files["inspector/finishes.json"] = embedded_finishes
       files["inspector/finish_options.mjs"] = embedded_finish_options
       files["inspector/finish_editor.mjs"] = embedded_finish_editor
       files["inspector/pbr_finish.mjs"] = embedded_pbr_finish

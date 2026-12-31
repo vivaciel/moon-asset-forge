@@ -66,6 +66,16 @@ options(
       "command": ":embed --text -i $input -o $output --name embedded_shore",
     },
     {
+      "input": "../../scripts/inspector/interior.mjs",
+      "output": "embedded_interior.mbt",
+      "command": ":embed --text -i $input -o $output --name embedded_interior",
+    },
+    {
+      "input": "../../scripts/inspector/finishes.json",
+      "output": "embedded_finishes.mbt",
+      "command": ":embed --text -i $input -o $output --name embedded_finishes",
+    },
+    {
       "input": "../../scripts/inspector/pbr.mjs",
       "output": "embedded_pbr.mbt",
       "command": ":embed --text -i $input -o $output --name embedded_pbr",

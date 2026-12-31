@@ -1,0 +1,35 @@
+{
+  "controls": {
+    "age": "做旧程度",
+    "spots": "斑点多少",
+    "detail": "近景纹理",
+    "gloss": "金属光泽",
+    "transmission": "透光",
+    "power": "灯带亮度",
+    "grainDirection": "木纹方向",
+    "groove": "纹槽深浅",
+    "cracks": "顺纹开裂",
+    "damp": "受潮程度",
+    "glaze": "釉面光泽",
+    "crazing": "釉面开片"
+  },
+  "surfaces": {
+    "concrete": {"label":"水泥","meters":4,"detail":true},
+    "wetConcrete": {"label":"雨后水泥","meters":4},
+    "chippedPaint": {"label":"剥落旧漆","meters":0.64},
+    "steel": {"label":"镀锌钢","meters":0.5,"detail":true,"gloss":true},
+    "sheetMetal": {"label":"拉丝薄板","meters":0.48,"detail":true,"gloss":true},
+    "paintedMetal": {"label":"喷漆金属","meters":0.64,"detail":true,"gloss":true},
+    "oxidizedSteel": {"label":"氧化钢","meters":0.8,"detail":true,"gloss":true},
+    "glass": {"label":"幕墙玻璃","meters":2},
+    "fabric": {"label":"斜纹织物","meters":0.064,"transmission":0},
+    "rubber": {"label":"橡胶","meters":0.16},
+    "apartments": {"label":"住宅外墙","meters":12,"detail":true,"bays":4},
+    "curtainWall": {"label":"玻璃塔楼","meters":14.4,"bays":8},
+    "clearGlass": {"label":"透光玻璃","meters":2,"transmission":0.76},
+    "interior": {"label":"受光内饰","meters":1},
+    "lightStrip": {"label":"室内灯带","meters":1,"power":0.72},
+    "timber": {"label":"木材","meters":0.84,"grainDirection":0,"groove":0.38,"cracks":0.12,"damp":0},
+    "ceramic": {"label":"陶瓷","meters":0.24,"glaze":0.72,"crazing":0}
+  }
+}

@@ -2,15 +2,12 @@
 // Same offline Chrome and playwright-core setup as real_probe.cjs.
 const assert=require('node:assert/strict');
 const {execFileSync}=require('node:child_process');
-const {readFileSync}=require('node:fs');
-const {join}=require('node:path');
 const {chromium}=require('playwright-core');
 
 const archive=process.argv[2]||process.env.FORGE_THREE||'out/review/three-0.174.0.tgz';
-const [core,renderer]=JSON.parse(execFileSync('python3',['-B','-c',
-  'import json,sys; sys.path.insert(0,sys.argv[1]); import preview_pack as p; print(json.dumps(p.program(p.Path(sys.argv[2]))[:2]))',
+const [core,renderer,coatings]=JSON.parse(execFileSync('python3',['-B','-c',
+  'import json,sys; sys.path.insert(0,sys.argv[1]); import preview_pack as p; print(json.dumps(p.program(p.Path(sys.argv[2]))[:2]+[p.coating_modules(["finish_options.mjs","pbr.mjs","pbr_finish.mjs"])]))',
   __dirname,archive],{maxBuffer:4*1024*1024}));
-const coatings=['pbr.mjs','pbr_finish.mjs'].map(f=>readFileSync(join(__dirname,f),'utf8')).join('\n');
 
 (async()=>{
   const browser=await chromium.launch({executablePath:process.env.CHROME,

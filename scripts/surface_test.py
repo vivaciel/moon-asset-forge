@@ -246,7 +246,11 @@ def verify(d):
             else:
                 outputs[k] = call(*args)
     source = read(d/"a.json")
-    assert source["assets"][0]["params"] == {k:v["default"] for k,v in outputs["shape"]["params"].items()}
+    # The original roof must still replay without opting into cloth geometry.
+    defaults = {k:v["default"] for k,v in outputs["shape"]["params"].items()}
+    for key in ("folds", "foldDepth", "sag"):
+        assert defaults.pop(key) is None
+    assert source["assets"][0]["params"] == defaults
     assert outputs["edit"]["changed"] == outputs["follow"]["mountTargets"] == 1
     assert outputs["follow"]["complete"]
     assert call("pack","a.json","model")["prototypes"] == 3

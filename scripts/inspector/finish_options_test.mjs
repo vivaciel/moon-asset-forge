@@ -4,9 +4,9 @@ import {fileURLToPath} from 'node:url';
 import {validateWeathering,resolveWeathering,changeWeathering,finishOffset} from './finish_options.mjs';
 
 // Both offline entry points must reject typos before writing an output.
-const valid=[{power:.2,transmission:.5,slots:{玻璃:{transmission:0},灯:{power:0}}},{gloss:1,slots:{亮面:{gloss:0}}},{legacy:0,slots:{钢:{gloss:.75}}},{detail:.45},{legacy:0,slots:{钢:{detail:1}}},0,1,.54,{},{age:0},{spots:1},{age:.2,slots:{rail:{spots:0}}},
+const valid=[{paths:{'街/窗':{grainDirection:.5,cracks:0,groove:1,damp:.3}}},{legacy:0,paths:{杯:{glaze:.8,crazing:.3}}},{power:.2,transmission:.5,slots:{玻璃:{transmission:0},灯:{power:0}}},{gloss:1,slots:{亮面:{gloss:0}}},{legacy:0,slots:{钢:{gloss:.75}}},{detail:.45},{legacy:0,slots:{钢:{detail:1}}},0,1,.54,{},{age:0},{spots:1},{age:.2,slots:{rail:{spots:0}}},
   {legacy:0,slots:{框:{},把手:{age:.25}}}];
-const invalid=[{power:1.2},{transmission:-1},{legacy:0,power:1},{slots:{窗:{transmission:true}}},{gloss:-.1},{gloss:true},{legacy:0,gloss:0},{slots:{a:{gloss:1.01}}},{detail:1.1},{legacy:0,detail:0},{slots:{a:{detail:'1'}}},true,[],null,'',-1,1.1,{years:0},{age:null},{spots:'0'},
+const invalid=[{paths:[]},{paths:{' ':{}}},{paths:{杯:{glaze:1.01}}},{paths:{木:{groove:'0'}}},{paths:{木:{slots:{}}}},{power:1.2},{transmission:-1},{legacy:0,power:1},{slots:{窗:{transmission:true}}},{gloss:-.1},{gloss:true},{legacy:0,gloss:0},{slots:{a:{gloss:1.01}}},{detail:1.1},{legacy:0,detail:0},{slots:{a:{detail:'1'}}},true,[],null,'',-1,1.1,{years:0},{age:null},{spots:'0'},
   {slots:[]},{slots:{' ':{}}},{slots:{a:1}},{legacy:1,age:.5},
   ...[true,1.01,-.1,'1',{}].map(spots=>({slots:{框:{spots}}})),
   {slots:{框:{legacy:.21}}},{slots:{框:{spot:1}}}];
@@ -104,3 +104,21 @@ for o in bad:
     else: raise AssertionError(o)
 `,fileURLToPath(new URL('.',import.meta.url))],{input:JSON.stringify([good,bad])});
 console.log('OK  same names across slots and zones, overrides, special surfaces and input rejection');
+
+import {finishKey,mergeWeathering,wrapTurns} from './finish_options.mjs';
+const prior={age:.2,spots:.3,slots:{木:{groove:.75},灯:{power:.8}},paths:{'村/甲':{age:0,cracks:.7}}};
+const merged=mergeWeathering(prior,{slots:{木:{damp:.4}},paths:{'村/甲':{grainDirection:.5}}});
+assert.deepEqual(resolveWeathering(merged,'木','村/甲'),
+  {age:0,spots:.3,cracks:.7,grainDirection:.5,damp:.4,groove:.75});
+assert.deepEqual(resolveWeathering(merged,'木','村/乙'),{age:.2,spots:.3,groove:.75,damp:.4});
+assert.equal(resolveWeathering(merged,'灯').power,.8);
+assert.equal(prior.paths['村/甲'].grainDirection,undefined);
+assert.equal(resolveWeathering(changeWeathering(merged,'木',null,'村/甲'),'木','村/甲').age,.2);
+const old=mergeWeathering(.4,{paths:{'甲':{glaze:0}}});
+assert.equal(resolveWeathering(old,'s','乙'),.4);
+assert.equal(changeWeathering(old,'s',null,'甲'),.4);
+assert.equal(wrapTurns('ceramic','forge/lathe@1.0.0',{radius:.112}),3);
+assert.equal(wrapTurns('timber','forge/lathe@1.0.0',{radius:.112}),0);
+assert.equal(finishKey('steel',{age:.4,spots:.2,glaze:1}),finishKey('steel',{age:.4,spots:.2}));
+assert.notEqual(finishKey('ceramic',{age:.4,spots:.2,glaze:1}),finishKey('ceramic',{age:.4,spots:.2}));
+console.log('OK  localized pin inheritance, partial imports and material map identity');

@@ -31,6 +31,15 @@ fn export_pack(
     "warnings": scene.warnings,
   }
   if report is Object(fields) {
+    let mut views = None
+    if preview is Some(request) {
+      for flag in request.flags {
+        if flag.strip_prefix("--views=") is Some(file) {
+          views = Some(read(file.to_owned()))
+        }
+      }
+    }
+    finish_report(pack.manifest, bindings, fields, views)
     if preview is Some(request) {
       request.render(path, dir, fields)
     } else {

@@ -1,6 +1,6 @@
 # 给已有模型试写实材质
 
-[先看列车、屋顶和展柜](../studies/real/README.md) · [查材质名](#从一开始就知道用什么材料) · [调门窗与内灯](glazing.md)
+[先看列车、屋顶和展柜](../studies/real/README.md) · [木材、布料、陶瓷](#木材布料和陶瓷) · [查材质名](#从一开始就知道用什么材料) · [调门窗与内灯](glazing.md)
 
 在完整源码版中，用已有的 `pack` 生成可离线打开的三维稿。在项目根运行，需要 Python 3、[Three.js r174 归档](look.md#打开交互稿) 和支持 WebGL 2 的浏览器。归档默认放在 `out/review/three-0.174.0.tgz`，也可用 `--three` 指定。请使用新输出目录。
 
@@ -19,13 +19,14 @@ forge=_build/native/debug/build/cmd/forge/forge.exe
 
 - **仅此件** 用于一个可绘制部件。即便复用同一模型，其他副本也会保留原样。
 - **同名** 只包含同分区、同材质槽、末级名称去掉编号后相同的部件。`face` 和 `rim` 带上父件名分组。检查组只列还没单独指定表面的部分，同名组则会覆盖已有的单件选择。动手前先看件数。
-- **整槽** 影响所有共用这个槽名的部件，包含同页其他分区。单件或组的选择优先级更高。想去掉局部例外，在局部范围选「随整槽」。单件和组只换表面，颜色、新旧、斑点、近景纹理和光泽仍跟原槽。要独立做旧，给它[单独的材质槽](pack.md)。
-- 检查跳过植被、地形、岩石、灯罩、发光窗和显式指定的特殊表面。单独叠加 `--render` 时先将光影选择切回默认再试材质。
+- **整槽** 影响所有共用这个槽名的部件，包含同页其他分区。单件或组的选择优先级更高。想去掉局部例外，在局部范围选「随整槽」。同名组可批量换表面。单独调数值选「仅此件」，点击下方「随整槽」清除这件的数值例外，表面选择仍保留。底色沿用原稿。
+- 检查跳过植被、地形、岩石、灯罩、发光窗和显式指定的特殊表面。写实稿叠加 `--render` 也能调材质。
 
-编辑器将例外写到 `views.json` 的 `finishPaths`，键取 pack 中可绘制实例的完整 ID，分区包要加上 `区键/`。例如下面只给第一块砖换喷漆金属，其余用水泥。`base` 表示强制使用基础材质。路径精确匹配，重命名后需要更新。给同一批副本选多种表面会增加绘制次数。
+编辑器将表面例外写到 `views.json` 的 `finishPaths`，独立数值写到 `weathering.paths`，键取 pack 中可绘制实例的完整 ID，分区包要加上 `区键/`。例如下面只给第一块砖换喷漆金属，其余用水泥。`base` 表示强制使用基础材质。路径精确匹配，重命名后需要更新。给同一批副本选多种表面会增加绘制次数。
 
 ```json
-{"finishes":{"default":"concrete"},"finishPaths":{"path/r0c0/a":"paintedMetal"},"weathering":{"age":0.45,"spots":0.12}}
+{"finishes":{"default":"concrete"},"finishPaths":{"path/r0c0/a":"paintedMetal"},
+ "weathering":{"age":0.45,"spots":0.12,"paths":{"path/r0c0/a":{"age":0.81,"gloss":0.7}}}}
 ```
 
 AI 可直接从原始 pack 读取同一份检查结果。已有机位设置时，把 `views.finishes` 同时传给两个函数的第二个参数，`views.finishPaths` 传给 `reviewFinishes` 的第三个参数。
@@ -42,14 +43,30 @@ for(const {name,current,suggested,paths} of reviewFinishes(groups))
 JS
 ```
 
+## 木材、布料和陶瓷
+
+选中物件，在「表面」切换下列材质。只调要变的字段。数值为 0 到 1，单件优先于整槽，整槽优先于整场。
+
+| 表面 | 用哪个设置 |
+| --- | --- |
+| 木材 `timber` | `grainDirection` 取 0 横纹、0.5 纵纹、1 回到横纹，按局部投影面计。`groove` 调凹槽，`cracks` 调顺纹裂缝，`damp` 调受潮。 |
+| 织物 `fabric` | `transmission` 调逆光透亮，0 保持原效果。要改变轮廓，在[挂布草稿](drape.md)上设 `folds`。 |
+| 陶瓷 `ceramic` | `glaze` 从哑陶到亮釉，`crazing` 调开片。车削体侧壁沿圆周铺纹，封盖和平板用平面投影。 |
+
+```json
+{"finishes":{"default":"timber"},"weathering":{"grainDirection":0.5,"groove":0.7,"cracks":0.35,"damp":0.2}}
+```
+
+旧 `wood`、`glaze` 保留原来的预览。要使用新控件和 GLB 贴图，在 `finishes` 里分别换成 `timber`、`ceramic`。纹槽、开片和受潮是表面效果，切口或缺角仍需改形。尺寸和可调字段可查[材质清单](../scripts/inspector/finishes.json)。
+
 ## 给一个槽调，也可以一次调整场
 
 - **做旧程度** 从全新到陈旧。漆面会褪色，镀锌钢的高光逐渐散开，织物和橡胶也有各自的磨损表现。
 - **斑点多少** 控制局部痕迹。旧漆上是露底，钢材上是锈斑，玻璃上是水迹。可以做褪色但不掉漆的表面，也能让较新的漆面局部破损。百分数是效果强度，50% 不代表覆盖一半面积。
 - **近景纹理** 给拉丝薄板、镀锌钢、喷漆金属、氧化钢、干水泥和住宅外墙补充细节。先试 60%，在白天看锌晶、擦痕和水泥孔隙，在黄昏检查金属反光。雨痕和污垢还受斑点多少影响。其他表面保持原样。
 - **金属光泽** 让反射从模糊变清楚。0% 沿用该表面原有的反光，100% 仍保留各自的纹理与磨损。只对镀锌钢、拉丝薄板、喷漆金属和氧化钢生效。
-- 在「范围」里选「整场默认」可一起调十五种写实材质的新旧和斑点。单独调过的数值会保留，未调整的项仍跟着整场变。「跟随整场」取消本槽的独立设置。「撤销」按编辑顺序退回，最多 30 步，一次拖动算一步。
-- 「保存时段与材质」下载 `views.json`。在另一份写实交互稿中点「读入材质」选该文件，合并同名的普通表面绑定和路径匹配的部件例外，跳过未匹配的路径。如果文件带了做旧参数或楼间差异，会替换对应设置。保留当前机位、时段和灯具。不同项目命名不同时，先在目标稿选好表面，或把文件中的材质名换成目标槽名。要连机位一起重用，走下面的 `--views`。
+- 在「范围」里选「整场默认」可一起调十七种写实材质的新旧和斑点。单独调过的数值会保留，未调整的项仍跟着整场变。「跟随整场」取消本槽的独立设置。「撤销」按编辑顺序退回，最多 30 步，一次拖动算一步。
+- 「保存时段与材质」下载 `views.json`。在另一份写实交互稿中点「读入材质」选该文件，合并同名的普通表面绑定和路径匹配的部件例外，跳过未匹配的路径。「读入材质」按字段合并做旧参数，未写的数值保留。「替换做旧」才整套替换 `weathering`。两者都能撤销，均保留机位、时段和灯具。文件写明楼间差异时会更新该项。不同项目命名不同时，先在目标稿选好表面，或把文件中的材质名换成目标槽名。要连机位一起重用，走下面的 `--views`。
 
 **AI 起稿。** `"$forge" search 调材质`，再用 `"$forge" guide --short art/real@1.json` 取 `viewsExample`。下面这份文件给双砖用旧漆。也可以把编辑器保存的 `views.json` 直接传给下一版或[导出 GLB](glb.md)。预设机位会保留，临时拖动视角不会改写它们。
 
@@ -73,7 +90,7 @@ node scripts/glb/export.mjs out/试材质/pack.json --views out/views.json -o ou
 
 `age`、`spots`、`detail`、`gloss` 都在 0 到 1 之间。`"weathering":{}` 的四项默认值依次为 0.4、0.35、0 和 0。`slots` 用 pack 的材质名，如 `paint`，同名槽可以跨区。只写本槽的差异即可。材质按实例 ID 从 16 组纹理偏移中取样，移动或重排不会改变已有物件的取样。大批重复件仍可能同纹。雨后水泥保持水坑位置，住宅和塔楼保持窗格对齐。每种表面与做旧参数的组合共用一套贴图。
 
-**旧稿。** 省略 `weathering` 或使用数字时沿用初版。只改一个槽，编辑器会保留原来的数字，例如 `"weathering":{"legacy":0.54,"slots":{"paint":{"spots":0.3}}}`。未改的槽继续用原版。改整场后切换到新版，`legacy` 不能与整场 `age`、`spots`、`detail`、`gloss`、`transmission` 或 `power` 同时填写。已生成的离线 HTML 需要用原 pack 重新生成一次才能显示新控件。
+**旧稿。** 省略 `weathering` 或使用数字时沿用初版。只改一个槽，编辑器会保留原来的数字，例如 `"weathering":{"legacy":0.54,"slots":{"paint":{"spots":0.3}}}`。未改的槽继续用原版。改整场后切换到新版，`legacy` 只能与 `slots` 或 `paths` 同时填写。已生成的离线 HTML 需要用原 pack 重新生成一次才能显示新控件。
 
 ## 按表面选金属
 
@@ -86,7 +103,7 @@ node scripts/glb/export.mjs out/试材质/pack.json --views out/views.json -o ou
 | 喷漆机箱 | `paintedMetal` | 34% | 漆膜也反光，掉漆处才露出金属。用斑点调露底面积 |
 | 生锈的法兰 | `oxidizedSteel` | 0% | 锈层发暗，增加光泽主要影响残存的钢面 |
 
-只用一块亮板时，`{"finishes":{"default":"sheetMetal"},"weathering":{"gloss":0.86}}` 就能起稿。需要分别调时，给不同部件独立的槽。以下片段来自同一份实测稿，槽名换成自己的即可。
+只用一块亮板时，`{"finishes":{"default":"sheetMetal"},"weathering":{"gloss":0.86}}` 就能起稿。需要分别调时，选「仅此件」单独调。以下片段来自同一份实测稿，槽名换成自己的即可。
 
 ```json
 {
@@ -132,7 +149,9 @@ node scripts/glb/export.mjs out/试材质/pack.json --views out/views.json -o ou
 | `clearGlass` | [近景门窗和展柜](glazing.md)，可调玻璃透光 | 2 米 |
 | `interior` | 受光内饰、背板、展品 | 1 米 |
 | `lightStrip` | 室内灯带，可调亮度 | 1 米 |
-| `fabric` | 斜纹布和袖口 | 6.4 厘米 |
+| `timber` | 木板、门框和家具 | 84 厘米 |
+| `ceramic` | 陶罐、瓷砖 | 24 厘米 |
+| `fabric` | 斜纹布、帘幕和袖口 | 6.4 厘米 |
 | `rubber` | 密封圈、手套护垫 | 16 厘米 |
 
 这些纹理按模型局部坐标投射，实例缩放会改变纹理尺度。颜色、法线、遮蔽、粗糙度和金属度来自[同一个程序](../scripts/inspector/pbr.mjs)。掠射角和曲面可能露出拼缝。积水反射只追踪画面内可见的物体，视野外沿用环境反射。较大的城市可以用 [shadowFocus 和 reflectionProbe](skylight.md) 把精度留给近景，用 `windowLight` 和 `lamp` 区分窗户与灯罩。
@@ -170,7 +189,7 @@ node scripts/glb/export.mjs out/试材质/pack.json --views out/views.json -o ou
 
 ## 编辑回归
 
-在源码根用 `node scripts/inspector/finish_options_test.mjs` 核对配置、继承和非法输入，`node scripts/inspector/pbr_test.mjs` 核对贴图，`node scripts/glb/export_test.mjs` 核对导出。上面的双砖预览还可以用 `node scripts/inspector/real_probe.cjs out/试材质/preview.html` 检查十五种材质、三时段、撤销、导入导出和窄屏布局。`node scripts/inspector/part_probe.cjs` 检查[两件比较](inspection.md)、单件换材质、检查组和保存重开。`node scripts/inspector/facade_variation_test.cjs` 检查楼间差异、亮窗密度和绘制批次。浏览器探针需要本机的 playwright-core 和指向 Chrome 的 CHROME。
+在源码根用 `node scripts/inspector/finish_options_test.mjs` 核对配置、继承和非法输入，`node scripts/inspector/pbr_test.mjs` 核对贴图，`node scripts/glb/export_test.mjs` 核对导出。上面的双砖预览还可以用 `node scripts/inspector/real_probe.cjs out/试材质/preview.html` 检查十七种材质、三时段、撤销、导入导出和窄屏布局。`node scripts/inspector/part_probe.cjs` 检查[两件比较](inspection.md)、单件换材质、检查组和保存重开。`node scripts/inspector/facade_variation_test.cjs` 检查楼间差异、亮窗密度和绘制批次。浏览器探针需要本机的 playwright-core 和指向 Chrome 的 CHROME。
 
 以下是 macOS 上的本地检查，使用 moon 0.1.20261218、Node.js 24.24、Chrome 159 和 Three.js r174。目标是改一个槽不用重建模型，重复件避免同一位置掉漆，保留原配方和水面核心。
 

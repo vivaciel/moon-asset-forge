@@ -123,12 +123,12 @@ def validate_weathering(value):
     def unit(n, path):
         if type(n) not in (int,float) or not 0 <= n <= 1:
             raise ValueError(f"{path} needs a number between 0 and 1")
-    axes = ("age", "spots", "detail", "gloss", "transmission", "power")
+    axes = FINISH_CATALOG["controls"]
     def fields(obj, path, root=False):
         if not isinstance(obj, dict):
             raise ValueError(f"{path} needs an object")
         for k, v in obj.items():
-            if root and k == "slots":
+            if root and k in ("slots", "paths"):
                 continue
             if k not in axes and not (root and k == "legacy"):
                 raise ValueError(f"{path}.{k} unknown setting")
@@ -138,18 +138,26 @@ def validate_weathering(value):
     fields(value, "weathering", True)
     if "legacy" in value and any(k in value for k in axes):
         raise ValueError("weathering.legacy conflicts with scene finish controls")
-    slots = value.get("slots", {})
-    if not isinstance(slots, dict):
-        raise ValueError("weathering.slots needs an object")
-    for slot, spec in slots.items():
-        if not slot.strip():
-            raise ValueError("weathering.slots needs a non-empty material name")
-        fields(spec, f"weathering.slots.{slot}")
+    for group in ("slots", "paths"):
+        pins = value.get(group, {})
+        if not isinstance(pins, dict):
+            raise ValueError(f"weathering.{group} needs an object")
+        for name, spec in pins.items():
+            if not name.strip():
+                raise ValueError(f"weathering.{group} needs a non-empty name")
+            fields(spec, f"weathering.{group}.{name}")
 
 
-REAL_SURFACES = ("concrete", "wetConcrete", "chippedPaint", "steel", "sheetMetal",
-                 "paintedMetal", "oxidizedSteel", "fabric", "glass", "rubber",
-                 "apartments", "curtainWall", "clearGlass", "interior", "lightStrip")
+FINISH_CATALOG = read(HERE/"finishes.json")
+REAL_SURFACES = FINISH_CATALOG["surfaces"]
+
+
+def coating_modules(modules):
+    # Node imports this exact catalog. Inline it once in standalone offline pages.
+    header = "import finishCatalog from './finishes.json' with {type:'json'};"
+    catalog = json.dumps(FINISH_CATALOG, ensure_ascii=False, separators=(',', ':'))
+    sources = [(HERE/name).read_text(encoding="utf-8").replace(header, "") for name in modules]
+    return f"const finishCatalog={catalog};\n" + "\n".join(sources)
 
 
 def validate_finish_edits(options):
@@ -206,8 +214,8 @@ def bundle(inputs, options, engine, *, branches=None):
     # Offer the repository's existing cards locally. The plain light remains
     # selected until the author chooses one. No network or implicit path from
     # the recipe, and never override an explicit material or supplied cards.
-    finishes = options.get('finishes') or {}
-    if not isinstance(finishes, dict):
+    finishes = options.get('finishes', {})
+    if not isinstance(finishes, dict) or any(not isinstance(v, str) or not v.strip() for v in finishes.values()):
         raise ValueError('finishes needs a mapping from material to surface')
     if ((isinstance(options.get("weathering"),dict) or options.get("finishPaths")
          or options.get("facadeVariation")) and "lighting" not in options and "prints" not in options):
@@ -273,8 +281,7 @@ def bundle(inputs, options, engine, *, branches=None):
         modules = ["finish_options.mjs", "pbr.mjs", "pbr_finish.mjs", "interior.mjs"]
         if real:
             modules.append("finish_editor.mjs")
-        js = js.replace("/* COATINGS */", "\n".join((HERE/name).read_text(encoding="utf-8")
-                                                  for name in modules))
+        js = js.replace("/* COATINGS */", coating_modules(modules))
     if options.get("prints"):
         js = js.replace("/* PRINT LOOK */", (HERE/'print_look.mjs').read_text(encoding="utf-8"))
     payload = json.dumps([packs, meshes, options, engine], ensure_ascii=False, separators=(',',':'))

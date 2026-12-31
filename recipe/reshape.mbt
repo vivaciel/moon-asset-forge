@@ -9,7 +9,7 @@ pub fn Scene::reshape(
   id : String,
   input : Json,
   book : @forge.Catalog,
-  expand~ : (Json) -> Json raise = recipe_source,
+  expand~ : (Json) -> Json raise = input => recipe_source(input),
 ) -> (Json, Array[String])? raise {
   let root = self.node(id)
   guard root.parent is None &&
@@ -106,7 +106,20 @@ pub fn Scene::reshape(
         }
       }
     }
-    return Some((result, self.check_reshape(next, id, linked~)))
+    // Only generated siblings follow a change in the owner's section or
+    // contour. A hand-authored replacement stays under the usual checks.
+    let accents = []
+    if base.get("accents") == Some(true) {
+      for owner, _ in owners {
+        for key in accent_names(owner, true) + accent_names(owner, false) {
+          if !parts.contains(key) &&
+            (self.mounts.contains(key) || next.mounts.contains(key)) {
+            accents.push(key)
+          }
+        }
+      }
+    }
+    return Some((result, self.check_reshape(next, id, linked~, accents~)))
   }
   guard self.siblings.contains(id) else { return None }
   let asset = root.asset
@@ -240,6 +253,7 @@ fn Scene::check_reshape(
   next : Scene,
   id : String,
   linked~ : Array[String] = [],
+  accents~ : Array[String] = [],
 ) -> Array[String] raise {
   // Only explicitly attached siblings may follow the changed shape. Resolve
   // the chain in assembly order. Moving a follower never permits rebinding it.
@@ -248,10 +262,14 @@ fn Scene::check_reshape(
   for key in roots {
     allowed[key] = true
   }
-  let old = self.branches(roots)
-  let after = next.branches(roots)
+  let old = self.branches(
+    roots + accents.filter(key => self.mounts.contains(key)),
+  )
+  let after = next.branches(
+    roots + accents.filter(key => next.mounts.contains(key)),
+  )
   let rest : Map[String, Node] = Map([])
-  let moved = linked.copy()
+  let moved = linked + accents
   for n in self.nodes {
     if !old.contains(n.id) {
       rest[n.id] = n

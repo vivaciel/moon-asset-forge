@@ -19,7 +19,7 @@ function forgeCoatings(T,renderer,period,density,variation={value:0}){
     }
     return maps;
   }
-  return function coatMaterial(source,name,weathering){
+  return function coatMaterial(source,name,weathering,turns=0){
     if(!Object.hasOwn(forgeSurfaces,name))return {material:source};
     const m=source.clone(), wet=name==='wetConcrete';
     const edit=typeof weathering==='object';
@@ -35,20 +35,21 @@ function forgeCoatings(T,renderer,period,density,variation={value:0}){
     // A material keeps its uniforms as the controls move. Share identical
     // maps and release old GPU textures when the last slot lets go of them.
     let current;
+    function release(){
+      const old=textures.get(current);
+      if(--old.refs===0){
+        for(const t of Object.values(old.maps))t.dispose();
+        textures.delete(current);
+      }
+    }
     function update(next){
-      if(name==='clearGlass')control.value=next.transmission??forgeSurfaces[name].transmission;
+      if(name==='clearGlass'||name==='fabric')control.value=next.transmission??forgeSurfaces[name].transmission;
       if(name==='lightStrip')m.userData.stripPower=control.value=next.power??forgeSurfaces[name].power;
       const detail=edit&&forgeSurfaces[name].detail?next.detail??0:0;
       gloss.value=edit&&forgeSurfaces[name].gloss?next.gloss??0:0;
-      const key=name+JSON.stringify(edit?[next.age,next.spots,detail,gloss.value]:next);
+      const key=name+finishKey(name,next,true);
       if(key===current)return;
-      if(current){
-        const old=textures.get(current);
-        if(--old.refs===0){
-          for(const t of Object.values(old.maps))t.dispose();
-          textures.delete(current);
-        }
-      }
+      if(current)release();
       if(!textures.has(key))textures.set(key,{maps:mapsFor(name,next),refs:0});
       const entry=textures.get(key);
       entry.refs++;
@@ -64,7 +65,7 @@ function forgeCoatings(T,renderer,period,density,variation={value:0}){
     }
     update(weathering);
     m.customProgramCacheKey=()=>source.customProgramCacheKey()+'/pbr/'+name+'/'+(edit?'edit':weathering)
-      +(relief.value?'/detail':'');
+      +(relief.value?'/detail':'')+'/wrap/'+turns;
     m.onBeforeCompile=(shader,renderer)=>{
       source.onBeforeCompile.call(m,shader,renderer);
       Object.assign(shader.uniforms,{tileColor:color,tileNormals:normal,tileOrm:orm});
@@ -117,14 +118,31 @@ function forgeCoatings(T,renderer,period,density,variation={value:0}){
       `+shader.fragmentShader.replace('#include <color_fragment>',`
         #include <color_fragment>
         vec2 tile=boxUV(tilePos)/${forgeSurfaces[name].meters.toFixed(5)};
+        ${turns?`
+          // A turned vessel wraps around local Y. Caps retain planar UVs.
+          vec3 areaN=cross(dFdx(tilePos),dFdy(tilePos));
+          if(length(areaN.xz)>1.e-5*abs(areaN.y)){
+            tile.x=-atan(tilePos.z,tilePos.x)*${(turns/(Math.PI*2)).toFixed(9)};
+            tile.y=tilePos.y/${forgeSurfaces[name].meters.toFixed(5)};
+          }
+        `:''}
         ${shift?'tile+=tileShift;':''}
         ${wall?`
           vec3 face=abs(cross(dFdx(tilePos),dFdy(tilePos)));
           bool cap=face.y>=max(face.x,face.z);
           if(cap)tile=vec2(.5/256.);
         `:''}
-        vec4 coat=texture2D(tileColor,tile);
-        vec3 orm=texture2D(tileOrm,tile).rgb;
+        ${turns?`
+          vec2 tileDx=dFdx(tile),tileDy=dFdy(tile);
+          // Avoid a mip and tangent discontinuity on the angular seam.
+          tileDx.x-=round(tileDx.x);
+          tileDy.x-=round(tileDy.x);
+          vec4 coat=textureGrad(tileColor,tile,tileDx,tileDy);
+          vec3 orm=textureGrad(tileOrm,tile,tileDx,tileDy).rgb;
+        `:`
+          vec4 coat=texture2D(tileColor,tile);
+          vec3 orm=texture2D(tileOrm,tile).rgb;
+        `}
         ${!worn?'':`
           // The second closest face is an exposed edge. A rounded corner
           // still has a finite distance. Rain runs down from the top seam.
@@ -205,10 +223,10 @@ function forgeCoatings(T,renderer,period,density,variation={value:0}){
         metalnessFactor=orm.b;
         vec3 dx=dFdx(-vViewPosition),dy=dFdy(-vViewPosition);
         vec3 ax=cross(dy,normal),ay=cross(normal,dx);
-        vec3 u=ax*dFdx(tile.x)+ay*dFdy(tile.x);
+        vec3 u=${turns?'ax*tileDx.x+ay*tileDy.x':'ax*dFdx(tile.x)+ay*dFdy(tile.x)'};
         vec3 v=ax*dFdx(tile.y)+ay*dFdy(tile.y);
         float strength=inversesqrt(max(1.e-28,max(dot(u,u),dot(v,v))));
-        vec3 fine=texture2D(tileNormals,tile).xyz*2.-1.;
+        vec3 fine=${turns?'textureGrad(tileNormals,tile,tileDx,tileDy)':'texture2D(tileNormals,tile)'}.xyz*2.-1.;
         normal=normalize(normal*fine.z+strength*(u*fine.x+v*fine.y));
       `);
       if(wall)shader.fragmentShader=shader.fragmentShader.replace('#include <emissivemap_fragment>',`
@@ -327,6 +345,20 @@ function forgeCoatings(T,renderer,period,density,variation={value:0}){
         }
       `);
       if(['clearGlass','interior','lightStrip'].includes(name))interiorShader(shader,name,control);
+      // Translucent cloth scatters backlight through the weave. Unlike
+      // glass, a closed cloth mesh stays opaque to the depth and ink passes.
+      if(name==='fabric'){
+        shader.uniforms.clothLight=control;
+        shader.fragmentShader='uniform float clothLight;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+          #if NUM_DIR_LIGHTS > 0
+            float weavePass=clamp(.98+(coat.r-.8)*.75,.58,1.1);
+            float behind=max(0.,dot(-normal,directionalLights[0].direction));
+            float forward=pow(max(0.,dot(-normalize(vViewPosition),directionalLights[0].direction)),4.);
+            outgoingLight+=diffuseColor.rgb*directionalLights[0].color*clothLight*
+              (weavePass*(.035+.52*behind+.23*forward*behind));
+          #endif
+          #include <opaque_fragment>`);
+      }
       if(name==='glass')shader.fragmentShader=shader.fragmentShader.replace('#include <emissivemap_fragment>',`
         #include <emissivemap_fragment>
         // A darker backing at normal incidence, a thin reflected sky
@@ -347,6 +379,6 @@ function forgeCoatings(T,renderer,period,density,variation={value:0}){
         if(pool>.01)gl_FragColor.a=3.+pool;
       `);
     };
-    return {material:m,update};
+    return {material:m,update,dispose(){release();m.dispose()}};
   };
 }

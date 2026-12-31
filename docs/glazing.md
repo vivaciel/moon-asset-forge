@@ -14,7 +14,7 @@ forge=_build/native/debug/build/cmd/forge/forge.exe
 "$forge" pack examples/glazing.json out/展柜 worlds/glazing.json --art real@1
 ```
 
-打开 `out/展柜/preview.html`，切入夜。在「调材质」里选 `lightStrip · 整槽`，把灯带亮度拖到零，观察背板和花瓶，再撤销。选 `clearGlass · 整槽` 调玻璃透光。单件可换表面，数值跟随整槽。要让两扇窗透光不同，可以在样式里给它们分配不同的材质槽。
+打开 `out/展柜/preview.html`，切入夜。在「调材质」里选 `lightStrip · 整槽`，把灯带亮度拖到零，观察背板和花瓶，再撤销。选 `clearGlass · 整槽` 调玻璃透光。同槽两扇窗想调成不同透光度，点其中一扇，在「仅此件」里调透光即可。
 
 ## 选择窗后的空间
 

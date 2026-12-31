@@ -37,7 +37,7 @@ pub fn preview_focus(@json.Json, @json.Json, Map[String, @moon_asset_forge.Entry
 
 pub fn reapply_parts(@json.Json, @json.Json, @json.Json) -> (@json.Json, Array[String]) raise
 
-pub fn recipe_source(@json.Json) -> @json.Json raise
+pub fn recipe_source(@json.Json, draft? : Bool) -> @json.Json raise
 
 pub fn revise_zone(@json.Json, @json.Json, String, String, Array[@json.Json], swapped? : Bool) -> (@json.Json, @json.Json, String?) raise
 

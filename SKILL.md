@@ -13,9 +13,10 @@ description: 用 MoonAssetForge 查找和复用三维部件，搭建场景，按
 | 目标 | 先试 |
 | --- | --- |
 | 起稿 | `search 自由起形 --out 稿.json --preview` |
+| 自动细化 | 源码版用 `search 自动细化` 取例子。[接头和收边](docs/accents.md)用 `accents`，[挂布](docs/drape.md)用 `folds` |
 | 选画风 | [看图选 ID](docs/looks/README.md)，或 `search 画风 古风` |
 | 对照 | `build 稿 试色 --compare 稿 --art mini@1`，给用户看 `试色/preview.png` |
 | 精修 | `build 二稿.json 复看 --compare 稿`，沿用选定画风用 `--like 试色` |
 | 写实 | 源码版从[橱窗](studies/real/README.md)起步，`guide --short art/real@1.json` 取设置示例 |
 
-按需查 [街区规划](docs/atlas.md) · [门窗](docs/glazing.md) · [金属与玻璃](docs/real.md) · [管线](docs/sweep.md) · [贴面排布](docs/surface.md) · [装配检查](docs/inspection.md) · [GLB](docs/glb.md) · [完整命令](docs/agent-reference.md)
+按需查 [街区规划](docs/atlas.md) · [门窗](docs/glazing.md) · [材质与单件调整](docs/real.md) · [管线](docs/sweep.md) · [贴面排布](docs/surface.md) · [装配检查](docs/inspection.md) · [GLB](docs/glb.md) · [完整命令](docs/agent-reference.md)

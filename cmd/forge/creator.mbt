@@ -185,11 +185,11 @@ fn guide_creator(path : String, doc : Json) -> Json raise {
           "NEW": "新目录，打开 preview.html",
         }
       }
-      card["hint"] = "源码版点「调材质」试表面，保存后加 --views 复用。静帧只看形体和配色。"
       card["viewsExample"] = {
         "finishes": { "default": "chippedPaint" },
         "weathering": { "age": 0.4, "spots": 0.2 },
       }
+      card["hint"] = "源码版点选部件调材质，保存后加 --views 复用。单件用 finishPaths 选表面、weathering.paths 调数值。静帧只看形体配色。"
       card["more"] = "docs/real.md"
     }
   } else {

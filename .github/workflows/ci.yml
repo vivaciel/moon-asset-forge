@@ -22,7 +22,9 @@ jobs:
           node-version: "22"
       - name: Check procedural surfaces and static GLB exports
         run: |
+          node scripts/inspector/finish_options_test.mjs
           node scripts/inspector/pbr_test.mjs
+          node scripts/inspector/timber_ceramic_test.mjs
           node scripts/glb/export_test.mjs
 
       - name: Verify the extracted portable CLI with local data

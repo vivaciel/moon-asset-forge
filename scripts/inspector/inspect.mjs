@@ -923,7 +923,9 @@ const timeOfDay={value:0},windowDensity={value:options.windowDensity??.16};
 const facadeVariation={value:options.facadeVariation??0};
 const paint=typeof forgeCoatings==='function'?forgeCoatings(T,gl,timeOfDay,windowDensity,facadeVariation):null;
 const coatedMaterials=new Map(), originals=new Map();
-const initialWear=options.weathering;
+// The print look keeps its own original materials. Keep these records
+// pinned, release temporary slider variants once no visible draw uses them.
+let liveCoatings=null;
 // Newly created materials have newer renderer IDs. Use a stable slot order
 // for coplanar trim both while editing and when reopening the saved views.
 const finishOrder=new Map();
@@ -931,7 +933,7 @@ if(paint)for(const m of materials.values())finishOrder.set(m,(finishOrder.size+1
 function applyCoating(mesh,choice,source=originals.get(mesh)){
   if(!Object.hasOwn(forgeSurfaces,choice)){mesh.material=source;return}
   const items=mesh.userData.items,slot=items[0].row.material;
-  const wear=resolveWeathering(options.weathering,slot),edit=typeof wear==='object';
+  const wear=resolveWeathering(options.weathering,slot,mesh.userData.wearPath),edit=typeof wear==='object';
   if(edit)mesh.renderOrder=finishOrder.get(originals.get(mesh));
   let g=mesh.geometry;
   if((choice==='clearGlass'||wear&&['concrete','chippedPaint','steel','sheetMetal','paintedMetal'].includes(choice))&&!g.hasAttribute('surfaceSize')){
@@ -959,18 +961,15 @@ function applyCoating(mesh,choice,source=originals.get(mesh)){
     view.setAttribute('finishShift',shift);
     mesh.geometry=view;
   }
-  const saved=resolveWeathering(initialWear,slot);
-  const live=edit&&(wear.age!==saved.age||wear.spots!==saved.spots||
-    (choice==='clearGlass'&&wear.transmission!==saved.transmission)||
-    (choice==='lightStrip'&&wear.power!==saved.power)||
-    (forgeSurfaces[choice].gloss&&wear.gloss!==saved.gloss)||
-    (forgeSurfaces[choice].detail&&wear.detail!==saved.detail));
-  const key=source.uuid+'/'+choice+'/'+(edit?(live?'edit':'saved'):wear);
+  const turns=wrapTurns(choice,items[0].source,items[0].row.params);
+  const key=source.uuid+'/'+choice+'/'+turns+'/'+finishKey(choice,wear);
   let entry=coatedMaterials.get(key);
   if(!entry){
-    entry=paint(source,choice,wear);
+    entry=paint(source,choice,wear,turns);
+    entry.pinned=!liveCoatings;
     coatedMaterials.set(key,entry);
-  }else if(live)entry.update(wear);
+  }
+  liveCoatings?.add(key);
   mesh.material=entry.material;
   mesh.material.wireframe=source.wireframe;
 }
@@ -1574,7 +1573,7 @@ if(options.prints){
     const realistic=profiles.art[selectors.art.value]?.lighting;
     facadeVariation.value=options.facadeVariation??0;
     if(period)period.parentNode.hidden=!realistic;
-    editor?.sync(!!realistic&&!selectors.render.value);
+    editor?.sync(!!realistic);
     timeOfDay.value=realistic?({day:0,dusk:1,night:2})[selectedPeriod??realistic]:0;
     if(windows)windows.hidden=!realistic||timeOfDay.value===0||!renderables.some(m=>{
       const slot=m.userData.items[0].row.material;
@@ -1591,15 +1590,23 @@ if(options.prints){
     const active=printed||!!realistic;
     if(editor)for(const mesh of renderables)mesh.renderOrder=0;
     if(realistic){
+      liveCoatings=new Set();
       for(const mesh of renderables){
         const slot=mesh.userData.items[0].row.material;
-        if(printed&&options.finishes?.[slot]!==undefined)continue;
         const {override,baseBatch}=mesh.userData;
         if(baseBatch)mesh.material=baseBatch.material;
         const surface=override??choices.get(slot)??options.finishes?.[slot]??slot;
         if(override||choices.has(slot)||Object.hasOwn(forgeSurfaces,surface))
-          applyCoating(mesh,surface,printed?mesh.material:originals.get(mesh));
+          // Start with the uncoated source even if the saved slot already
+          // had a coating when bound. The print variant supplies lighting.
+          applyCoating(mesh,surface,printed
+            ?look.variant(originals.get(mesh),!!mesh.userData.items[0].row.protectInk)
+            :originals.get(mesh));
       }
+      for(const [key,entry] of coatedMaterials)if(!entry.pinned&&!liveCoatings.has(key)){
+        entry.dispose();coatedMaterials.delete(key);
+      }
+      liveCoatings=null;
       syncInteriors();
       sunlight??=forgeSkylight(T,{world,gl,camera,dome,sun,hemi,center,span,options,renderables,lod});
       period.value=selectedPeriod??realistic;

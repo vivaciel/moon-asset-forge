@@ -392,5 +392,5 @@ export function createPrintLook(T, sceneBounds=null) {
     for(const pass of passes) pass.dispose();
     bindings.clear();copies.clear();passes.clear();
   }
-  return {bind,set,post,dispose};
+  return {bind,set,post,variant,dispose};
 }

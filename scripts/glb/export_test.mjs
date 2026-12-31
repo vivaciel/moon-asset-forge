@@ -226,6 +226,40 @@ try {
   }
   save('views.json',{facadeVariation:2});
   build('brick/pack.json','bad.glb',/facadeVariation/);
+  // The same slot, prototype and UV phase may still have distinct local
+  // settings. No hidden edit should change the source geometry.
+  const copies=Array.from({length:32},(_,i)=>({...original.instances[1],id:'件'+i,parent:null}));
+  save('brick/pair.json',{...original,instances:copies});
+  for(const [name,key] of [['timber','grainDirection'],['ceramic','glaze'],['fabric','transmission']]){
+    const paths=Object.fromEntries(copies.map((r,i)=>[r.id,{[key]:i%2?.85:0}]));
+    save('views.json',{finishes:{default:name},weathering:{paths}});
+    const v=build('brick/pair.json',name+'.glb');
+    assert.equal(v.report.materials,2);
+    assert.equal(v.report.textures,name==='fabric'?3:6);
+    assert.equal(new Set(v.doc.meshes.map(m=>m.primitives[0].attributes.POSITION)).size,1);
+    for(const [i,n] of v.doc.nodes.entries()){
+      const prim=v.doc.meshes[n.mesh].primitives[0];
+      assert.equal(prim.material,i%2);
+    }
+    if(name==='fabric'){
+      assert.equal(v.doc.materials[1].extras.clothTransmission,.85);
+      assert.equal(v.doc.materials[1].alphaMode,'BLEND');
+      assert.equal(v.doc.materials[0].alphaMode,undefined);
+      assert.match(v.report.warnings.join(),/织物透光/);
+    }
+  }
+  save('vessel.json',{parts:{小罐:{profile:[[0,.65],[.55,1],[1,.5]],radius:.112,height:.26,sides:32,bore:.35}}});
+  forge('pack',path('vessel.json'),path('vessel'));
+  save('views.json',{finishes:{default:'ceramic'},weathering:{crazing:.6}});
+  const vessel=build('vessel/pack.json','vessel.glb');
+  const va=vessel.doc.meshes[0].primitives[0].attributes;
+  const vesselUV=vessel.vec(va.TEXCOORD_0,2*vessel.doc.accessors[va.TEXCOORD_0].count);
+  const horiz=vesselUV.filter((x,i)=>i%2===0);
+  assert(Math.max(...horiz)-Math.min(...horiz)>=3-1e-5);
+  assert.equal(vessel.report.textures,3);
+  save('views.json',{weathering:{paths:{旧件:{glaze:.9}}},finishes:{旧槽:'timber'}});
+  const stale=build('brick/pack.json','stale.glb').report.warnings.join();
+  assert.match(stale,/旧件/);assert.match(stale,/旧槽/);
   weatheredCopies(original);
   metalCopies(original);
   forge('pack','examples/luggage.json',path('case'),'worlds/lacquer.json');

@@ -230,7 +230,8 @@ fn creation_advice(
           ["world-plan", "草稿.json", "NEW"],
         )
       }
-    "自由起形"
+    "自动细化"
+    | "自由起形"
     | "连续起形"
     | "多件起形"
     | "画多笔"
@@ -239,26 +240,34 @@ fn creation_advice(
     | "怎么起形"
     | "自定义造型" =>
       if book.contains("forge/sweep@1") && book.contains("forge/lathe@1.0.0") {
-        drawing(
-          "自由起形",
-          "点连成线，灯罩跟着末点。可只留一笔，闭合轮廓搜「剪影」。",
-          {
-            "灯杆": {
-              "path": [[0, 0], [0, 1], [0.55, 1.3], [0.7, 1]],
-              "smooth": true,
-              "width": 0.05,
-              "color": [71, 88, 113],
-            },
-            "灯罩": {
-              "at": "灯杆.end",
-              "pin": "top",
-              "profile": [[0, 1], [1, 0.35]],
-              "radius": 0.26,
-              "height": 0.22,
-              "color": [255, 211, 127],
-            },
+        let parts : Obj = {
+          "灯杆": {
+            "path": [[0, 0], [0, 1], [0.55, 1.3], [0.7, 1]],
+            "smooth": true,
+            "width": 0.05,
+            "color": [71, 88, 113],
           },
-        )
+          "灯罩": {
+            "at": "灯杆.end",
+            "pin": "top",
+            "profile": [[0, 1], [1, 0.35]],
+            "radius": 0.26,
+            "height": 0.22,
+            "color": [255, 211, 127],
+          },
+        }
+        if word == "自动细化" {
+          example(
+            "自动细化",
+            "给 parts 草稿加 accents:true，为开口线补接头、平面轮廓加收边。单件加 accents:false 跳过。加 --draft 看原稿。",
+            { "parts": Json::object(parts), "accents": true },
+          )
+        } else {
+          drawing(
+            "自由起形", "点连成线，灯罩跟着末点。可只留一笔，闭合轮廓搜「剪影」。",
+            parts,
+          )
+        }
       } else if book.contains("forge/sweep@1") {
         outline()
       } else {
@@ -730,23 +739,32 @@ fn creation_advice(
           "rise": 0.1,
         },
       )
-    "挂布" | "窗帘" | "布料" | "布幔" | "布匹" =>
-      draw(
-        "挂布",
-        "forge/surface@1",
-        "薄曲面转为竖直。span 调宽，depth 调长，lift 和 rise 控制卷边和弯度。沿绳挂一排可搜「沿线排列」。",
-        {
-          "span": 1.2,
-          "depth": 2.4,
-          "thickness": 0.016,
-          "lift": 0.19,
-          "backLift": 0.035,
-          "rise": 0.28,
-          "pitch": 90,
-          "color": "#274E86",
-          "edgeColor": "#F2DAA6",
-        },
-      )
+    "挂布"
+    | "窗帘"
+    | "布料"
+    | "布幔"
+    | "布匹"
+    | "褶皱"
+    | "垂布" => {
+      let cloth : Obj = {
+        "span": 1.2,
+        "depth": 2.4,
+        "thickness": 0.016,
+        "lift": 0.19,
+        "backLift": 0.035,
+        "rise": 0.28,
+        "pitch": 90,
+        "color": "#274E86",
+        "edgeColor": "#F2DAA6",
+      }
+      let help = if word == "褶皱" || word == "垂布" {
+        cloth["folds"] = 5
+        "folds 调褶皱数量，0 关闭。foldDepth 调深浅，sag 调下摆垂差，单位为米。顶边固定，depth 是最大布长。"
+      } else {
+        "薄曲面转为竖直。span 调宽，depth 调长，lift 和 rise 控制卷边和弯度。加 folds:5 开启褶皱和垂坠。沿绳挂一排可搜「沿线排列」。"
+      }
+      draw("挂布", "forge/surface@1", help, Json::object(cloth))
+    }
     "水面"
     | "水域"
     | "水流"
@@ -908,6 +926,10 @@ fn creation_advice(
         ["search", "--in", "资产", "外观"],
       )
     }
+    "只改渲染" | "换渲染" =>
+      light(
+        "复用已有 OBJ 或 pack，选 --render ID。看写实材质时保留 --art real@1 和 --views。",
+      )
     "预览" | "出图" | "渲染预览" | "怎么渲染" | "试光" => {
       offer("看图", "草稿、配方或 OBJ 直接看图。", [
         "build", "输入", "NEW", "--preview",

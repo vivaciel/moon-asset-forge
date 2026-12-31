@@ -279,7 +279,7 @@ fn dispatch(args : Array[String], details : ReplyFile?) -> Unit raise {
       } else if data is Object(m) && m.contains("zones") {
         @recipe.World::new(data).overview()
       } else {
-        @recipe.build(expand_recipe(data), book, draft~).overview()
+        @recipe.build(expand_recipe(data, draft~), book, draft~).overview()
       }
       println(report.stringify(escape_slash=false))
     }
@@ -291,7 +291,7 @@ fn dispatch(args : Array[String], details : ReplyFile?) -> Unit raise {
     [_, "pack", file, dir, ..] if args.length() <= 5 => {
       let style = if args.length() == 5 { Some(args[4]) } else { None }
       export_pack(
-        @recipe.build(load_recipe(file), book, draft~),
+        @recipe.build(load_recipe(file, draft~), book, draft~),
         dir,
         style,
         preview~,

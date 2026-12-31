@@ -4,7 +4,7 @@ import { readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { dirname, resolve, relative, sep } from 'node:path';
 import { parseArgs } from 'node:util';
 import { forgeSurfaces, makeSurfaceMaps } from '../inspector/pbr.mjs';
-import { validateWeathering, resolveWeathering, finishOffset, finishPath, finishGroups,
+import { validateWeathering, resolveWeathering, finishKey, finishWarnings, wrapTurns, finishOffset, finishPath, finishGroups,
   validateFinishPaths, validateFacadeVariation } from '../inspector/finish_options.mjs';
 import { binary } from './binary.mjs';
 
@@ -19,7 +19,7 @@ const triple=(a,i)=>[a[3*i],a[3*i+1],a[3*i+2]];
 
 // Split a smooth vertex only where adjacent faces use different projections.
 // +X -> (-Z,Y), +Y -> (X,-Z), +Z -> (X,Y). Negative faces reverse U.
-function project({positions:p,normals:n,colors:c,indices:ix},surface) {
+function project({positions:p,normals:n,colors:c,indices:ix},surface,turns) {
   const {meters,bays}=surface;
   const seen=new Map(), positions=[], normals=[], colors=[], indices=[], uv=[], tangents=[];
   for(let i=0;i<ix.length;i+=3) {
@@ -29,9 +29,14 @@ function project({positions:p,normals:n,colors:c,indices:ix},surface) {
     const axis=magnitude[1]>=Math.max(magnitude[0],magnitude[2])?1:magnitude[0]>=magnitude[2]?0:2;
     check(magnitude[axis]>0,'退化的三角形，无法投影');
     const sign=Math.sign(face[axis]);
-    const V=axis===1?[0,0,-1]:[0,1,0];
+    const wrap=turns&&Math.hypot(face[0],face[2])>1e-5*magnitude[1];
+    const V=!wrap&&axis===1?[0,0,-1]:[0,1,0];
+    const start=wrap?-Math.atan2(origin[2],origin[0])/(2*Math.PI):0;
     for(let j=0;j<3;j++) {
-      const old=ix[i+j], key=6*old+2*axis+(sign<0?1:0);
+      const old=ix[i+j];
+      const turn=wrap?-Math.atan2(p[3*old+2],p[3*old])/(2*Math.PI):0;
+      const branch=Math.round(start-turn);
+      const key=wrap?old+'/'+branch:6*old+2*axis+(sign<0?1:0);
       if(!seen.has(key)) {
         seen.set(key,positions.length/3);
         const P=triple(p,old), N=triple(n,old);
@@ -40,7 +45,8 @@ function project({positions:p,normals:n,colors:c,indices:ix},surface) {
         colors.push(...triple(c,old));
         // The facade covers vertical walls. Horizontal caps sample a
         // single opaque trim texel with no windows.
-        if(bays&&axis===1)uv.push(.5/256,.5/256);
+        if(wrap)uv.push((turn+branch)*turns,P[1]/meters);
+        else if(bays&&axis===1)uv.push(.5/256,.5/256);
         else uv.push(sign*(axis===0?-P[2]:P[0])/meters,(axis===1?-P[2]:P[1])/meters);
         // Increasing U lies on a line of constant V in the tangent plane.
         let t=cross(V,N);
@@ -54,7 +60,7 @@ function project({positions:p,normals:n,colors:c,indices:ix},surface) {
   return {positions,normals,colors,indices,uv,tangents};
 }
 
-function geometry(file,key,surface) {
+function geometry(file,key,surface,turns) {
   const raw=read(file);
   const {positions:p,normals:n,colors:c,indices:ix}=raw;
   check(p?.length>0&&p.length%3===0&&vector(p,p.length)&&vector(n,p.length)&&
@@ -62,7 +68,7 @@ function geometry(file,key,surface) {
     ix.every(v=>Number.isInteger(v)&&v>=0&&3*v<p.length),key+' 网格数据无效');
   for(let i=0;i<n.length;i+=3)
     check(Math.abs(Math.hypot(n[i],n[i+1],n[i+2])-1)<1e-5,key+' 法线未归一化');
-  return surface?project(raw,surface):raw;
+  return surface?project(raw,surface,turns):raw;
 }
 
 // glTF multiplies all vertex colours by the base texture. Bake a uniform
@@ -100,13 +106,12 @@ function assemble(path,views) {
 
   // A saved view can cover many zones. Only apply edits the preview
   // permits on this pack, without retaining its whole instance list.
-  const overrides=new Map(), pathCount=Object.keys(views.finishPaths??{}).length;
-  if(pathCount) {
+  const eligible=new Set();
+  if(views.finishPaths||views.weathering?.paths){
     for(const {paths} of finishGroups([pack],finishes,forgeSurfaces))
-      for(const path of paths)if(Object.hasOwn(views.finishPaths,path))overrides.set(path,views.finishPaths[path]);
-    if(overrides.size<pathCount)
-      warnings.add('finishPaths 有 '+(pathCount-overrides.size)+' 条未匹配本包可编辑实例，已跳过');
+      for(const path of paths)eligible.add(path);
   }
+  for(const note of finishWarnings([pack],views,eligible))warnings.add(note);
 
   // Different slots can share the same resolved surface. Embed each map
   // once and release the raw pixels unless a later paint tint needs them.
@@ -114,16 +119,17 @@ function assemble(path,views) {
     const name=typeof wear==='number'?id:id+'-'+wear.age+'-'+wear.spots+
       (forgeSurfaces[id].detail&&wear.detail?'-d'+wear.detail:'')+
       (forgeSurfaces[id].gloss&&wear.gloss?'-g'+wear.gloss:'');
-    if(!textures.has(name)) {
+    const mapKey=id+'/'+finishKey(id,wear,true);
+    if(!textures.has(mapKey)) {
       const {color,normal,orm}=makeSurfaceMaps(id,256,wear);
       const tex={normal:bin.texture(name+'-normal',normal),orm:bin.texture(name+'-orm',orm)};
       if(isPaint(id)) {
         tex.color=color;
         tex.tints=new Map();
       } else tex.base=bin.texture(name+'-color',color);
-      textures.set(name,tex);
+      textures.set(mapKey,tex);
     }
-    return textures.get(name);
+    return textures.get(mapKey);
   }
 
   function material(slot,id,solid,wear) {
@@ -139,7 +145,7 @@ function assemble(path,views) {
       }
       if(!tint) warnings.add(slot+' 多色顶点或超过 16 种漆色，裸露处也随底色着色');
     }
-    const key=JSON.stringify([slot,id,tint,id==='lightStrip'?solid:null]);
+    const key=JSON.stringify([slot,id,tint,id==='lightStrip'?solid:null,id&&finishKey(id,wear)]);
     if(mats.has(key))return mats.get(key);
     const pbr={baseColorFactor:[...(tint?[1,1,1]:factor),1],roughnessFactor:info.roughness,metallicFactor:info.metallic};
     const entry={name:slot,pbrMetallicRoughness:pbr};
@@ -158,6 +164,15 @@ function assemble(path,views) {
       pbr.metallicRoughnessTexture=entry.occlusionTexture=tex.orm;
       entry.normalTexture=tex.normal;
       entry.extras={forgeSurface:id};
+      if(id==='fabric'&&wear.transmission>0){
+        // glTF core does not model thin-sheet scattering. Keep the value
+        // for custom importers and provide a double-sided alpha fallback.
+        entry.extras.clothTransmission=wear.transmission;
+        entry.alphaMode='BLEND';
+        entry.doubleSided=true;
+        pbr.baseColorFactor[3]=1-.55*wear.transmission;
+        warnings.add('织物透光在 GLB 以双面透明近似，逆光散射需在目标引擎中设置');
+      }
       if(id==='clearGlass'){
         entry.alphaMode='BLEND';
         pbr.baseColorFactor[3]=1-.935*(wear.transmission??forgeSurfaces.clearGlass.transmission);
@@ -187,22 +202,26 @@ function assemble(path,views) {
     };
   }
 
-  function mesh({id:instanceKey,mesh:name,material:slot}) {
-    const override=overrides.size?overrides.get(finishPath(pack.zone?.id,instanceKey)):undefined;
+  const sources=new Map((pack.assets??[]).map(a=>[a.id,a.source]));
+  function mesh({id:instanceKey,mesh:name,material:slot,asset,params}) {
+    const path=finishPath(pack.zone?.id,instanceKey);
+    const local=eligible.has(path)?path:undefined;
+    const override=local&&Object.hasOwn(views.finishPaths??{},local)?views.finishPaths[local]:undefined;
     const finish=override??(Object.hasOwn(finishes,slot)?finishes[slot]:
       (Object.hasOwn(forgeSurfaces,slot)||slot==='lamp'||slot==='windowLight'?slot:'base'));
     const id=Object.hasOwn(forgeSurfaces,finish)?finish:null;
     if(!id&&finish!=='base')warnings.add(slot+' 的 '+finish+' 不含在静态 GLB 中，保留原材质');
-    const wear=id?resolveWeathering(views.weathering,slot):0;
+    const wear=id?resolveWeathering(views.weathering,slot,local):0;
     const offset=typeof wear==='number'?[0,0]:finishOffset(id,instanceKey);
-    const key=JSON.stringify([name,slot,id,offset]);
+    const turns=wrapTurns(id,sources.get(asset),params);
+    const key=JSON.stringify([name,slot,id,offset,id&&finishKey(id,wear),turns]);
     if(meshes.has(key))return meshes.get(key);
-    const surface=id?forgeSurfaces[id]:null, geoKey=JSON.stringify([name,surface?.meters]);
+    const surface=id?forgeSurfaces[id]:null, geoKey=JSON.stringify([name,surface?.meters,turns]);
     if(!primitives.has(geoKey)) {
       check(Object.hasOwn(pack.meshes,name),'缺少网格 '+name);
       const file=realpathSync(resolve(root,pack.meshes[name]));
       check(file.endsWith('.json')&&relative(root,file).split(sep)[0]!=='..','网格越界 '+name);
-      const {positions,normals,indices,colors,uv,tangents}=geometry(file,name,surface);
+      const {positions,normals,indices,colors,uv,tangents}=geometry(file,name,surface,turns);
       const attrs={POSITION:bin.accessor(positions,3,true),NORMAL:bin.accessor(normals,3)};
       const coords=uv&&typeof views.weathering==='object'?coordsFor(uv):null;
       if(uv) {

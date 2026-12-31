@@ -399,6 +399,16 @@ fn Project::short_page(
   let mut selected = with_asset
   let scope = if with_asset is Some(_) { Rules } else { All }
   let mut groups = self.short_groups(rows, words, scope, aliases)
+  // “材质” defaults to the editable material panel. Project style
+  // recipes remain available under --in 资产 and in the full catalog.
+  if requested == "auto" && with_asset is None && words == ["材质"] {
+    let choices = groups.filter(g => {
+      g.first.kind == "art" && g.first.id == "real@1"
+    })
+    if !choices.is_empty() {
+      groups = choices
+    }
+  }
   let clues = []
   let mut parts = if groups.is_empty() && !terms.fillers.is_empty() {
     terms.segment(all, words, clues)
@@ -689,6 +699,35 @@ fn Project::short_page(
       "请给出摆放方式，例如 砌墙、林地、沿路。--with 指定已有资产。"
     } else {
       "用 guide 核对当前项目，试单独搜物件或做法。查实物用 locate FILE 关键词。"
+    }
+  }
+  if requested == "auto" &&
+    total > 0 &&
+    offset == 0 &&
+    all.any(r => r.kind == "art" && r.id == "real@1") {
+    match needle {
+      "木板"
+      | "木纹"
+      | "木材"
+      | "木纹方向"
+      | "木材受潮"
+      | "木纹凹槽"
+      | "开裂"
+      | "木材开裂"
+      | "timber" =>
+        result["hint"] = "写实表面 timber，grainDirection 0 横纹、0.5 纵纹。groove 纹槽，cracks 开裂，damp 受潮。用 guide --short art/real@1.json 查看用法。"
+      "陶瓷"
+      | "陶瓷材质"
+      | "陶瓷釉面"
+      | "釉面"
+      | "开片"
+      | "ceramic" =>
+        result["hint"] = "只调表面用 ceramic，glaze 釉光、crazing 开片。用 guide --short art/real@1.json 查看用法。"
+      "布料透光" | "织物透光" | "织物" | "fabric" =>
+        result["hint"] = "写实表面 fabric 用 transmission 调透光。改轮廓搜褶皱。用 guide --short art/real@1.json 查看用法。"
+      "材质" | "只改材质" =>
+        result["hint"] = "只调表面用 pack 输入 新目录 --art real@1。已有参数用 --views 文件。造型与材质组合卡用 search --in 资产 材质。"
+      _ => ()
     }
   }
   if requested == "auto" && domain != "画风" && domain != "渲染" {

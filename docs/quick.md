@@ -67,7 +67,7 @@ forge locate suitcase.json 锁扣中心
 - **借画风**　`forge search --in 画风` 看项目的视觉方向。`--art` 在预览里试配色和画法，构图和造型由作者决定。
 - **借场景**　`forge search --in 资产 咖啡馆`。想自己画时，直接从[草稿](#从几笔轮廓到局部细化)开始。
 - **试光**　`forge search --in 渲染 描边`。用 `--render` 选光影，已有 OBJ 可直接看图。
-- **挑一处细化**　先看大色块，贴在一起先拉开空隙。正面可画亮边或暗缝，转过来穿帮再补实体。已有占位和换件表时可用 [refine](refinement.md)。
+- **挑一处细化**　源码版给路径和轮廓加[接头和收边](accents.md)，给[挂布](drape.md)加褶皱。已有占位和换件表时可用 [refine](refinement.md)。只调表面用[单件材质](real.md)。
 
 [同机位预览与转动查看](look.md#出图和复用机位) · [独立脚本与取景](verification.md#独立读取与预览)
 

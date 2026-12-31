@@ -1,22 +1,7 @@
 // A tile has the same physical footprint at every resolution. No random
 // input, network or engine dependency: the viewer and exporter share it.
-export const forgeSurfaces = Object.freeze({
-  concrete:     {label:'水泥',     meters:4,   detail:true},
-  wetConcrete:  {label:'雨后水泥', meters:4},
-  chippedPaint: {label:'剥落旧漆', meters:.64},
-  steel:        {label:'镀锌钢',   meters:.5,  detail:true,gloss:true},
-  sheetMetal:   {label:'拉丝薄板', meters:.48, detail:true,gloss:true},
-  paintedMetal: {label:'喷漆金属', meters:.64, detail:true,gloss:true},
-  oxidizedSteel:{label:'氧化钢',   meters:.8,  detail:true,gloss:true},
-  glass:        {label:'幕墙玻璃', meters:2},
-  fabric:       {label:'斜纹织物', meters:.064},
-  rubber:       {label:'橡胶',     meters:.16},
-  apartments:   {label:'住宅外墙', meters:12,  detail:true,bays:4},
-  curtainWall:  {label:'玻璃塔楼', meters:14.4, bays:8},
-  clearGlass:   {label:'透光玻璃', meters:2, transmission:.76},
-  interior:     {label:'受光内饰', meters:1},
-  lightStrip:   {label:'室内灯带', meters:1, power:.72},
-});
+import finishCatalog from './finishes.json' with {type:'json'};
+export const forgeSurfaces = Object.freeze(finishCatalog.surfaces);
 
 // RGBA8, first row at v=0 (bottom). Multiply the sRGB colour map in linear
 // light. Paint alpha is coverage of the tint, NOT opacity of the surface.
@@ -31,10 +16,9 @@ export function makeSurfaceMaps(id, size=256, weathering=0) {
   // editable variant, age changes the finish and spots changes local damage.
   const edit=typeof weathering==='object'&&weathering!==null;
   const unit=x=>Number.isFinite(x)&&x>=0&&x<=1;
-  const allowed=['age','spots','detail','gloss','transmission','power'];
   const hasGloss=edit&&Object.hasOwn(weathering,'gloss');
   if(edit?(Array.isArray(weathering)||!Object.hasOwn(weathering,'age')||!Object.hasOwn(weathering,'spots')||
-    Object.entries(weathering).some(([key,value])=>!allowed.includes(key)||!unit(value))):!unit(weathering))
+    Object.entries(weathering).some(([key,value])=>!Object.hasOwn(finishCatalog.controls,key)||!unit(value))):!unit(weathering))
     throw new RangeError('weathering expects a number or age, spots and optional finish controls from 0 to 1');
   // The three newer metals read the same starting values that the editor
   // shows when opening a numeric recipe. The first nine keep their v1 path.
@@ -201,18 +185,24 @@ export function makeSurfaceMaps(id, size=256, weathering=0) {
 
   // Wrap the nearest crystal centres, but measure the distance to their
   // unwrapped copies so that the boundary is seamless.
-  function crystal(u,v,n){
+  function crystal(u,v,n,border=false){
     const x=n*u,y=n*v;
-    let nearest=3,zinc=0;
+    let nearest=3,second=3,zinc=0,px=0,py=0,qx=0,qy=0;
     for(let j=Math.floor(y)-1;j<=Math.floor(y)+1;j++){
       for(let k=Math.floor(x)-1;k<=Math.floor(x)+1;k++){
         const a=(k+n)%n,b=(j+n)%n;
         const dx=x-k-.5-.46*hash(a,b,50),dy=y-j-.5-.46*hash(a,b,51);
         const dist=dx*dx+dy*dy;
-        if(dist<nearest){nearest=dist;zinc=hash(a,b,52)}
+        if(dist<nearest){
+          if(border){second=nearest;qx=px;qy=py;px=dx;py=dy}
+          else zinc=hash(a,b,52);
+          nearest=dist;
+        }else if(border&&dist<second){second=dist;qx=dx;qy=dy}
       }
     }
-    return zinc;
+    // Perpendicular distance to the bisector. Nearby pairs should not
+    // create thicker cracks than distant pairs.
+    return border?(second-nearest)/(2*Math.sqrt((qx-px)**2+(qy-py)**2)):zinc;
   }
 
   // A broken zinc reflection under islands of oily film. Rubbing crosses
@@ -314,6 +304,78 @@ export function makeSurfaceMaps(id, size=256, weathering=0) {
     pixel(i,l,l,l,(.089*stipple+.045*fine)*(1-.63*worn),.674-.25*worn+.07*stipple);
   }
 
+  // Local U follows the grain at zero. A half turn is the same axis.
+  const setting=key=>weathering[key]??forgeSurfaces[id][key];
+  const direction=id==='timber'?setting('grainDirection')%1:0;
+  const cos=direction===.5?0:Math.cos(Math.PI*direction),sin=Math.sin(Math.PI*direction);
+  const groove=setting('groove'),cracks=setting('cracks'),moisture=setting('damp');
+  function timber(i,u,v,fine){
+    // Rotating an ordinary tile breaks the repeat. Crossfade the matching
+    // edge samples only in a narrow margin, skipping them for axial grain.
+    const tilted=cos!==0&&sin!==0;
+    const a=tilted?ramp(.86,1,u):0,b=tilted?ramp(.86,1,v):0;
+    let light=0,relief=0,rough=0,shadow=0;
+    for(let j=0;j<4;j++){
+      const weight=(j&1?a:1-a)*(j&2?b:1-b);
+      if(!weight)continue;
+      const p=u-(j&1),q=v-(j>>1),x=p*cos+q*sin,y=q*cos-p*sin;
+      // Bow the growth rings and open them around an elliptical knot.
+      // Strands, grooves and the drying checks all follow that bend.
+      const dx=x-Math.floor(x)-.36,dy=y-Math.floor(y)-.61;
+      const distance=Math.sqrt(42*dx*dx+172*dy*dy)*(1+.14*grain(x,y,180,15));
+      const knot=1-ramp(.16,.58,distance);
+      const bend=.056*grain(x,y,181,2,4)+.013*grain(x,y,182,6,7);
+      const t=y+bend-dy*(1-ramp(.22,1.44,distance));
+      const ribbon=grain(x,t,183,2,13),strand=grain(x,t,184,8,169);
+      const wave=2*Math.PI*(41*t+.53*ribbon+.091*grain(x,t,185,4,47));
+      const late=(.61+.27*ribbon)*ramp(.47,.99,Math.cos(wave)+.24*strand)
+        +.39*ramp(.54,.96,Math.cos(2*wave+3*ribbon));
+      const pore=ramp(.36,.92,.71*strand+.36*fine+.33*late);
+      const check=9*t+.29*grain(x,t,186,3,7)+.036*grain(x,t,189,11,17)+.027*strand;
+      const line=1-ramp(.004,.023+.012*cracks,Math.abs(check-Math.round(check)));
+      const split=cracks*line*ramp(.59-.66*cracks,.93-.63*cracks,grain(x,t,187,4,8));
+      const patch=.71*grain(x,t,188,4,5)+.37*grain(x,t,190,6,21);
+      // Small offcuts can miss broad patches. Fine marks collect in pores too.
+      const soil=spots*(.8*ramp(.18,.78,patch+.23*strand+.16*fine)
+        +.48*ramp(.25,.83,.64*grain(x,t,198,55)+.62*fine+.31*pore));
+      const wet=moisture*(.41+.59*ramp(-.42,.52,patch+.34*ribbon+.25*late));
+      const cut=groove*(.71*late+.48*pore);
+      const eye=knot*(.19+.09*strand+.063*Math.cos(33*distance))+.26*(1-ramp(.08,.26,distance));
+      light+=weight*(.952-.115*years+.087*ribbon+.078*strand+.033*fine
+        -.12*late-.117*cut-.48*split-.18*soil-.23*wet-eye);
+      relief+=weight*(.09*strand+.038*fine-.91*cut-1.79*split-.44*eye-.11*pore);
+      rough+=weight*(.45+.22*years+.07*strand+.16*cut+.25*split+.11*soil-.28*wet);
+      shadow+=weight*(1-.21*cut-.39*split);
+    }
+    // Keep the bulk of the wood colour in the author's vertex tint.
+    pixel(i,light,light*(.887+.052*years),light*(.732+.127*years),relief,rough,0,shadow);
+  }
+
+  const glaze=setting('glaze'),crazing=setting('crazing');
+  function ceramic(i,u,v,fine){
+    const body=grain(u,v,191,8,6),sand=grain(u,v,192,103);
+    const speck=ramp(.59,.91,.66*sand+.77*fine+.13*body);
+    const fleck=spots*ramp(.13,.72,body+.39*sand+.23*fine);
+    // The glaze softens throwing marks and pinholes. Hairlines gather in
+    // the gaps between adjacent cells, with smaller cracks inside them.
+    const ripple=grain(u,v+.005*body,193,6,53);
+    let seam=0;
+    if(crazing){
+      const x=u+.026*grain(u,v,194,6)+.006*grain(u,v,195,17);
+      const y=v+.025*grain(u,v,196,6)+.006*grain(u,v,197,15);
+      const main=1-ramp(.001,.028,crystal(x,y,7,true));
+      const branch=1-ramp(.001,.039,crystal(x+.31,y+.16,13,true));
+      seam=crazing*Math.max(main,branch*crazing*.58*ramp(-.61,.38,body));
+    }
+    const grit=.63*fine+.37*sand;
+    const base=.925+.052*glaze-.093*years+.024*body+(.058-.04*glaze)*grit;
+    const c=base-.085*fleck-(.068+.21*spots)*speck-(.25+.25*years)*seam;
+    const relief=(.107*grit+.042*ripple-.153*speck)*(1-.85*glaze)+.03*body-.066*seam;
+    const rough=.79-.69*glaze+.098*years+(.09-.062*glaze)*grit+.09*fleck+.22*seam;
+    const earth=.049*(1-glaze)+.026*years+.072*fleck+.044*seam;
+    pixel(i,c,c-.43*earth,c-earth,relief,rough,0,1-.1*speck-.16*seam);
+  }
+
   // Four floors per repeat. The low-roughness areas also tell the
   // real-time lights which texels are panes. No extra mask or window meshes.
   function wall(i,u,v,fine){
@@ -380,7 +442,8 @@ export function makeSurfaceMaps(id, size=256, weathering=0) {
   }
 
   const sample=({concrete:slab,wetConcrete:slab,chippedPaint:paint,paintedMetal:paint,
-    steel,sheetMetal,oxidizedSteel,glass,clearGlass:glass,interior:liner,lightStrip:liner,fabric,rubber,apartments:wall,curtainWall:wall})[id];
+    steel,sheetMetal,oxidizedSteel,glass,clearGlass:glass,interior:liner,lightStrip:liner,
+    fabric,rubber,apartments:wall,curtainWall:wall,timber,ceramic})[id];
   const metal=detail&&['sheetMetal','paintedMetal','steel','oxidizedSteel'].includes(id);
   for(let y=0;y<size;y++)for(let x=0;x<size;x++){
     const u=(x+.5)/size,v=(y+.5)/size;

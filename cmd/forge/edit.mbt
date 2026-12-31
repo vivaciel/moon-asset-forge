@@ -43,7 +43,7 @@ fn edit_one(
       id,
       patch,
       book,
-      expand=expand_recipe,
+      expand=input => expand_recipe(input),
     )
     is Some((result, followers)) {
     report["hint"] = if view is Some(_) {
