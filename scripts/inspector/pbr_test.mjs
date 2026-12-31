@@ -1,5 +1,6 @@
 // node scripts/inspector/pbr_test.mjs
 import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
 import {forgeSurfaces,makeSurfaceMaps} from './pbr.mjs';
 
 for(const key of ['','Metal','toString','__proto__',null,{}])
@@ -85,3 +86,63 @@ for(const id of ['curtainWall','apartments']){
   assert.ok(panes>area*.13&&panes<area*.75);
 }
 console.log('Facade tiles, weathering boundaries and unchanged wet slab OK');
+
+// Numeric weathering and the omitted option are snapshots of the original
+// nine surfaces. Include the maps used for normals, not just average colour.
+for(const [wear,expected] of [
+  [0,'e4c7cdafea782b8d1c175fff476e0c0305b2d89e9c2e8d0f8350e57bd23d9673'],
+  [.65,'5bd248d33fd761f3887beedfff84d2b61ffd77f69965a016d9fa9b1e91ee399b'],
+]){
+  const hash=createHash('sha256');
+  for(const id of ['concrete','wetConcrete','chippedPaint','steel','glass','fabric','rubber','apartments','curtainWall']){
+    const {color,orm,normal}=makeSurfaceMaps(id,256,wear);
+    hash.update(color).update(orm).update(normal);
+  }
+  assert.equal(hash.digest('hex'),expected);
+}
+for(const invalid of [[],{}, {age:1},{spots:0},{age:0,spots:0,extra:1},
+  ...[null,-.1,1.1,'1',false,NaN,Infinity].flatMap(x=>[{age:x,spots:0},{age:0,spots:x}])])
+  assert.throws(()=>makeSurfaceMaps('glass',64,invalid),/weathering/);
+
+const tune={age:.4,spots:.35};
+for(const [id,baseline] of Object.entries(tiles)){
+  const fresh=makeSurfaceMaps(id,256,{age:0,spots:0});
+  const aged=makeSurfaceMaps(id,256,{age:1,spots:0});
+  const spotted=makeSurfaceMaps(id,256,{age:0,spots:1});
+  const both=makeSurfaceMaps(id,256,{age:1,spots:1});
+  const sample=makeSurfaceMaps(id,256,tune);
+  assert.deepEqual(sample,makeSurfaceMaps(id,256,tune));
+  for(const tile of [fresh,aged,spotted,both,sample]){
+    for(const map of Object.values(tile))for(const axis of [1,256])checkSeams(map,256,axis,id);
+    if(id==='wetConcrete'||forgeSurfaces[id].bays){
+      const slab=id==='wetConcrete',threshold=slab?128:76;
+      for(let k=0;k<4*area;k+=4){
+        const protectedTexel=baseline.orm[k+1]<threshold;
+        assert.equal(tile.orm[k+1]<threshold,protectedTexel);
+        if(slab&&protectedTexel)for(const map of ['color','orm','normal']){
+          for(let c=k;c<k+4;c++)assert.equal(tile[map][c],baseline[map][c]);
+        }
+      }
+      if(!slab)assert.deepEqual(tile.normal,baseline.normal);
+    }
+  }
+  let finish=0,local=0,paintArea=0,edges=0;
+  for(let k=0;k<4*area;k+=4){
+    finish+=fresh.color[k]!==aged.color[k];
+    local+=fresh.color[k]!==spotted.color[k];
+    if(id==='chippedPaint'){
+      assert.equal(fresh.color[k+3],255);
+      assert.equal(aged.color[k+3],255);
+      assert.equal(spotted.color[k+3],both.color[k+3]);
+      assert.ok(sample.color[k+3]>=both.color[k+3]);
+      const bare=sample.color[k+3]<128;
+      paintArea+=bare;
+      edges+=bare!==(sample.color[(k+1024)%(4*area)+3]<128);
+      edges+=bare!==(sample.color[k-k%1024+(k+4)%1024+3]<128);
+    }
+  }
+  assert.ok(finish>.5*area&&local>.05*area,id+' responds to both controls');
+  // Clustered flaking has less boundary per exposed area than the old flecks.
+  if(id==='chippedPaint')assert.ok(paintArea>.03*area&&paintArea<.12*area&&edges<.6*paintArea);
+}
+console.log('Legacy bytes, independent age and spots, seams, flakes, reflections and pane masks OK');

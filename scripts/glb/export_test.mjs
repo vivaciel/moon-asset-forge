@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 import { existsSync,mkdtempSync,readFileSync,rmSync,writeFileSync } from 'node:fs';
 import { forgeSurfaces } from '../inspector/pbr.mjs';
+import { finishDefaults,finishOffset } from '../inspector/finish_options.mjs';
 const tmp=mkdtempSync(join(tmpdir(),'forge-glb-'));
 const path=name=>join(tmp,name), read=f=>JSON.parse(readFileSync(path(f)));
 const save=(f,data)=>writeFileSync(path(f),JSON.stringify(data));
@@ -28,7 +29,56 @@ function build(input,output,fail) {
   const view=i=>start+8+doc.bufferViews[i].byteOffset;
   const vec=(i,n)=>Array.from({length:n},(_,k)=>file.readFloatLE(view(doc.accessors[i].bufferView)+4*k));
   for(const image of doc.images||[])assert.equal(file.readUInt32BE(view(image.bufferView)),0x89504e47);
-  return {doc,vec,report:JSON.parse(proc.stdout)};
+  const png=texture=>{
+    const id=doc.images[doc.textures[texture.index].source].bufferView;
+    return file.subarray(view(id),view(id)+doc.bufferViews[id].byteLength);
+  };
+  return {doc,vec,png,report:JSON.parse(proc.stdout)};
+}
+
+function weatheredCopies(pack) {
+  // Same colour and geometry, three names, two distinct finishes. Render
+  // order and zone ownership must never select a new grain pattern.
+  const slots=['red','blue','alias'];
+  const finishes=Object.fromEntries(slots.map(s=>[s,'chippedPaint']));
+  const materials=Object.fromEntries(slots.map(s=>[s,pack.materials.default]));
+  const instances=Array.from({length:96},(_,i)=>({...pack.instances[1],parent:null,
+    id:'墙/砖'+i,material:slots[i%3],position:[i*.25,0,0]}));
+  function trial(name,weathering,zone=null) {
+    save('brick/many.json',{...pack,instances:zone?[...instances].reverse():instances,materials,zone});
+    save('views.json',{finishes,weathering});
+    return build('brick/many.json',name+'.glb');
+  }
+  const {doc,vec,png}=trial('two-finishes',{slots:{blue:{spots:.92},alias:{...finishDefaults}}});
+  assert.equal(doc.materials.length,3);
+  assert.equal(doc.textures.length,6);
+  const [a,b,c]=doc.materials.map(m=>m.pbrMetallicRoughness);
+  assert.deepEqual(a,c);
+  assert(!png(a.baseColorTexture).equals(png(b.baseColorTexture)));
+  assert(!png(a.metallicRoughnessTexture).equals(png(b.metallicRoughnessTexture)));
+  const prim=doc.meshes.map(m=>m.primitives[0]);
+  assert.equal(new Set(prim.map(p=>p.indices)).size,1);
+  for(const key of ['POSITION','NORMAL','TANGENT'])
+    assert.equal(new Set(prim.map(p=>p.attributes[key])).size,1);
+  const variants=new Set(prim.map(p=>p.attributes.TEXCOORD_0));
+  assert(variants.size>1&&variants.size<=16);
+  assert(prim.length<=slots.length*variants.size);
+  const legacy=trial('legacy',.54);
+  const patched=trial('patch',{legacy:.54,slots:{blue:{spots:.92}}},
+    {id:'新区',position:[10,0,0],rotation:[0,0,0,1],scale:[1,1,1]});
+  const ref=legacy.doc.meshes[0].primitives[0].attributes.TEXCOORD_0;
+  const uv=legacy.vec(ref,2);
+  const old=legacy.png(legacy.doc.materials[0].pbrMetallicRoughness.baseColorTexture);
+  for(const m of patched.doc.materials)
+    assert.equal(old.equals(patched.png(m.pbrMetallicRoughness.baseColorTexture)),m.name!=='blue');
+  for(const [i,node] of doc.nodes.entries()) {
+    const shift=finishOffset('chippedPaint',node.name);
+    const actual=vec(prim[node.mesh].attributes.TEXCOORD_0,2);
+    assert(actual.every((x,k)=>Math.abs(x-uv[k]-shift[k])<1e-6));
+    const after=patched.doc.nodes.at(-1-i);
+    const attrs=patched.doc.meshes[after.mesh].primitives[0].attributes;
+    assert.deepEqual(patched.vec(attrs.TEXCOORD_0,2),instances[i].material==='blue'?actual:uv);
+  }
 }
 
 try {
@@ -75,6 +125,15 @@ try {
   const coords=houses.vec(houseAttrs.TEXCOORD_0,houses.doc.accessors[houseAttrs.TEXCOORD_0].count*2);
   assert.ok(coords.some(x=>x===.5/256)&&coords.some(x=>x!==.5/256));
   assert.equal(houses.doc.materials[0].extras.forgeSurface,'apartments');
+  save('views.json',{finishes:{default:'apartments'},weathering:{}});
+  const fresh=build('brick/pack.json','fresh.glb');
+  assert.deepEqual(fresh.vec(fresh.doc.meshes[0].primitives[0].attributes.TEXCOORD_0,coords.length),coords);
+  for(const weathering of [null,{age:true},{legacy:0,age:.4},{slots:{paint:{spots:-1}}},{slots:{paint:{spot:0}}}]) {
+    save('views.json',{weathering});
+    build('brick/pack.json','bad.glb',/weathering/);
+    assert(!existsSync(path('bad.glb')));
+  }
+  weatheredCopies(original);
   forge('pack','examples/luggage.json',path('case'),'worlds/lacquer.json');
   save('views.json',{finishes:{paint:'chippedPaint',gold:'steel',jade:'lamp',hide:'base'}});
   const cases=build('case/pack.json','case.glb');
@@ -94,5 +153,5 @@ try {
     build('brick/bad.json','bad.glb',error);
     assert(!existsSync(path('bad.glb')));
   }
-  console.log('OK GLB: transforms, reuse, linear colours, metres, paint, channels, replay and failures');
+  console.log('OK GLB: transforms, reuse, linear colours, metres, paint, weathering, UV phases, replay and failures');
 } finally {rmSync(tmp,{recursive:true,force:true});}

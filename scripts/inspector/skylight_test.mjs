@@ -88,4 +88,31 @@ for(const overrides of [{},{lights:[]},{lights:[{position:[6,7,8],intensity:53}]
   stage.set('dusk');
   stage.dispose();
 }
+// Local edits on a numerical scene must not upgrade unedited lights. A
+// full-scene change reuses the same materials, including the old cache keys.
+const options={finishes:{bulbs:'lamp'},windowDensity:.32,lights:[]};
+const stage=forgeSkylight(T,{world,gl,camera,dome,sun,hemi,center,span,options,renderables});
+function variant(weathering){
+  stage.set(null);
+  options.weathering=weathering;
+  stage.set('dusk');
+  assert.equal(panes.material.emissive.r,.32*.31);
+  stage.set('night');
+  assert.equal(panes.material.emissive.r,.32);
+  return renderables.map(({material})=>{
+    const shader={vertexShader:'#include <project_vertex>',
+      fragmentShader:'#include <emissivemap_fragment>\n#include <opaque_fragment>'};
+    material.onBeforeCompile(shader);
+    return {key:material.customProgramCacheKey(),...shader};
+  });
+}
+const old=variant(.54);
+const modern=variant({age:.4,spots:.35});
+assert.match(modern[0].fragmentShader,/nearLamp/);
+assert.match(modern[1].fragmentShader,/drape/);
+for(let i=0;i<2;i++)assert.notEqual(old[i].key,modern[i].key);
+assert.deepEqual(variant({legacy:.54,slots:{stone:{age:.1}}}),old);
+assert.deepEqual(variant(undefined),old);
+assert.deepEqual(variant({}),modern);
+stage.dispose();
 console.log('Skylight periods, fixtures, window occupancy, shadows and probe restoration passed.');

@@ -50,7 +50,57 @@ const assert=require('node:assert/strict');
     assert.equal(settings.lighting,'night');
     assert.equal(settings.finishes.default,'steel');
     assert.ok(!settings.prints);
+    const slide=(key,n)=>page.locator('#finish-'+key).fill(String(n));
+    const shot=()=>page.evaluate(()=>{
+      const {draw}=window.inspectPack;
+      draw();
+      return document.querySelector('canvas').toDataURL();
+    });
+    const read=async data=>{
+      await page.locator('#finish-file').setInputFiles({name:'views.json',mimeType:'application/json',
+        buffer:Buffer.from(JSON.stringify(data))});
+      await page.waitForFunction(()=>document.querySelector('#finish-message').innerText.length>0);
+    };
+    const start=await shot();
+    await slide('age',79);
+    const aged=await shot();
+    assert(start!==aged,'age must change the image');
+    await slide('spots',93);
+    const spotted=await shot();
+    assert(aged!==spotted,'spots must change the image independently');
+    await page.click('#finish-undo');
+    assert(aged===await shot(),'undo needs to restore the previous finish');
+    await page.selectOption('#finish-slot','');
+    await slide('age',15);await slide('spots',7);
+    await page.selectOption('#finish-slot','default');
+    const dials=()=>page.locator('#finish-dials input').evaluateAll(inputs=>inputs.map(el=>Number(el.value)));
+    assert.deepEqual(await dials(),[79,7]);
+    const savedEdit=page.waitForEvent('download');
+    await page.click('#finish-save');
+    const doc=JSON.parse(fs.readFileSync(await (await savedEdit).path()));
+    assert.deepEqual(doc.weathering,{age:.15,spots:.07,slots:{default:{age:.79}}});
+    const before=await shot();
+    await page.click('#finish-inherit');
+    assert.deepEqual(await dials(),[15,7]);
+    await read({...doc,lighting:'day',views:[]});
+    assert.equal(await page.inputValue('#lighting'),'night');
+    assert(before===await shot(),'read only material settings');
+    await page.selectOption('#surface','glass');
+    const glass=await shot();
+    await read({finishes:{default:'steel'},weathering:{spots:-2}});
+    assert.match(await page.innerText('#finish-message'),/weathering.spots/);
+    assert(glass===await shot(),'rejected input must be atomic');
+    await page.selectOption('#surface','apartments');
+    assert(await page.isVisible('#windows'));
+    await page.selectOption('#surface','fabric');
+    assert(!await page.isVisible('#windows'));
+    await page.setViewportSize({width:390,height:844});
+    assert(await page.evaluate(()=>{
+      const box=id=>document.getElementById(id).getBoundingClientRect();
+      return box('tip').right<=innerWidth&&box('tip').bottom<box('prints').top&&
+        box('finish-save').right<=box('tip').right;
+    }));
     assert.deepEqual(failures,[]);
-    console.log('OK  9 materials, 3 periods, reset, unchanged camera and geometry, offline settings');
+    console.log('OK  9 materials, 3 periods, camera, reset, wear controls, undo, slot inheritance, save/load, narrow layout');
   } finally {await browser.close()}
 })().catch(error=>{console.error(error);process.exitCode=1});

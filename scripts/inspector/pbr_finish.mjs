@@ -1,10 +1,9 @@
 // Use local metres so a moved/repeated object carries the same pattern.
 // The dominant axis of the *face* is stable even on smooth meshes. Derive the
 // tangent frame from those UVs; the original buffers need no UV or tangent.
-function forgeCoatings(T,renderer,weathering,period,density){
+function forgeCoatings(T,renderer,period,density){
   const textures=new Map();
-  function mapsFor(name){
-    if(textures.has(name))return textures.get(name);
+  function mapsFor(name,weathering){
     const size=256;
     const maps=makeSurfaceMaps(name,size,weathering);
     for(const [key,bytes] of Object.entries(maps)){
@@ -16,25 +15,50 @@ function forgeCoatings(T,renderer,weathering,period,density){
       texture.generateMipmaps=true;
       texture.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());
       texture.needsUpdate=true;
-      maps[key]={value:texture};
+      maps[key]=texture;
     }
-    textures.set(name,maps);
     return maps;
   }
-  return function coatMaterial(source,name){
-    if(!Object.hasOwn(forgeSurfaces,name))return source;
+  return function coatMaterial(source,name,weathering){
+    if(!Object.hasOwn(forgeSurfaces,name))return {material:source};
     const m=source.clone(), wet=name==='wetConcrete';
+    const edit=typeof weathering==='object';
     const wall=forgeSurfaces[name].bays, tower=name==='curtainWall';
-    const worn=weathering>0&&['steel','concrete','chippedPaint'].includes(name);
-    m.customProgramCacheKey=()=>source.customProgramCacheKey()+'/pbr/'+name;
+    const worn=(edit||weathering>0)&&['steel','concrete','chippedPaint'].includes(name);
+    const shift=edit&&!wall&&!wet;
+    const color={},normal={},orm={},wear={value:new T.Vector2()};
+    // A material keeps its uniforms as the controls move. Share identical
+    // maps and release old GPU textures when the last slot lets go of them.
+    let current;
+    function update(next){
+      const key=name+JSON.stringify(next);
+      if(key===current)return;
+      if(current){
+        const old=textures.get(current);
+        if(--old.refs===0){
+          for(const t of Object.values(old.maps))t.dispose();
+          textures.delete(current);
+        }
+      }
+      if(!textures.has(key))textures.set(key,{maps:mapsFor(name,next),refs:0});
+      const entry=textures.get(key);
+      entry.refs++;
+      current=key;
+      color.value=entry.maps.color;normal.value=entry.maps.normal;orm.value=entry.maps.orm;
+      if(edit)wear.value.set(next.age,next.spots);
+    }
+    update(weathering);
+    m.customProgramCacheKey=()=>source.customProgramCacheKey()+'/pbr/'+name+'/'+(edit?'edit':weathering);
     m.onBeforeCompile=(shader,renderer)=>{
       source.onBeforeCompile.call(m,shader,renderer);
-      const {color,normal,orm}=mapsFor(name);
       Object.assign(shader.uniforms,{tileColor:color,tileNormals:normal,tileOrm:orm});
+      if(edit)shader.uniforms.finishWear=wear;
       shader.uniforms.facadeTime=period;
       if(wall)shader.uniforms.windowDensity=density;
       shader.vertexShader='varying vec3 tilePos;\n'+shader.vertexShader.replace('#include <begin_vertex>',
         '#include <begin_vertex>\ntilePos=position;');
+      if(shift)shader.vertexShader='attribute vec2 finishShift; varying vec2 tileShift;\n'+shader.vertexShader.replace(
+        '#include <begin_vertex>', '#include <begin_vertex>\ntileShift=finishShift;');
       if(wall)shader.vertexShader='varying vec3 facadeBase;\n'+shader.vertexShader.replace(
         '#include <begin_vertex>', `#include <begin_vertex>
         facadeBase=instanceMatrix[3].xyz;`);
@@ -44,6 +68,8 @@ function forgeCoatings(T,renderer,weathering,period,density){
             halfBox=surfaceSize*.5;localBox=surfaceLocal;`);
       }
       shader.fragmentShader=`
+        ${edit?'uniform vec2 finishWear;':''}
+        ${shift?'varying vec2 tileShift;':''}
         ${worn?'varying vec3 halfBox,localBox;':''}
         ${wall?'varying vec3 facadeBase;uniform float windowDensity;':''}
         uniform float facadeTime;
@@ -70,6 +96,7 @@ function forgeCoatings(T,renderer,weathering,period,density){
       `+shader.fragmentShader.replace('#include <color_fragment>',`
         #include <color_fragment>
         vec2 tile=boxUV(tilePos)/${forgeSurfaces[name].meters.toFixed(5)};
+        ${shift?'tile+=tileShift;':''}
         ${wall?`
           vec3 face=abs(cross(dFdx(tilePos),dFdy(tilePos)));
           bool cap=face.y>=max(face.x,face.z);
@@ -82,24 +109,29 @@ function forgeCoatings(T,renderer,weathering,period,density){
           // still has a finite distance. Rain runs down from the top seam.
           vec3 d=max(vec3(0.),halfBox-abs(localBox));
           float rim=min(min(max(d.x,d.y),max(d.y,d.z)),max(d.z,d.x));
-          vec2 uv=boxUV(tilePos);
+          vec2 uv=boxUV(tilePos)${shift?'+tileShift':''};
           float grit=texture2D(tileNormals,uv*3.3).r-.5;
           float silt=patina(uv*138.);
-          coat.rgb*=1.+${weathering.toFixed(4)}*(.26*grit+.22*(silt-.5));
+          float amount=${edit?'finishWear.x':weathering.toFixed(4)};
+          coat.rgb*=1.+amount*(.26*grit+.22*(silt-.5));
           orm.g=clamp(orm.g+.2*grit,.068,1.);
           float patchy=texture2D(tileColor,uv*1.77+vec2(.174,.48)).r;
           float detail=texture2D(tileNormals,uv*2.4).r-.5;
-          float amount=${weathering.toFixed(4)};
           float edgeDust=(1.-smoothstep(.005,.06,rim))*amount;
           ${name==='chippedPaint'?`
             float spots=.49*patina(uv*42.)+.28*patina(uv*120.)+.23*patina(uv*341.);
-            float chip=smoothstep(.61,.74,spots+.31*edgeDust-.11+.06*detail)*amount;
+            ${edit?'float exposed=1.-smoothstep(.002,.043,rim);':''}
+            float chip=${edit?`
+              smoothstep(.59,.74,spots+.13*exposed+.08*detail+.12*finishWear.y)
+              *exposed*min(1.,1.5*finishWear.y);`:
+              'smoothstep(.61,.74,spots+.31*edgeDust-.11+.06*detail)*amount;'}
             coat.a*=1.-chip;
             coat.rgb=mix(coat.rgb,vec3(.33,.315,.28)+detail*.19,chip);
             coat.rgb*=mix(vec3(1.),vec3(.94,.73,.58),edgeDust*(1.-chip));
             orm.g=mix(orm.g,.87,chip);
           `:name==='steel'?`
             float rust=edgeDust*smoothstep(.17,.54,1.-patchy+.33*detail);
+            ${edit?'rust*=finishWear.y;':''}
             coat.rgb=mix(coat.rgb,vec3(.25,.085,.034),rust);
             orm.b*=1.-rust;orm.g=mix(orm.g,.8,rust);
           `:`
@@ -211,6 +243,6 @@ function forgeCoatings(T,renderer,weathering,period,density){
         if(pool>.01)gl_FragColor.a=3.+pool;
       `);
     };
-    return m;
+    return {material:m,update};
   };
 }

@@ -4,6 +4,7 @@ import { readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { dirname, resolve, relative, sep } from 'node:path';
 import { parseArgs } from 'node:util';
 import { forgeSurfaces, makeSurfaceMaps } from '../inspector/pbr.mjs';
+import { validateWeathering, resolveWeathering, finishOffset } from '../inspector/finish_options.mjs';
 import { binary } from './binary.mjs';
 
 const read=path=>JSON.parse(readFileSync(path,'utf8'));
@@ -79,7 +80,7 @@ function paintTexture(source,tint) {
 function assemble(path,views) {
   const root=dirname(realpathSync(path)), pack=read(path);
   check(views&&typeof views==='object'&&!Array.isArray(views),'views 应为对象');
-  check(views.weathering===undefined||unit(views.weathering),'weathering 需要 0 到 1 的数值');
+  validateWeathering(views.weathering);
   const finishes=views.finishes===undefined?{}:views.finishes;
   check(pack.packVersion===1&&pack.unit==='m'&&pack.rotation==='XYZW'&&
     pack.up==='+Y'&&pack.handedness==='right'&&pack.forward==='-Z','需要 Forge v1 米制右手 +Y 网格包');
@@ -89,10 +90,26 @@ function assemble(path,views) {
     nodes:[],meshes:[],materials:[]};
   const bin=binary(scene);
   const warnings=new Set(), textures=new Map(), mats=new Map(), meshes=new Map(), primitives=new Map();
-  const paints=new Map();
+  const paintColors=new Set();
   if(views.lighting)warnings.add('静态 GLB 只保留模型和材质，请在目标引擎中设置光照');
 
-  function material(slot,id,solid) {
+  // Different slots can share the same resolved surface. Embed each map
+  // once and release the raw pixels unless a later paint tint needs them.
+  function mapsFor(id,wear) {
+    const name=typeof wear==='number'?id:id+'-'+wear.age+'-'+wear.spots;
+    if(!textures.has(name)) {
+      const {color,normal,orm}=makeSurfaceMaps(id,256,wear);
+      const tex={normal:bin.texture(name+'-normal',normal),orm:bin.texture(name+'-orm',orm)};
+      if(id==='chippedPaint') {
+        tex.color=color;
+        tex.tints=new Map();
+      } else tex.base=bin.texture(name+'-color',color);
+      textures.set(name,tex);
+    }
+    return textures.get(name);
+  }
+
+  function material(slot,id,solid,wear) {
     const info=pack.materials[slot];
     check(Object.hasOwn(pack.materials,slot)&&vector(info.baseColor,3)&&info.baseColor.every(unit)&&
       unit(info.roughness)&&unit(info.metallic),'材质无效 '+slot);
@@ -101,7 +118,7 @@ function assemble(path,views) {
     if(id==='chippedPaint') {
       if(solid) {
         const rgb=solid.map((c,k)=>linear(c)*factor[k]);
-        if(paints.size<16||paints.has(rgb.join())) tint=rgb;
+        if(paintColors.size<16||paintColors.has(rgb.join())) tint=rgb;
       }
       if(!tint) warnings.add(slot+' 多色顶点或超过 16 种漆色，裸露处也随底色着色');
     }
@@ -110,16 +127,14 @@ function assemble(path,views) {
     const pbr={baseColorFactor:[...(tint?[1,1,1]:factor),1],roughnessFactor:info.roughness,metallicFactor:info.metallic};
     const entry={name:slot,pbrMetallicRoughness:pbr};
     if(id) {
-      if(!textures.has(id)) {
-        const {color,normal,orm}=makeSurfaceMaps(id,256,views.weathering);
-        textures.set(id,{color,normal:bin.texture(id+'-normal',normal),orm:bin.texture(id+'-orm',orm)});
-      }
-      const tex=textures.get(id);
+      const tex=mapsFor(id,wear);
       if(tint) {
-        if(!paints.has(tint.join()))paints.set(tint.join(),bin.texture(slot+'-paint',paintTexture(tex.color,tint)));
-        pbr.baseColorTexture=paints.get(tint.join());
+        const color=tint.join();
+        paintColors.add(color);
+        if(!tex.tints.has(color))tex.tints.set(color,bin.texture(slot+'-paint',paintTexture(tex.color,tint)));
+        pbr.baseColorTexture=tex.tints.get(color);
       } else {
-        tex.base??=bin.texture(id+'-color',id==='chippedPaint'?paintTexture(tex.color,[1,1,1]):tex.color);
+        tex.base??=bin.texture(id+'-color',paintTexture(tex.color,[1,1,1]));
         pbr.baseColorTexture=tex.base;
       }
       pbr.metallicFactor=pbr.roughnessFactor=1;
@@ -132,12 +147,28 @@ function assemble(path,views) {
     return result;
   }
 
-  function mesh({mesh:name,material:slot}) {
-    const key=JSON.stringify([name,slot]);
-    if(meshes.has(key))return meshes.get(key);
+  // glTF stores UVs per primitive. Only the UV accessor varies for each
+  // phase. All other attributes, indices and materials remain shared.
+  function coordsFor(uv) {
+    const variants=new Map();
+    return offset=>{
+      const key=offset.join();
+      if(!variants.has(key)) {
+        const values=offset[0]||offset[1]?uv.map((x,i)=>x+offset[i%2]):uv;
+        variants.set(key,bin.accessor(values,2));
+      }
+      return variants.get(key);
+    };
+  }
+
+  function mesh({id:instanceKey,mesh:name,material:slot}) {
     const finish=Object.hasOwn(finishes,slot)?finishes[slot]:
       (Object.hasOwn(forgeSurfaces,slot)||slot==='lamp'||slot==='windowLight'?slot:'base');
     const id=Object.hasOwn(forgeSurfaces,finish)?finish:null;
+    const wear=id?resolveWeathering(views.weathering,slot):0;
+    const offset=typeof wear==='number'?[0,0]:finishOffset(id,instanceKey);
+    const key=JSON.stringify([name,slot,offset]);
+    if(meshes.has(key))return meshes.get(key);
     if(!id&&finish!=='base')warnings.add(slot+' 的 '+finish+' 不含在静态 GLB 中，保留原材质');
     const surface=id?forgeSurfaces[id]:null, geoKey=JSON.stringify([name,surface?.meters]);
     if(!primitives.has(geoKey)) {
@@ -146,15 +177,17 @@ function assemble(path,views) {
       check(file.endsWith('.json')&&relative(root,file).split(sep)[0]!=='..','网格越界 '+name);
       const {positions,normals,indices,colors,uv,tangents}=geometry(file,name,surface);
       const attrs={POSITION:bin.accessor(positions,3,true),NORMAL:bin.accessor(normals,3)};
+      const coords=uv&&typeof views.weathering==='object'?coordsFor(uv):null;
       if(uv) {
-        attrs.TEXCOORD_0=bin.accessor(uv,2);
+        attrs.TEXCOORD_0=coords?coords(offset):bin.accessor(uv,2);
         attrs.TANGENT=bin.accessor(tangents,4);
       }
       const solid=colors.every((v,i)=>v===colors[i%3])?colors.slice(0,3):null;
-      primitives.set(geoKey,{attrs,indices:bin.accessor(indices,1),colors,solid});
+      primitives.set(geoKey,{attrs,indices:bin.accessor(indices,1),colors,solid,coords});
     }
-    const geo=primitives.get(geoKey), mat=material(slot,id,geo.solid);
+    const geo=primitives.get(geoKey), mat=material(slot,id,geo.solid,wear);
     const attributes={...geo.attrs};
+    if(geo.coords)attributes.TEXCOORD_0=geo.coords(offset);
     if(!mat.baked) {
       geo.color??=bin.accessor(geo.colors.map(linear),3);
       attributes.COLOR_0=geo.color;

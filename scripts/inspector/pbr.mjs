@@ -21,10 +21,19 @@ export function makeSurfaceMaps(id, size=256, weathering=0) {
     throw new RangeError('Unknown surface: '+String(id));
   if(!Number.isInteger(size)||size<16||size>1024)
     throw new RangeError('Surface size must be an integer from 16 to 1024');
-  if(!Number.isFinite(weathering)||weathering<0||weathering>1)
-    throw new RangeError('weathering must be a number from 0 to 1');
+  // Numeric recipes retain their original maps byte-for-byte. In the
+  // editable variant, age changes the finish and spots changes local damage.
+  const edit=typeof weathering==='object'&&weathering!==null;
+  const unit=x=>Number.isFinite(x)&&x>=0&&x<=1;
+  if(edit?(Array.isArray(weathering)||Object.keys(weathering).length!==2||
+    !Object.hasOwn(weathering,'age')||!Object.hasOwn(weathering,'spots')||
+    !unit(weathering.age)||!unit(weathering.spots)):!unit(weathering))
+    throw new RangeError('weathering expects a number or {age, spots} from 0 to 1');
+  const years=edit?weathering.age:0, spots=edit?weathering.spots:0;
+  const facade=edit&&forgeSurfaces[id].bays;
   const count=size*size, color=new Uint8Array(4*count), normal=new Uint8Array(4*count),
     orm=new Uint8Array(4*count), height=new Float32Array(count);
+  const bed=edit&&id==='wetConcrete'?new Float32Array(count):null;
   const byte=x=>Math.max(0,Math.min(255,Math.round(255*x)));
   const mix=(a,b,t)=>a+(b-a)*t;
   const ease=t=>t*t*(3-2*t);
@@ -61,20 +70,59 @@ export function makeSurfaceMaps(id, size=256, weathering=0) {
     const dust=.052*cloud+.033*drag+.045*sand;
     const l=.91+dust+.071*fine-.24*pit+.09*salt;
     const h=1.4*cloud+.61*drag+.79*sand+.93*fine-3.4*pit;
-    let pool=0,damp=0;
+    let pool=0,damp=0,margin=0;
     if(id==='wetConcrete'){
       const depth=.61*grain(x,y,333,4,5)+.51*grain(x,y,33,7,9)
         +.26*grain(x,y,34,17)+.14*grain(u,v,35,37)+.062*grain(u,v,36,96)-.016*h;
       pool=ramp(.2,.29,depth);
       damp=ramp(-.13,.245,depth);
+      if(edit)margin=ramp(-.29,.18,depth+.048*drag+.029*sand)*(1-pool);
     }
     const value=l*(1-.21*damp-.19*pool);
+    const rough=mix(.814+.07*sand+.054*fine-.19*damp,.078+.023*stain,pool);
+    if(edit){
+      // Preserve all texels used by the reflection pass. The damp margin
+      // spreads beyond that mask and picks up silt in the depressions.
+      if(bed)bed[i]=h;
+      if(rough<=.505){
+        pixel(i,value,value*(.993+.009*stain),value*(.98+.019*stain),h,rough,0,1-.22*pit);
+        return;
+      }
+      const dry=ramp(.505,.66,rough);
+      const silt=spots*ramp(.21,.76,.37*stain-.48*cloud+.23*sand+.16*fine);
+      const pore=pit*(.23+spots*1.1);
+      const chalk=.948-.108*years+dust*(.64+years)+(.047+.04*years)*fine
+        -.26*pore+.072*salt-.22*silt;
+      const tone=mix(value,chalk*(1-.17*damp-.147*margin),dry);
+      const fade=dry*(.02*years+.047*silt);
+      const grit=mix(h,.92*cloud+.43*drag+.64*sand+(.75+.54*years)*fine-4*pore,dry);
+      pixel(i,tone,tone*(.995-.4*fade),tone*(.99-fade),grit,
+        Math.max(.505,rough+dry*(.12*(years-.45)-.088*margin+.05*silt)),0,1-.21*mix(pit,pore,dry));
+      return;
+    }
     pixel(i,value,value*(.993+.009*stain),value*(.98+.019*stain),h,
-      mix(.814+.07*sand+.054*fine-.19*damp,.078+.023*stain,pool),0,1-.22*pit);
+      rough,0,1-.22*pit);
   }
 
   function paint(i,u,v,fine){
     const wear=grain(u,v,41,7),sand=grain(u,v,42,94);
+    if(edit){
+      // The same flakes spread as spots grows. Gray aggregate shows
+      // through broken paint; keep the intact film independent of the tint.
+      const x=u+.037*wear,y=v+.028*grain(u,v,46,8);
+      const patch=.7*grain(x,y,47,5,6)+.32*wear+.19*grain(x,y,43,19,26)
+        +.125*grain(u,v,44,47)+.083*sand+.044*fine;
+      const edge=patch+.63*spots-.77, gain=ramp(0,.17,spots);
+      const chip=gain*ramp(-.036,.038,edge);
+      const lip=gain*ramp(-.105,-.024,edge)*(1-chip);
+      const coat=.973-.127*years+(.02+.061*years)*wear+.035*grain(u,v,45,113,5)
+        +.024*fine-.034*lip;
+      const base=.557+.073*wear+.12*sand+.112*fine-.15*ramp(.76,1,fine-.26*sand);
+      const c=mix(coat,base,chip), tint=.022*years+.024*chip;
+      pixel(i,c,c-.35*tint,c-tint,.055*fine+.21*lip+chip*(.36*sand+.26*fine-1.06),
+        mix(.31+.29*years+.062*wear,.838,chip)+.043*sand+.039*fine,0,1-.31*lip,1-chip);
+      return;
+    }
     const edge=.55*wear+.56*grain(u,v,43,22,29)+.32*grain(u,v,44,47)
       +.24*sand+.12*fine;
     const cover=1-ramp(.42,.5,edge);
@@ -100,6 +148,18 @@ export function makeSurfaceMaps(id, size=256, weathering=0) {
     }
     const brush=grain(u,v,53,7,196),oxide=grain(u,v,54,11)+.46*grain(u,v,55,52);
     const scuff=ramp(.78,.96,grain(u,v+.08*grain(u,v,56,2),57,6,193));
+    if(edit){
+      const haze=grain(u,v,58,4,3),stain=grain(u,v,59,41,5);
+      const film=.5*haze+.31*stain+.44*oxide+.17*fine;
+      const rust=spots*ramp(.27-.18*spots,.695,film);
+      const patina=spots*ramp(.03,.46,film+.35*stain);
+      const c=.966-.098*years+.045*haze+.041*oxide+.026*zinc+.021*brush-.028*scuff-.079*patina;
+      const abrasion=.31+.28*years+.078*haze-.063*oxide+.036*zinc+.043*brush;
+      pixel(i,mix(c-.023,.59,rust),mix(c-.009,.347,rust),mix(c,.193,rust),
+        .019*zinc+.015*brush+.024*fine-.047*scuff+.069*oxide+.17*rust,
+        mix(abrasion+.094*scuff+.114*patina,.86,rust),(.97-.126*years)*(1-rust));
+      return;
+    }
     const l=.93+.026*zinc+.026*brush+.035*oxide-.05*scuff;
     pixel(i,l-.02,l-.01,l,.015*zinc+.015*brush+.021*fine-.063*scuff+.046*oxide,
       .35+.041*zinc+.04*brush-.047*oxide+.19*scuff,.94-.12*scuff);
@@ -107,6 +167,14 @@ export function makeSurfaceMaps(id, size=256, weathering=0) {
 
   function glass(i,u,v,fine){
     const pane=grain(u,v,60,2,3),trail=grain(u,v,61,84,5);
+    if(edit){
+      const rain=grain(u+.0034*grain(u,v,63,9),v,64,139,4);
+      const dirt=spots*ramp(.13,.77,.46*rain+.38*trail+.41*grain(u,v,62,13)+.18*fine);
+      const c=.456+.074*years+.027*pane+.167*dirt;
+      pixel(i,c-.088+.045*years,c,c+.014,2.7*pane+.03*trail+.15*dirt,
+        .061+.065*years+.014*trail+.139*dirt);
+      return;
+    }
     const dust=ramp(.55,.9,.62*trail+.38*grain(u,v,62,13)+.37*fine);
     const l=.47+.025*pane+.05*dust;
     pixel(i,l-.084,l,l+.012,2.7*pane+.03*trail,.081+.015*trail+.117*dust);
@@ -120,12 +188,26 @@ export function makeSurfaceMaps(id, size=256, weathering=0) {
     const thread=mix(horizontal,vertical,ramp(.24,.76,phase));
     const valley=ramp(.35,1,-thread);
     const l=.846+.092*thread+.034*phase+.069*fine+.055*grain(u,v,73,55,8);
+    if(edit){
+      const soil=spots*ramp(.12,.68,grain(u,v,74,5)+.23*thread+.18*fine);
+      const c=l-.038+.132*years-.247*soil;
+      pixel(i,c,c-.011*years,c-.038*years,.137*thread*(1-.36*years)+.035*fine,
+        .78+.087*years-.07*thread+.058*fine-.25*soil,0,1-.28*valley);
+      return;
+    }
     pixel(i,l,l,l,.137*thread+.028*fine,.8-.07*thread+.062*fine,0,1-.28*valley);
   }
 
   function rubber(i,u,v,fine){
     const stipple=grain(u,v,81,79),bloom=grain(u,v,82,8)+.55*grain(u,v,83,29);
     const worn=ramp(.35,.92,bloom+.18*fine);
+    if(edit){
+      const polish=spots*ramp(.13,.9,bloom+.25*fine);
+      const c=.812+.129*years+.036*stipple+.03*fine-.146*polish;
+      pixel(i,c,c,c,(.104*stipple+.045*fine)*(1-.43*years)*(1-.68*polish),
+        .709-.19*years-.24*polish+.075*stipple);
+      return;
+    }
     const l=.908+.034*stipple+.028*fine+.04*bloom-.08*worn;
     pixel(i,l,l,l,(.089*stipple+.045*fine)*(1-.63*worn),.674-.25*worn+.07*stipple);
   }
@@ -196,15 +278,26 @@ export function makeSurfaceMaps(id, size=256, weathering=0) {
     const u=(x+.5)/size,v=(y+.5)/size;
     const fine=grain(u,v,100,247);
     sample(y*size+x,u,v,fine);
-    if(weathering&&(id==='concrete'||id==='chippedPaint'||id==='steel'))age(y*size+x,u,v,fine);
+    if(facade){
+      // Keep the pane mask used for occupancy and the frame relief intact.
+      const k=4*(y*size+x),pane=orm[k+1]<76;
+      const streak=.65*grain(u,v,131,43,4)+.35*grain(u,v,132,149,14)+.25*fine;
+      const film=spots*ramp(.115,.681,streak);
+      const fade=pane?.036-.121*years-.227*film:.067-.179*years-.248*film;
+      for(let c=0;c<3;c++)color[k+c]=byte(color[k+c]/255*(1+fade-.026*years*c));
+      if(pane)orm[k+1]=Math.min(65,byte(orm[k+1]/255+.071*years+.081*film));
+      else orm[k+1]=byte(orm[k+1]/255+.068*years+.064*film);
+    }else if(!edit&&weathering&&(id==='concrete'||id==='chippedPaint'||id==='steel'))age(y*size+x,u,v,fine);
   }
   // Centred, periodic differences. Preserve feature slope across texture sizes.
   const slope=size/(2000*forgeSurfaces[id].meters);
   for(let y=0;y<size;y++)for(let x=0;x<size;x++){
     const i=y*size+x,k=4*i;
     const s=id==='wetConcrete'?slope*ramp(28,120,orm[k+1]):slope;
-    const nx=s*(height[y*size+(x+size-1)%size]-height[y*size+(x+1)%size]);
-    const ny=s*(height[(y+size-1)%size*size+x]-height[(y+1)%size*size+x]);
+    // A reflected texel at the waterline still reads neighbouring heights.
+    const field=bed&&orm[k+1]<=127?bed:height;
+    const nx=s*(field[y*size+(x+size-1)%size]-field[y*size+(x+1)%size]);
+    const ny=s*(field[(y+size-1)%size*size+x]-field[(y+1)%size*size+x]);
     const half=.5/Math.sqrt(nx*nx+ny*ny+1);
     normal[k]=byte(.5+nx*half);normal[k+1]=byte(.5+ny*half);
     normal[k+2]=byte(.5+half);normal[k+3]=255;

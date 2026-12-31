@@ -71,6 +71,16 @@ options(
       "command": ":embed --text -i $input -o $output --name embedded_pbr",
     },
     {
+      "input": "../../scripts/inspector/finish_options.mjs",
+      "output": "embedded_finish_options.mbt",
+      "command": ":embed --text -i $input -o $output --name embedded_finish_options",
+    },
+    {
+      "input": "../../scripts/inspector/finish_editor.mjs",
+      "output": "embedded_finish_editor.mbt",
+      "command": ":embed --text -i $input -o $output --name embedded_finish_editor",
+    },
+    {
       "input": "../../scripts/inspector/pbr_finish.mjs",
       "output": "embedded_pbr_finish.mbt",
       "command": ":embed --text -i $input -o $output --name embedded_pbr_finish",

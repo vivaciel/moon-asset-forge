@@ -44,6 +44,26 @@ body:has(#prints) #tip{top:86px}
 body:has(#prints details[open]) #tip{display:none}
 @media(max-width:880px){#prints details div{top:auto;bottom:calc(100% + 6px);right:50%;transform:translateX(50%);max-height:55vh}
 #prints:has(details),#prints:has(#lighting){max-width:98vw;flex-wrap:wrap;justify-content:center;width:max-content}}
+#tip:has(#finish-editor:not([hidden])){width:298px;max-width:min(96vw,360px);max-height:calc(100dvh - 220px);overflow:auto;padding:13px 16px;background:#132129f0}
+#tip.finish-only>:not(#finish-editor),#tip #finish-editor [hidden]{display:none}
+#tip:not(.finish-only) #finish-editor:not([hidden]){border-bottom:1px solid #cce3e939;padding-bottom:12px;margin-bottom:10px}
+#finish-editor .finish-title,#finish-editor .finish-row{display:flex;align-items:center;gap:6px}
+#finish-editor b{font-size:14px;letter-spacing:.08em}
+#tip #finish-load{margin-left:7px;padding:3px 6px;color:#ffdb95}
+#finish-message:not(:empty){color:#ffdb95;margin:6px 0 10px}
+#tip #finish-close{margin-left:auto;font-size:20px;line-height:1;padding:1px 5px;color:#ccd6dc}
+#tip #finish-editor label{flex-wrap:nowrap;justify-content:space-between;gap:10px;margin:10px 0;white-space:nowrap}
+#finish-editor select{background:#354550;color:white;border:1px solid #ffffff18;border-radius:7px;font:inherit;padding:6px;min-width:0;flex:1}
+#finish-editor input{accent-color:#ffce84;min-width:45px;flex:1;margin:0;cursor:pointer;height:22px}
+#finish-editor output{min-width:34px;text-align:right;font-size:13px}
+#finish-editor .pinned output{color:#ffdb95}
+#finish-info{color:#bcd0da;margin:8px 0 12px;font-size:12px}
+#tip .finish-row button{padding:7px 9px;color:white;background:#ffffff12;border-radius:7px}
+#tip .finish-row button:disabled{opacity:.45;cursor:auto}
+#tip #finish-save{margin-left:auto;background:#ffdc99;color:#25232c;font-weight:600}
+#prints #edit-materials{background:#405059;color:white}
+@media(max-width:880px){#tip:has(#finish-editor:not([hidden])){top:12px;right:12px;left:auto;max-height:calc(100dvh - 192px)}body:has(#tip:not([hidden]) #finish-editor:not([hidden])) aside{visibility:hidden}}
+@media(max-height:530px){#tip:has(#finish-editor:not([hidden])){max-height:calc(100dvh - 24px);z-index:2}}
 </style>
 <aside><h1 id="title">MoonAssetForge</h1><div id="count">正在载入本地资源…</div><div id="metrics" hidden></div><div id="missing"></div></aside>
 <div id="tip" hidden><strong id="item"></strong><div id="desc"></div><button id="copy">复制精修模板</button><button id="copyShape" hidden>复制同形资产</button></div>

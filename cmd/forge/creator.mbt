@@ -185,7 +185,11 @@ fn guide_creator(path : String, doc : Json) -> Json raise {
           "NEW": "新目录，打开 preview.html",
         }
       }
-      card["hint"] = "交互稿用源码版。材质槽名可直接用 concrete、wetConcrete、chippedPaint、steel、glass、fabric、rubber。远楼用 apartments 或 curtainWall，夜里可调窗灯。静帧只看配色与形体。"
+      card["hint"] = "源码交互稿点选物件调新旧和斑点，或在 views.json 写 weathering。材质槽名可用 concrete、wetConcrete、chippedPaint、steel、glass、fabric、rubber、apartments、curtainWall。静帧只看配色与形体。"
+      card["viewsExample"] = {
+        "finishes": { "default": "chippedPaint" },
+        "weathering": { "age": 0.4, "spots": 0.2 },
+      }
       card["more"] = "docs/real.md"
     }
   } else {

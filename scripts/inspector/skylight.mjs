@@ -1,6 +1,6 @@
 // The same linear sky illuminates PBR surfaces and fills the visible dome.
 // Changing a period does one prefilter pass. Orbiting never recaptures it.
-export function forgeSkylight(T,{world,gl,camera,dome,sun,hemi,center,span,options,renderables}){
+export function forgeSkylight(T,{world,gl,camera,dome,sun,hemi,center,span,options,renderables,lod}){
   const periods={
     day:{dir:[-.53,.85,-.48],direct:0xfff5e6,power:2.14,fill:0xd3e6ff,bounce:0xb4a89c,ambient:.93,
       horizon:0xe3ebf6,high:0x508dcc,ground:0x625f60,fog:0xbdd3eb,ibl:.76,disk:[1.6,1.51,1.4],light:0,lit:0},
@@ -80,7 +80,7 @@ export function forgeSkylight(T,{world,gl,camera,dome,sun,hemi,center,span,optio
   skyOnly.add(new T.Mesh(dome.geometry,sky));
   const filter=new T.PMREMGenerator(gl);
   const restore=[], lights=[], emitters=[], panes=[], bindings=new Map();
-  let current=null,env=null;
+  let current=null,env=null,detail=false;
   // Per-instance occupancy follows the existing transform, never the order
   // of the batches or the camera. No duplicate meshes or light per window.
   // Each pane is one mesh. Local extents define the inset frame on a
@@ -100,9 +100,9 @@ export function forgeSkylight(T,{world,gl,camera,dome,sun,hemi,center,span,optio
     }
     geo.setAttribute('paneCoord',uv);
   }
-  function pane(mat){
+  function pane(mat,detail){
     const before=mat.onBeforeCompile,key=mat.customProgramCacheKey,tag=key.call(mat);
-    mat.customProgramCacheKey=()=>tag+'/windows';
+    mat.customProgramCacheKey=()=>tag+(detail?'/windows-drape':'/windows');
     mat.onBeforeCompile=function(shader,renderer){
       before.call(this,shader,renderer);
       // Three keeps one uniform dictionary across cached shader variants.
@@ -128,6 +128,32 @@ export function forgeSkylight(T,{world,gl,camera,dome,sun,hemi,center,span,optio
           vec2 rim=smoothstep(vec2(.048)-aa,vec2(.065)+aa,edge);
           float post=smoothstep(.012-aa.x,.023+aa.x,abs(paneUV.x-.5));
           float inside=rim.x*rim.y*post;
+          ${detail?`
+          // Curtains sit behind the glass. Keep the same occupancy and
+          // tint sample when the author adjusts density or changes period.
+          float facing=clamp(abs(dot(normal,normalize(vViewPosition))),0.,1.);
+          float fine=1.-smoothstep(.012,.042,aa.x);
+          float side=step(.5,fract(room*37.));
+          float u=mix(paneUV.x,1.-paneUV.x,side);
+          float width=.12+.46*fract(room*59.);
+          float folds=.5+.5*sin(62.*u+5.*room+1.4*paneUV.y);
+          float draw=1.-smoothstep(width-.015-aa.x,width+.015+aa.x,u);
+          float drape=mix(1.,.34+.21*fine*(folds-.5),draw);
+          float top=smoothstep(.21,.90,paneUV.y);
+          float corner=.58+.42*smoothstep(.045,.26,edge.x);
+          float reflection=pow(1.-facing,3.);
+          roughnessFactor=mix(.43,.09+.095*room+.018*fine*film,inside);
+          metalnessFactor=.06+.28*inside;
+          diffuseColor.rgb*=mix(.16,(.4+.69*top)*drape*corner,inside);
+          totalEmissiveRadiance+=vec3(.019,.031,.053)*inside*(.08+top)*(.18+.82*reflection);
+          if(room<emissive.r){
+            vec2 at=paneUV-vec2(.22+.56*fract(room*23.4),.55+.25*fract(room*29.));
+            float pool=exp(-dot(at*vec2(12.,9.),at));
+            float shade=1.-.53*smoothstep(.72,.92,paneUV.y)*step(.52,fract(room*49.));
+            float spill=(.15+.57*top+.96*pool)*shade*corner;
+            vec3 tint=mix(vec3(1.8,.81,.27),vec3(.78,1.06,1.28),smoothstep(.69,.95,fract(room*63.7)));
+            totalEmissiveRadiance+=tint*(.23+.72*fract(room*121.3))*inside*spill*drape*(1.-.53*reflection);
+          }`:`
           float curtain=fract(room*59.);
           float halfPane=mix(.43,1.,step(curtain, .23+.55*step(.5,paneUV.x)));
           float grazing=pow(1.-abs(dot(normal,normalize(vViewPosition))),3.);
@@ -141,14 +167,14 @@ export function forgeSkylight(T,{world,gl,camera,dome,sun,hemi,center,span,optio
             totalEmissiveRadiance+=mix(vec3(1.8,.81,.27),vec3(.78,1.06,1.28),
               smoothstep(.69,.95,tint))*(.14+.77*fract(room*121.3))
               *inside*halfPane*gauze*(.23+.84*paneUV.y+1.09*smoothstep(.75,.89,paneUV.y));
-          }`);
+          }`}`);
     };
     mat.needsUpdate=true;
     restore.push(()=>{mat.onBeforeCompile=before;mat.customProgramCacheKey=key;mat.needsUpdate=true});
   }
-  function fixture(mat){
+  function fixture(mat,detail){
     const before=mat.onBeforeCompile,key=mat.customProgramCacheKey,tag=key.call(mat);
-    mat.customProgramCacheKey=()=>tag+'/lamp';
+    mat.customProgramCacheKey=()=>tag+(detail?'/lamp-diffuser':'/lamp');
     mat.onBeforeCompile=function(shader,renderer){
       before.call(this,shader,renderer);
       shader.fragmentShader=shader.fragmentShader.replace('#include <emissivemap_fragment>',`
@@ -157,6 +183,21 @@ export function forgeSkylight(T,{world,gl,camera,dome,sun,hemi,center,span,optio
         float front=abs(dot(normal,normalize(vViewPosition)));
         totalEmissiveRadiance*=diffuseColor.rgb*(.39+.61*front);
       `);
+      if(!detail)return;
+      // Soften only resolved lamps. Pinpoint lights and signals keep
+      // their original energy and colour, including in the probe.
+      shader.vertexShader='attribute vec2 paneCoord; varying vec2 lens;\n'+shader.vertexShader
+        .replace('#include <project_vertex>','#include <project_vertex>\nlens=paneCoord;');
+      shader.fragmentShader='varying vec2 lens;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+        float footprint=fwidth(lens.y);
+        float nearLamp=1.-smoothstep(.09,.23,footprint);
+        vec2 d=lens*2.-1.;
+        float core=exp(-dot(d*vec2(1.1,2.1),d));
+        float peak=max(max(outgoingLight.r,outgoingLight.g),outgoingLight.b);
+        float shoulder=(1.11+4.4*core)*(.27+.73*front);
+        float factor=1./(1.+peak/shoulder);
+        if(emissive.r>0.)outgoingLight*=mix(1.,factor,nearLamp);
+        #include <opaque_fragment>`);
     };
     mat.needsUpdate=true;
     restore.push(()=>{mat.onBeforeCompile=before;mat.customProgramCacheKey=key;mat.needsUpdate=true});
@@ -184,13 +225,13 @@ export function forgeSkylight(T,{world,gl,camera,dome,sun,hemi,center,span,optio
       const finish=options.finishes?.[slot]??slot;
       if(finish!=='windowLight'&&finish!=='lamp')continue;
       const mat=mesh.material;
-      if(finish==='windowLight')frame(mesh.geometry);
+      if(finish==='windowLight'||detail)frame(mesh.geometry);
       if(!bindings.has(mat)){
         bindings.set(mat,mesh);
         const original=mat.emissive.clone();
         restore.push(()=>mat.emissive.copy(original));
-        if(finish==='windowLight'){pane(mat);panes.push(mat)}
-        else {fixture(mat);emitters.push(mat)}
+        if(finish==='windowLight'){pane(mat,detail);panes.push(mat)}
+        else {fixture(mat,detail);emitters.push(mat)}
       }
       if(finish==='lamp'&&!options.lights){
         for(const item of items){
@@ -212,6 +253,10 @@ export function forgeSkylight(T,{world,gl,camera,dome,sun,hemi,center,span,optio
   }
   function set(period){
     if(period!==null&&(typeof period!=='string'||!Object.hasOwn(periods,period)))throw Error('lighting needs day, dusk or night');
+    const wear=options.weathering;
+    const nextDetail=!!wear&&typeof wear==='object'&&wear.legacy===undefined;
+    if(period&&current&&nextDetail!==detail)set(null);
+    detail=nextDetail;
     // Changing the print renderer swaps material instances even when the
     // period stays fixed. Restore old references, then bind the new ones.
     if(period&&current)for(const [mat,mesh] of bindings){
@@ -247,7 +292,8 @@ export function forgeSkylight(T,{world,gl,camera,dome,sun,hemi,center,span,optio
       if(options.reflectionProbe){
         const position=new T.Vector3().fromArray(options.reflectionProbe),original=dome.position.clone();
         dome.position.copy(position);gl.shadowMap.needsUpdate=true;
-        try{env=filter.fromScene(world,0,.03,camera.far,{size:128,position})}
+        const capture=()=>filter.fromScene(world,0,.03,camera.far,{size:128,position});
+        try{env=lod&&detail?lod.capture(capture):capture()}
         finally{dome.position.copy(original)}
       }else env=filter.fromScene(skyOnly,0,.05,2,{size:128});
       world.environment=env.texture;

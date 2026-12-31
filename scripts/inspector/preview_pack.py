@@ -117,7 +117,37 @@ def validate_lighting(options):
             raise ValueError(f"lights[{i}] needs position [x,y,z], optional #RRGGBB, intensity >= 0, distance > 0")
 
 
+def validate_weathering(value):
+    # Catch bad AI inputs before writing a preview. Same contract as
+    # finish_options.mjs, without requiring a JS runtime to build the page.
+    def unit(n, path):
+        if type(n) not in (int,float) or not 0 <= n <= 1:
+            raise ValueError(f"{path} needs a number between 0 and 1")
+    def fields(obj, path, root=False):
+        if not isinstance(obj, dict):
+            raise ValueError(f"{path} needs an object")
+        for k, v in obj.items():
+            if root and k == "slots":
+                continue
+            if k not in ("age", "spots") and not (root and k == "legacy"):
+                raise ValueError(f"{path}.{k} unknown setting")
+            unit(v, f"{path}.{k}")
+    if not isinstance(value, dict):
+        return unit(value, "weathering")
+    fields(value, "weathering", True)
+    if "legacy" in value and ("age" in value or "spots" in value):
+        raise ValueError("weathering.legacy conflicts with scene age or spots")
+    slots = value.get("slots", {})
+    if not isinstance(slots, dict):
+        raise ValueError("weathering.slots needs an object")
+    for slot, spec in slots.items():
+        if not slot.strip():
+            raise ValueError("weathering.slots needs a non-empty material name")
+        fields(spec, f"weathering.slots.{slot}")
+
+
 def bundle(inputs, options, engine, *, branches=None):
+    validate_weathering(options.get("weathering",0))
     tree_finishes(options)
     if branches is not None:
         if __package__:
@@ -162,6 +192,8 @@ def bundle(inputs, options, engine, *, branches=None):
     finishes = options.get('finishes') or {}
     if not isinstance(finishes, dict):
         raise ValueError('finishes needs a mapping from material to surface')
+    if isinstance(options.get("weathering"),dict) and "lighting" not in options and "prints" not in options:
+        options = dict(options, lighting="day")
     # Wind and LOD follow the mesh generator, even when every slot is painted.
     plant_slots = {row["material"] for pack in packs for row in pack["nodes"]
                    if row.get("mesh") and pack["sources"].get(row["asset"])
@@ -219,14 +251,14 @@ def bundle(inputs, options, engine, *, branches=None):
     if real or "lighting" in options:
         validate_lighting(options)
         js = js.replace("/* SKYLIGHT */", (HERE/"skylight.mjs").read_text(encoding="utf-8"))
-    wear = options.get("weathering",0)
-    if type(wear) not in (int,float) or not 0<=wear<=1:
-        raise ValueError("weathering needs a number between 0 and 1")
     if real or any(f in ("concrete","wetConcrete","chippedPaint","steel","fabric","glass","rubber",
                          "apartments","curtainWall")
                    for f in finishes.values()):
+        modules = ["finish_options.mjs", "pbr.mjs", "pbr_finish.mjs"]
+        if real:
+            modules.append("finish_editor.mjs")
         js = js.replace("/* COATINGS */", "\n".join((HERE/name).read_text(encoding="utf-8")
-                                                  for name in ("pbr.mjs","pbr_finish.mjs")))
+                                                  for name in modules))
     if options.get("prints"):
         js = js.replace("/* PRINT LOOK */", (HERE/'print_look.mjs').read_text(encoding="utf-8"))
     payload = json.dumps([packs, meshes, options, engine], ensure_ascii=False, separators=(',',':'))

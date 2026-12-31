@@ -920,11 +920,20 @@ for(const {rows,matKey:baseKey,info,kind,surface,staggered,layers} of buckets.va
 // Explicit finishes belong to the material, even under another art card.
 // Name-based defaults apply only while a realistic look is selected.
 const timeOfDay={value:0},windowDensity={value:options.windowDensity??.16};
-const paint=typeof forgeCoatings==='function'?forgeCoatings(T,gl,options.weathering??0,timeOfDay,windowDensity):null;
+const paint=typeof forgeCoatings==='function'?forgeCoatings(T,gl,timeOfDay,windowDensity):null;
 const coatedMaterials=new Map(), originals=new Map();
+const initialWear=options.weathering;
+// Newly created materials have newer renderer IDs. Use a stable slot order
+// for coplanar trim both while editing and when reopening the saved views.
+const finishOrder=new Map();
+if(paint)for(const m of materials.values())finishOrder.set(m,(finishOrder.size+1)/(materials.size+1));
 function applyCoating(mesh,choice,source=originals.get(mesh)){
-  const g=mesh.geometry;
-  if(options.weathering&&['concrete','chippedPaint','steel'].includes(choice)&&!g.hasAttribute('surfaceSize')){
+  if(!Object.hasOwn(forgeSurfaces,choice)){mesh.material=source;return}
+  const items=mesh.userData.items,slot=items[0].row.material;
+  const wear=resolveWeathering(options.weathering,slot),edit=typeof wear==='object';
+  if(edit)mesh.renderOrder=finishOrder.get(originals.get(mesh));
+  let g=mesh.geometry;
+  if(wear&&['concrete','chippedPaint','steel'].includes(choice)&&!g.hasAttribute('surfaceSize')){
     // One constant per prototype, repeated across vertices to keep batches
     // sharing a single material. Pack positions are local to each instance.
     const size=g.boundingBox.getSize(v()),origin=g.boundingBox.getCenter(v());
@@ -938,9 +947,26 @@ function applyCoating(mesh,choice,source=originals.get(mesh)){
     }
     g.setAttribute('surfaceSize',dims);g.setAttribute('surfaceLocal',local);
   }
-  const key=source.uuid+'/'+choice;
-  if(!coatedMaterials.has(key))coatedMaterials.set(key,paint(source,choice));
-  mesh.material=coatedMaterials.get(key);
+  if(edit&&!forgeSurfaces[choice].bays&&choice!=='wetConcrete'&&!g.hasAttribute('finishShift')){
+    // Only the per-instance offsets belong to this batch. Reuse the original
+    // position, colour, index, draw range and bounds even across slot names.
+    const view=new T.BufferGeometry();
+    Object.assign(view,{attributes:{...g.attributes},index:g.index,drawRange:g.drawRange,
+      boundingBox:g.boundingBox,boundingSphere:g.boundingSphere,userData:g.userData});
+    const shift=new T.InstancedBufferAttribute(new Float32Array(items.length*2),2);
+    items.forEach(({row},i)=>shift.setXY(i,...finishOffset(choice,row.id)));
+    view.setAttribute('finishShift',shift);
+    mesh.geometry=view;
+  }
+  const saved=resolveWeathering(initialWear,slot);
+  const live=edit&&(wear.age!==saved.age||wear.spots!==saved.spots);
+  const key=source.uuid+'/'+choice+'/'+(edit?(live?'edit':'saved'):wear);
+  let entry=coatedMaterials.get(key);
+  if(!entry){
+    entry=paint(source,choice,wear);
+    coatedMaterials.set(key,entry);
+  }else if(live)entry.update(wear);
+  mesh.material=entry.material;
   mesh.material.wireframe=source.wireframe;
 }
 if(paint)for(const mesh of renderables){
@@ -1302,7 +1328,7 @@ if(wind||shore){
 button('线框',b=>{
   const wire=b.getAttribute('aria-pressed')!=='true';
   for(const m of materials.values())m.wireframe=wire;
-  for(const m of coatedMaterials.values())m.wireframe=wire;
+  for(const {material} of coatedMaterials.values())material.wireframe=wire;
   for(const geo of prototypes.values())if(geo.userData.solidCount){
     geo.setDrawRange(0,b.getAttribute('aria-pressed')==='true'?Infinity:geo.userData.solidCount);
   }
@@ -1400,70 +1426,38 @@ if(options.prints){
     for(const [k,t] of [['day','白天'],['dusk','黄昏'],['night','入夜']])period.add(new Option(t,k));
     period.onchange=()=>{selectedPeriod=period.value;refresh()};
     line.append('时段',period);panel.append(line);
-    const hasWindows=renderables.some(m=>{
-      const slot=m.userData.items[0].row.material;
-      return ['windowLight','apartments','curtainWall'].includes(options.finishes?.[slot]??slot);
-    });
-    if(hasWindows){
-      windows=document.createElement('label');
-      const pick=document.createElement('select');
-      pick.id='windows';pick.setAttribute('aria-label','窗灯');
-      const levels=new Map([[0,'熄灭'],[.06,'零星'],[.16,'适中'],[.32,'较多']]);
-      if(!levels.has(windowDensity.value))levels.set(windowDensity.value,'自定');
-      for(const [d,label] of levels)pick.add(new Option(label,String(d)));
-      pick.value=String(windowDensity.value);
-      pick.onchange=()=>{
-        windowDensity.value=options.windowDensity=Number(pick.value);
-        sunlight?.set(null);
-        refresh();
-      };
-      windows.append('窗灯',pick);panel.append(windows);
-    }
+    windows=document.createElement('label');
+    const pick=document.createElement('select');
+    pick.id='windows';pick.setAttribute('aria-label','窗灯');
+    const levels=new Map([[0,'熄灭'],[.06,'零星'],[.16,'适中'],[.32,'较多']]);
+    if(!levels.has(windowDensity.value))levels.set(windowDensity.value,'自定');
+    for(const [d,label] of levels)pick.add(new Option(label,String(d)));
+    pick.value=String(windowDensity.value);
+    pick.onchange=()=>{
+      windowDensity.value=options.windowDensity=Number(pick.value);
+      sunlight?.set(null);
+      refresh();
+    };
+    windows.append('窗灯',pick);panel.append(windows);
   }
   // Try a finish on a shared slot, then reuse the same mapping in a GLB.
   // No extra passes or edits to the pack. Keep specialised surfaces intact.
-  let onPick,slotControl,pickedSlot;
-  const choices=new Map();
-  if(real){
-    slotControl=document.createElement('div');
-    const label=document.createElement('label'),pick=document.createElement('select');
-    const count=document.createElement('span'),save=document.createElement('button');
-    label.append(count,pick);
-    pick.id='surface';pick.setAttribute('aria-label','写实材质');
-    pick.add(new Option('沿用原稿',''));
-    pick.add(new Option('基础材质','base'));
-    for(const [k,entry] of Object.entries(forgeSurfaces))pick.add(new Option(entry.label,k));
-    save.textContent='保存时段与材质';
-    slotControl.append(label,save);
-    id('tip').append(slotControl);
-    onPick=slot=>{
-      pickedSlot=slot;
-      const bound=options.finishes?.[slot];
-      const initial=bound??slot;
-      slotControl.hidden=period.parentNode.hidden||!!selectors.render.value||
-        (bound!==undefined&&bound!=='base'&&!Object.hasOwn(forgeSurfaces,bound))||
-        ['lamp','windowLight'].includes(initial);
-      if(slotControl.hidden)return;
-      const n=renderables.reduce((v,m)=>v+(m.userData.items[0].row.material===slot?m.count:0),0);
-      count.textContent='整槽 '+pretty(n)+' 件';
-      pick.options[0].textContent='沿用'+(forgeSurfaces[initial]?.label??'原稿');
-      pick.value=choices.get(slot)??'';
-      pick.onchange=()=>{
-        if(pick.value)choices.set(slot,pick.value);
-        else choices.delete(slot);
-        if(options.reflectionProbe)sunlight.set(null);
-        refresh();
-      };
-    };
-    save.onclick=()=>{
+  const choices=new Map(),reset=document.createElement('button');
+  panel.append(reset);
+  const editor=real?finishEditor({panel,options,meshes:renderables,choices,
+    refresh(rebuild){
+      // Preserve the sky and shadow map during edits. Recapture a local
+      // reflection probe only after the slider is released.
+      if(rebuild&&options.reflectionProbe)sunlight?.set(null);
+      refresh();
+    },
+    save(){
       const settings={...options,lighting:period.value,finishes:{...options.finishes,...Object.fromEntries(choices)}};
       if(settings.vegetation)settings.vegetation={...settings.vegetation,art:profiles.art[selectors.art.value].id,render:''};
       delete settings.prints;
       saveViews(settings);
-    };
-  }
-  const reset=document.createElement('button');
-  panel.append(reset);
+    }
+  }):null;
   function refresh(){
     const [art,light]=['art','render'].map(k=>profiles[k][selectors[k].value]?.value);
     const suggestion=profiles.art[selectors.art.value]?.vegetation;
@@ -1478,13 +1472,17 @@ if(options.prints){
     if(previous!==tuning.crownFinish.value)gl.shadowMap.needsUpdate=true;
     const realistic=profiles.art[selectors.art.value]?.lighting;
     if(period)period.parentNode.hidden=!realistic;
-    if(pickedSlot!==undefined&&!id('tip').hidden)onPick(pickedSlot);
+    editor?.sync(!!realistic&&!selectors.render.value);
     timeOfDay.value=realistic?({day:0,dusk:1,night:2})[selectedPeriod??realistic]:0;
-    if(windows)windows.hidden=!realistic||timeOfDay.value===0;
+    if(windows)windows.hidden=!realistic||timeOfDay.value===0||!renderables.some(m=>{
+      const slot=m.userData.items[0].row.material;
+      return ['windowLight','apartments','curtainWall'].includes(choices.get(slot)??options.finishes?.[slot]??slot);
+    });
     uniforms.haze.value=realistic&&options.fog!==false?(options.hazeDistance??0):0;
     if(!realistic)sunlight?.set(null);
     const printed=look.set(realistic?null:art,light);
     const active=printed||!!realistic;
+    if(editor)for(const mesh of renderables)mesh.renderOrder=0;
     if(realistic){
       for(const mesh of renderables){
         const slot=mesh.userData.items[0].row.material;
@@ -1493,7 +1491,7 @@ if(options.prints){
         if(choices.has(slot)||Object.hasOwn(forgeSurfaces,surface))
           applyCoating(mesh,surface,printed?mesh.material:originals.get(mesh));
       }
-      sunlight??=forgeSkylight(T,{world,gl,camera,dome,sun,hemi,center,span,options,renderables});
+      sunlight??=forgeSkylight(T,{world,gl,camera,dome,sun,hemi,center,span,options,renderables,lod});
       period.value=selectedPeriod??realistic;
       sunlight.set(period.value);
     }
@@ -1592,7 +1590,7 @@ if(options.prints){
     addEventListener('pointerdown',e=>{if(!panel.contains(e.target))menu.open=false});
     addEventListener('keydown',e=>{if(e.key==='Escape')menu.open=false});
   }
-  prints={refresh,onPick};
+  prints={refresh,onPick:editor?.onPick};
   refresh();
 }
 view(0);

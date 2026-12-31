@@ -138,7 +138,17 @@ function plantDetail(T){
     if(changed)frustum.setFromProjectionMatrix(transform);
     for(const {grass,cull,entries,source,mesh,attr,low,mid} of groups){
       mesh.material=source.material;
-      if(!changed)continue;
+      // A finish can be applied after LOD installation, with a stationary
+      // camera. Keep the same ID-based grain when visibility reorders grass.
+      const attrs=source.geometry.attributes;
+      for(const name of ['surfaceSize','surfaceLocal']){
+        if(attrs[name]&&!mesh.geometry.hasAttribute(name))mesh.geometry.setAttribute(name,attrs[name]);
+      }
+      const shifts=attrs.finishShift;
+      const added=shifts&&mesh.geometry.attributes.finishShift===shifts&&cull;
+      const missing=shifts&&!mesh.geometry.hasAttribute('finishShift');
+      if(added||missing)mesh.geometry.setAttribute('finishShift',cull?shifts.clone():shifts);
+      if(!changed&&!added&&!missing)continue;
       source.visible=!!wire;
       mesh.visible=!wire;
       if(wire)continue;
@@ -152,11 +162,13 @@ function plantDetail(T){
         const b=1-(grass?T.MathUtils.smoothstep(size,4,10):T.MathUtils.smoothstep(size,28,72));
         const slot=cull?(frustum.intersectsSphere(item.sphere)?front++:--back):i;
         if(cull)mesh.setMatrixAt(slot,item.pose);
+        if(cull&&shifts)mesh.geometry.attributes.finishShift.copyAt(slot,shifts,i);
         attr.setXY(slot,a,b);
         if(a<1)end=Infinity;
         else if(b<1&&end<mid)end=mid;
       }
       if(cull){
+        if(shifts)mesh.geometry.attributes.finishShift.needsUpdate=true;
         mesh.userData.visibleCount=front;
         mesh.instanceMatrix.needsUpdate=true;
       }
@@ -168,5 +180,16 @@ function plantDetail(T){
     lines=wire;
     return changed;
   }
-  return {roots,deform,install,update};
+  // A local probe sees all directions. Use one full source per batch so
+  // that camera culling or the order of edits cannot change the reflection.
+  function capture(draw){
+    const state=groups.map(({source,mesh})=>[source.visible,mesh.visible]);
+    try{
+      for(const {source,mesh} of groups){source.visible=true;mesh.visible=false}
+      return draw();
+    }finally{
+      groups.forEach(({source,mesh},i)=>{[source.visible,mesh.visible]=state[i]});
+    }
+  }
+  return {roots,deform,install,update,capture};
 }
