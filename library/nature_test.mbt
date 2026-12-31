@@ -6,6 +6,7 @@ test "foliage, grass and boulders: seeded shape, stable footprint and independen
       ("forge/tree@1.2.0", "crownColor"),
       ("forge/tree@1.3.0", "crownColor"),
       ("forge/tree@1.4.0", "trunkColor"),
+      ("forge/tree@1.5.0", "crownColor"),
       ("forge/grass@1.1.0", "color"),
       ("forge/rock@1", "color"),
     ] {
@@ -132,4 +133,44 @@ test "single tuft, reusable low-detail patches and bare rock" {
   assert_eq(a.vertices, b.vertices)
   assert_eq(a.colors, c.colors)
   assert_true(a.colors != b.colors)
+}
+
+///|
+/// The meadow oak previously read as a pole when viewed along its fork.
+/// Use disjoint colors to measure wood alone, below the main leaf mass.
+test "wide oak has lateral support all the way around the stem" {
+  let e = @forge.lookup(@library.catalog(), "forge/tree@1.5.0", "oak")
+  guard e.algorithm is Generator(_, draw) else { raise @forge.Invalid("oak") }
+  let p = e.resolve(
+    {
+      "height": 5,
+      "radius": 3.05,
+      "taper": 0.23,
+      "trunkColor": [140, 0, 0],
+      "crownColor": [0, 120, 0],
+    },
+    "oak",
+  )
+  let details : Array[Json] = [0.0, 0.94]
+  for detail in details {
+    let params = p.copy()
+    params["detail"] = detail
+    let mesh = draw(params, 302544302)
+    // Opposite views have the same span.
+    for j in 0..<12 {
+      let a = j.to_double() * 3.141592653589793 / 12
+      let dx = @math.cos(a)
+      let dz = @math.sin(a)
+      let mut lo = 10.0
+      let mut hi = -10.0
+      for i, v in mesh.vertices {
+        if mesh.colors[i].x > 0 && v.y > 0.94 && v.y < 2.25 {
+          let u = dx * v.x + dz * v.z
+          lo = lo.min(u)
+          hi = hi.max(u)
+        }
+      }
+      assert_true(hi - lo > 1.0)
+    }
+  }
 }

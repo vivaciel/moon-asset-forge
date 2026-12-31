@@ -87,7 +87,7 @@ def bundle(inputs, options, engine, *, branches=None):
     # the recipe, and never override an explicit material or supplied cards.
     if "prints" not in options and "default" not in (options.get("finishes") or {}) and any(
             row.get("material") == "default" and pack["sources"].get(row["asset"])
-            in ("forge/tree@1.4.0", "forge/grass@1.1.0")
+            in ("forge/tree@1.4.0", "forge/tree@1.5.0", "forge/grass@1.1.0")
             for pack in packs for row in pack["nodes"]):
         cards = sorted((HERE.parents[1]/"art").glob("*.json")) if HERE.parent.name == "scripts" else []
         options = dict(options, prints=profiles(cards, [], [], auto=True))

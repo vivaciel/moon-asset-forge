@@ -31,7 +31,9 @@ const matrix = row => new T.Matrix4().compose(v(...row.position),new T.Quaternio
 // </forge:init>
 const prototypes = new Map(), buckets = new Map(), materials = new Map(), unresolved = new Map();
 // <forge:batches>
-const nature=new Map([['forge/tree@1.2.0','canopy'],['forge/tree@1.3.0','foliage'],['forge/tree@1.4.0','grove'],
+const tieredTree='forge/tree@1.5.0';
+const nature=new Map([['forge/tree@1.2.0','canopy'],['forge/tree@1.3.0','foliage'],
+  ['forge/tree@1.4.0','grove'],[tieredTree,'grove'],
   ['forge/grass@1.1.0','meadow'],
   ['forge/rock@1','rock']]);
 if(daylight) nature.set('forge/terrain@1','ground');
@@ -69,11 +71,13 @@ for(const pack of packs){
     const zone=pack.zone?.id;
     const info=pack.materials[row.material];
     if(!info) throw Error('材质缺失 '+row.material);
+    const source=pack.sources?.[row.asset];
     const kind=options.finishes?.[row.material] ??
-      (row.material==='default' ? nature.get(pack.sources?.[row.asset]) : undefined);
-    const matKey=JSON.stringify([row.material,info,kind]);
+      (row.material==='default' ? nature.get(source) : undefined);
+    const staggered=kind==='grove'&&source===tieredTree;
+    const matKey=JSON.stringify([row.material,info,kind,staggered]);
     const key=row.mesh+'|'+matKey+(row.protectInk?'|keep':'');
-    if(!buckets.has(key))buckets.set(key,{matKey,info,kind,rows:[]});
+    if(!buckets.has(key))buckets.set(key,{matKey,info,kind,staggered,rows:[]});
     buckets.get(key).rows.push({pose,row,zone});
     drawn++;
   }
@@ -81,7 +85,7 @@ for(const pack of packs){
 const fieldLight=[...buckets.values()].some(b=>b.kind==='meadow');
 const srgb = ([r,g,b])=>new T.Color().setRGB(r,g,b,T.SRGBColorSpace);
 // Find connected surfaces after welding the pack's split normals. For the
-// 1.3 and 1.4 trees, side branches have <=36 positions, a leaf pair has 6,
+// 1.3–1.5 trees, side branches have <=36 positions, a leaf pair has 6,
 // each crown has >=42. The one larger stem reaches the root. Shape and
 // colour are independent, so the same pass works for autumn and stylised trees.
 function surfaces(joins,indices,height){
@@ -123,18 +127,24 @@ function grassRoots(m,groups){
   }
   m.setAttribute('blade',base);
 }
-function crownAnchors(groups,height,xyz,masses){
+function crownAnchors(groups,height,xyz,masses,staggered){
   const anchors=[],pt=v();
   for(const group of groups){
-    if(group.length>=42&&!group.some(([i])=>height.getX(i)<.25)){
+    // Low boughs carry foliage below the old height cutoff. Only the
+    // stem touches the ground. Keep the earlier trees' gradual transition.
+    const mass=group.length>=42&&!group.some(([i])=>height.getX(i)<(staggered ? .001 : .25));
+    if(mass){
       const box=new T.Box3();
       for(const [i] of group){
         anchors.push(i);
         if(masses)box.expandByPoint(pt.fromBufferAttribute(xyz,i));
       }
       if(masses)masses.push({center:box.getCenter(v()),size:box.getSize(v()).multiplyScalar(.5)});
-    }else if(group.length!==6){
+    }
+    if(!mass&&group.length!==6){
       for(const ids of group)for(const j of ids)height.setX(j,0);
+    }else if(staggered){
+      for(const ids of group)for(const j of ids)height.setX(j,1);
     }
   }
   return anchors;
@@ -195,8 +205,9 @@ function leafEdges(mesh,anchors){
   mesh.setIndex(faces);
   mesh.setAttribute('brush',new T.BufferAttribute(corners,3));
 }
-function geometry(key,kind){
-  const variant=['ground','canopy','foliage','grove','meadow','rock'].includes(kind) ? kind+'/'+key : key;
+function geometry(key,kind,staggered){
+  const variant=staggered ? tieredTree+'/'+key :
+    ['ground','canopy','foliage','grove','meadow','rock'].includes(kind) ? kind+'/'+key : key;
   if(prototypes.has(variant))return prototypes.get(variant);
   const {positions,normals,colors,indices}=sources[key];
   const m = new T.BufferGeometry();
@@ -224,7 +235,7 @@ function geometry(key,kind){
       joins.get(at).push(i);
     }
     const masses=grove?[]:null;
-    if(kind==='foliage'||grove)anchors=crownAnchors(surfaces(joins,indices,height),height,xyz,masses);
+    if(kind==='foliage'||grove)anchors=crownAnchors(surfaces(joins,indices,height),height,xyz,masses,staggered);
     if(kind==='meadow')grassRoots(m,surfaces(joins,indices,height));
     const avg=v(),temp=v(),values=leaves||stone?m.attributes.normal:rgb;
     if(kind!=='meadow')for(const ids of joins.values()){
@@ -449,7 +460,7 @@ leafDepth.onBeforeCompile=shader=>{
   `);
 };
 const renderables=[], point=v();
-for(const {rows,matKey,info,kind} of buckets.values()){
+for(const {rows,matKey,info,kind,staggered} of buckets.values()){
   const {mesh} = rows[0].row;
   if(!materials.has(matKey)){
     const material=new T.MeshStandardMaterial({vertexColors:true,color:srgb(info.baseColor),
@@ -458,7 +469,7 @@ for(const {rows,matKey,info,kind} of buckets.values()){
     finish(material,kind);
     materials.set(matKey,material);
   }
-  const geo=geometry(mesh,kind);
+  const geo=geometry(mesh,kind,staggered);
   const batch=new T.InstancedMesh(geo,materials.get(matKey),rows.length);
   batch.userData.items=rows;
   batch.receiveShadow=true;

@@ -124,7 +124,7 @@ globalThis.fetch = async (url, options) => {
         png(gallery/page['preview'], (404*count-4,300))
         return page
     plants = sheet('自然植被',3,offline=True)
-    assert plants['leftToRight'] == ['forge/tree@1.4.0','forge/grass@1.1.0','forge/rock@1']
+    assert plants['leftToRight'] == ['forge/tree@1.5.0','forge/grass@1.1.0','forge/rock@1']
     partial = sheet('机械装饰',1,offline=True)
     assert '离线缺少' in partial['hits'][0]['skipped']
     assert run('search','画风','--preview',cwd=gallery,offline=True)['preview'] is None

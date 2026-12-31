@@ -276,7 +276,7 @@ def neighbors(d, world):
 
 
 def tree_versions(d):
-    sources = ["forge/tree@1.0.0", "forge/tree@1.1.0", "forge/tree@1.2.0", "forge/tree@1.3.0", "forge/tree@1.4.0"]
+    sources = ["forge/tree@1.0.0", "forge/tree@1.1.0", "forge/tree@1.2.0", "forge/tree@1.3.0", "forge/tree@1.4.0", "forge/tree@1.5.0"]
     assert set(call("style", "autumn@1")["requires"]["sources"]) == set(sources)
     draft = dict(format=1, seed=7,
                  assets=[dict(id=f"t{i}",source=k) for i,k in enumerate(sources + ["forge/rock@1"])],
@@ -291,7 +291,7 @@ def tree_versions(d):
     for invalid in [[], [True], [sources[0], ""]]:
         save(selector, card(dict(source=invalid,params=dict(crownColor=[1,2,3]))))
         run("style",src,selector,d/"invalid-group",error="exact source IDs")
-    print("OK  autumn changes five tree versions, single-version card stays exact, rock unchanged")
+    print("OK  autumn changes six tree versions, single-version card stays exact, rock unchanged")
 
 
 def run_checks(d):

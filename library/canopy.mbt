@@ -32,6 +32,7 @@ fn limb(
   bark : @forge.Vec,
   seed : Int32,
   curved~ : Bool = false,
+  twist~ : Double = 0.0,
 ) -> Unit raise {
   let start = m.vertices.length()
   let mut side = @forge.vec(1, 0, 0)
@@ -46,23 +47,33 @@ fn limb(
     let across = sweep_cross(along, side).unit()
     side = sweep_cross(across, along)
     for j in 0..<sides {
-      let a = TAU * j.to_double() / sides.to_double()
+      let phase = TAU * j.to_double() / sides.to_double()
+      let a = phase + twist * p.y
       let stripe = @forge.sample(seed, "bark/\{j}")
       let d = side.times(@math.cos(a)).plus(across.times(@math.sin(a)))
       let q = p.plus(d.times(r * (0.896 + 0.158 * stripe)))
-      let v = (0.68 + 0.56 * stripe) * (1 - 0.47 * saturate((p.y - 0.32) * 3.5))
       let i = m.vertices.length()
       if curved {
         // Carry broad, warm ridges along the grain. Widen only the
         // planted end, keeping the bottom ring on the ground plane.
-        let buttress = if points[0].0.y == 0.0 {
+        let flare = if twist != 0.0 {
+          let heel = saturate(1 - p.y / 0.17)
+          let toe = @math.cos(4 * a - twist * p.y)
+          heel * heel * (0.21 + 0.57 * toe + 0.49 * toe * toe)
+        } else if points[0].0.y == 0.0 {
           let foot = saturate(1 - p.y / 0.135)
           foot * foot * (0.2 + 0.43 * stripe * stripe)
         } else {
           0.0
         }
-        let pos = q.plus(d.times(buttress * r))
-        let tone = (0.91 + stripe * 0.26) *
+        let pos = q.plus(d.times(flare * r))
+        let ridge = if twist == 0.0 {
+          0.0
+        } else {
+          0.20 * @math.cos(3 * phase) +
+          0.082 * @math.sin(6 * phase + 0.4 + twist * p.y)
+        }
+        let tone = (0.91 + stripe * 0.26 + ridge) *
           (1.0 - 0.33 * saturate((p.y - 0.26) * 3.9))
         m.vertex(
           @forge.vec(
@@ -77,6 +88,8 @@ fn limb(
           toned(bark, tone * 1.04, tone * 1.18, tone * 1.1),
         )
       } else {
+        let v = (0.68 + 0.56 * stripe) *
+          (1 - 0.47 * saturate((p.y - 0.32) * 3.5))
         m.vertex(@forge.vec(q.x, q.y.max(0), q.z), toned(bark, v, v, v))
       }
       if k > 0 {
@@ -419,8 +432,135 @@ fn sprays(
 }
 
 ///|
-/// A continuous, flared leader. Keep one strong diagonal.
-/// Bury the first ring inside its parent to hide the cut end.
+/// Pick alternate members of the seven lower lobes, starting from the
+/// lean of the stem. One neighbour rides a secondary shoot. The remaining
+/// lobes stay high so the outline opens up below them.
+fn spread_boughs(
+  m : @forge.Mesh,
+  crowns : Array[Crown],
+  bark : @forge.Vec,
+  seed : Int32,
+  first : Int32,
+  axis : (Double) -> @forge.Vec,
+  jitter : Double,
+) -> Unit raise {
+  let count = 2 + (@forge.sample(seed, "forks") * 3).to_int()
+  for j in 0..<7 {
+    if j == 1 {
+      continue
+    } // companion of the first bough
+    let index = (first + j) % 7
+    let mass = crowns[index]
+    let i = j / 2
+    if j % 2 == 1 || i >= count {
+      crowns[index] = {
+        ..mass,
+        at: mass.at.plus(@forge.vec(0, 1.00 * jitter, 0)),
+      }
+      continue
+    }
+    let s = @forge.derive_seed(seed, "arm/\{index}")
+    let height = 0.207 +
+      0.073 * i.to_double() +
+      0.048 * @forge.sample(s, "joint")
+    let start = axis(height)
+    let outward = @forge.vec(mass.at.x, 0, mass.at.z).unit()
+    let cross = @forge.vec(-outward.z, 0, outward.x)
+    // Reach, shoulder height relative to the basal ring, spread, thickness.
+    let (run, offset, spread, width) = [
+        (0.83, -1.85, 0.65, 0.036),
+        (0.75, -0.88, 0.78, 0.030),
+        (0.64, -0.32, 0.93, 0.022),
+        (0.56, 0.11, 0.97, 0.015),
+      ][i]
+    let reach = run + 0.16 * (@forge.sample(s, "reach") - 0.5)
+    let level = 0.605 +
+      jitter * (offset + 0.84 * (@forge.sample(s, "lift") - 0.5))
+    let tip = outward.times(reach).plus(@forge.vec(0, level, 0))
+    crowns[index] = {
+      ..mass,
+      at: tip,
+      span: mass.span * spread,
+      rise: mass.rise * spread * 0.91,
+    }
+    let bend = 0.24 * (@forge.sample(s, "bend") - 0.5)
+    let thickness = width * (0.90 + 0.20 * @forge.sample(s, "width"))
+    let arm = []
+    let lift = (@forge.sample(s, "elbow") - 0.5) * 0.135
+    // Distance along the limb, rise, lateral displacement and radius.
+    // Start inside the stem, broaden at the junction, then turn up to the light.
+    for
+      (t, rise, sway, r) in [
+        (0.0, 0.0, 0.0, 0.78),
+        (0.094, 0.18, 0.18, 1.04),
+        (0.20, 0.32, 0.44, 0.85),
+        (0.39, 0.42 + lift, 0.97, 0.60),
+        (0.62, 0.56 + lift, 0.79, 0.42),
+        (0.84, 0.77, 0.12, 0.19),
+        (1.0, 1.0, 0.0, 0.035),
+      ] {
+      let joint = mix_point(start, tip, t)
+        .plus(@forge.vec(0, (rise - t) * (level - height), 0))
+        .plus(cross.times(bend * sway))
+      arm.push((joint, thickness * r))
+    }
+    limb(m, arm, 5, bark, s, curved=true)
+    if i == 0 {
+      let fork = arm[3].0
+      let end = tip
+        .plus(cross.times(0.29))
+        .plus(outward.times(-0.14))
+        .plus(@forge.vec(0, 0.72 * jitter, 0))
+      let partner = (first + 1) % 7
+      let tuft = crowns[partner]
+      crowns[partner] = {
+        ..tuft,
+        at: end,
+        span: tuft.span * 0.47,
+        rise: tuft.rise * 0.46,
+      }
+      let elbow = mix_point(fork, end, 0.36)
+        .plus(@forge.vec(0, 0.03, 0))
+        .plus(cross.times(0.067))
+      let wrist = mix_point(fork, end, 0.69)
+        .plus(@forge.vec(0, 0.008, 0))
+        .plus(cross.times(0.043))
+      limb(
+        m,
+        [
+          (fork, 0.31 * thickness),
+          (elbow, 0.24 * thickness),
+          (wrist, 0.15 * thickness),
+          (end, 0.002),
+        ],
+        5,
+        bark,
+        s,
+        curved=true,
+      )
+    } else if i == 1 || (i == 2 && @forge.sample(s, "split") > 0.55) {
+      let fork = arm[4].0
+      let side = cross.times(if bend < 0 { -1 } else { 1 })
+      let end = tip
+        .plus(side.times(0.61 * mass.span * spread))
+        .plus(outward.times(-0.107))
+      let elbow = mix_point(fork, end, 0.53)
+        .plus(side.times(0.04))
+        .plus(@forge.vec(0, 0.034, 0))
+      limb(
+        m,
+        [(fork, 0.23 * thickness), (elbow, 0.13 * thickness), (end, 0.002)],
+        5,
+        bark,
+        s,
+        curved=true,
+      )
+    }
+  }
+}
+
+///|
+/// Start lateral limbs inside the stem, taper them into the individual lobes.
 fn living_frame(
   m : @forge.Mesh,
   crowns : Array[Crown],
@@ -429,27 +569,71 @@ fn living_frame(
   detail : Double,
   dx : Double,
   dz : Double,
+  spread : Double?,
 ) -> Unit raise {
-  // Follow a single rising line. A single off-centre fork
-  // enters the crown, independent of detail or viewing direction.
   let turn = (@forge.sample(seed, "fork_side") * 7).to_int().min(6)
   let right = crowns[(turn + 2) % 7].at
   let back = crowns[(turn + 5) % 7].at
   let guide = @forge.vec(back.x - right.x, 0, back.z - right.z).unit()
+  let roll = if spread is Some(_) {
+    (0.052 + 0.035 * @forge.sample(seed, "arc")) * (if dx < 0 { -1 } else { 1 })
+  } else {
+    0.0
+  }
   fn axis(h : Double) -> @forge.Vec {
     let t = h / 0.55
     let curve = 0.039 * @math.sin(t * 5.4) - 0.136 * t * t
-    @forge.vec(dx * t, h, dz * t).plus(guide.times(curve))
+    let stem = @forge.vec(dx * t, h, dz * t).plus(guide.times(curve))
+    if roll == 0.0 {
+      return stem
+    }
+    let side = @forge.vec(-guide.z, 0, guide.x)
+    stem
+    .plus(guide.times(roll * 0.39 * @math.sin(t * 6.5)))
+    .plus(side.times(roll * t * @math.sin(t * 5.4)))
   }
   let leader = []
   for h in [0.0, 0.034, 0.079, 0.148, 0.215, 0.282, 0.335, 0.39, 0.465, 0.55] {
     let foot = saturate(1 - h / 0.123)
     let flare = 0.021 * foot * foot
-    let taper = 0.080 - 0.083 * h - 0.026 * saturate((h - 0.315) / 0.245)
+    let taper = if spread is Some(_) {
+      0.079 - 0.064 * h - 0.024 * saturate((h - 0.21) / 0.33)
+    } else {
+      0.080 - 0.083 * h - 0.026 * saturate((h - 0.315) / 0.245)
+    }
     leader.push((axis(h), taper + flare))
   }
-  leader.push((crowns[13].at, 0.006))
-  limb(m, leader, if detail < 0.35 { 8 } else { 14 }, bark, seed, curved=true)
+  if spread is Some(_) {
+    let stem = axis(0.55)
+    let mut top = crowns[7]
+    for i in 8..<12 {
+      if crowns[i].distance_sq(stem) < top.distance_sq(stem) {
+        top = crowns[i]
+      }
+    }
+    leader.push((mix_point(axis(0.605), top.at, 0.16), 0.011))
+    leader.push((top.at, 0.005))
+  } else {
+    leader.push((crowns[13].at, 0.006))
+  }
+  limb(
+    m,
+    leader,
+    if detail < 0.35 {
+      8
+    } else if spread is Some(_) {
+      18
+    } else {
+      14
+    },
+    bark,
+    seed,
+    curved=true,
+    twist=roll * 29,
+  )
+  if spread is Some(jitter) {
+    return spread_boughs(m, crowns, bark, seed, (turn + 5) % 7, axis, jitter)
+  }
   let s = @forge.derive_seed(seed, "arm/0")
   let start = axis(0.226 + 0.10 * @forge.sample(s, "height"))
   let delta = back.plus(start.times(-1))
@@ -590,30 +774,47 @@ fn classic_frame(
 }
 
 ///|
+priv enum TreeForm {
+  Serrated
+  Layered
+  SingleFork
+  Spreading
+}
+
+///|
 fn canopy(
   p : @forge.Params,
   seed : Int32,
-  layered : Bool,
-  curved~ : Bool = false,
+  form : TreeForm,
 ) -> @forge.Mesh raise {
   let m = @forge.Mesh::new()
   let bark = @forge.color(p, "trunkColor")
   let leaf = @forge.color(p, "crownColor")
   let detail = @forge.num(p, "detail")
-  let crowns = crown_form(
-    seed,
-    @forge.num(p, "taper"),
-    @forge.num(p, "crownJitter"),
-  )
+  let jitter = @forge.num(p, "crownJitter")
+  let crowns = crown_form(seed, @forge.num(p, "taper"), jitter)
   let dx = (@forge.sample(seed, "dx") - 0.5) * 0.16
   let dz = (@forge.sample(seed, "dz") - 0.5) * 0.16
-  if curved {
-    living_frame(m, crowns, bark, seed, detail, dx, dz)
-    for i in 0..<crowns.length() {
-      finish_crown(m, crowns, i, leaf, seed, detail, layered, blend=true)
+  match form {
+    SingleFork | Spreading => {
+      let spread = if form is Spreading { Some(jitter) } else { None }
+      living_frame(m, crowns, bark, seed, detail, dx, dz, spread)
+      for i in 0..<crowns.length() {
+        finish_crown(m, crowns, i, leaf, seed, detail, true, blend=true)
+      }
     }
-  } else {
-    classic_frame(m, crowns, leaf, bark, seed, detail, dx, dz, layered)
+    Serrated | Layered =>
+      classic_frame(
+        m,
+        crowns,
+        leaf,
+        bark,
+        seed,
+        detail,
+        dx,
+        dz,
+        form is Layered,
+      )
   }
   let mut reach = 0.0
   let mut high = 0.0
@@ -666,21 +867,25 @@ fn register_canopy(
       "随机",
     ],
     fields,
-    algorithm: Generator(p => tree_bounds(p), (p, s) => canopy(p, s, false)),
+    algorithm: Generator(p => tree_bounds(p), (p, s) => canopy(p, s, Serrated)),
   }
+  @forge.register(book, {
+    ..classic,
+    id: "forge/tree@1.5.0",
+    purpose: "树，枝叶随种子一起长。taper 收冠，crownJitter 调高低，detail 调细节。",
+    algorithm: Generator(p => tree_bounds(p), (p, s) => canopy(p, s, Spreading)),
+  })
   @forge.register(book, {
     ..classic,
     id: "forge/tree@1.4.0",
     purpose: "树，种子变形。trunkColor 改干，crownColor 改叶，detail 调细节。",
-    algorithm: Generator(p => tree_bounds(p), (p, s) => {
-      canopy(p, s, true, curved=true)
-    }),
+    algorithm: Generator(p => tree_bounds(p), (p, s) => canopy(p, s, SingleFork)),
   })
   @forge.register(book, {
     ..classic,
     id: "forge/tree@1.3.0",
     purpose: "树，分枝托起叶簇。taper 收冠，crownColor 换色，远处调低 detail。",
-    algorithm: Generator(p => tree_bounds(p), (p, s) => canopy(p, s, true)),
+    algorithm: Generator(p => tree_bounds(p), (p, s) => canopy(p, s, Layered)),
   })
   @forge.register(book, classic)
 }

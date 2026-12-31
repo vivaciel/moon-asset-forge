@@ -30,7 +30,7 @@ for id in brick tile grass tree wall pave roof scatter; do
   "$forge" show "forge/$id@1.0.0" --example > "$scratch/$id.json"
   "$forge" check "$scratch/$id.json"
 done
-for id in brick@1.2.0 tile@1.1.0 tree@1.1.0 tree@1.2.0 tree@1.3.0 tree@1.4.0 grass@1.1.0 rock@1; do
+for id in brick@1.2.0 tile@1.1.0 tree@1.1.0 tree@1.2.0 tree@1.3.0 tree@1.4.0 tree@1.5.0 grass@1.1.0 rock@1; do
   "$forge" show "forge/$id" --example > "$scratch/$id.json"
   "$forge" check "$scratch/$id.json"
 done
