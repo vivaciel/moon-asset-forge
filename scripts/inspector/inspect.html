@@ -27,6 +27,18 @@ body:has(#prints) #tip{top:86px}
 @media(max-width:880px){#prints{top:auto;right:auto;bottom:83px;left:50%;transform:translateX(-50%);white-space:nowrap;gap:6px;padding:6px}#prints select{padding:6px;max-width:23vw}#prints label{gap:3px;font-size:12px}body:has(#prints) #hint{display:none}body:has(#prints) #tip{top:114px}}
 .clean :is(aside,nav,#tip,#hint,#prints){display:none}
 @media(max-width:680px){aside{left:10px;top:10px}#tip{right:auto;left:10px;top:114px;max-width:95vw}button{padding:8px 11px}#hint{font-size:11px}}
+#prints details{color:#f5e8d4}
+#prints summary{list-style:none;cursor:pointer;padding:6px}
+#prints summary::after{content:" ▾"}
+#prints details[open] summary::after{content:" ▴"}
+#prints details div{position:absolute;right:0;top:calc(100% + 6px);padding:16px 18px;background:#15232cf5;box-shadow:0 7px 26px #15233326;border-radius:13px;min-width:270px;max-height:60vh;overflow:auto}
+#prints details label{margin:13px 0;justify-content:space-between}
+#prints input{width:115px;accent-color:#ffdd98}
+#prints output{font:12px ui-monospace,monospace}
+#prints details button:first-of-type{background:#405059;color:white;margin-right:10px}
+body:has(#prints details[open]) #tip{display:none}
+@media(max-width:880px){#prints details div{top:auto;bottom:calc(100% + 6px);right:50%;transform:translateX(50%);max-height:55vh}
+#prints:has(details){max-width:98vw;flex-wrap:wrap;justify-content:center;width:max-content}}
 </style>
 <aside><h1 id="title">MoonAssetForge</h1><div id="count">正在载入本地资源…</div><div id="metrics" hidden></div><div id="missing"></div></aside>
 <div id="tip" hidden><strong id="item"></strong><div id="desc"></div><button id="copy">复制精修模板</button></div>

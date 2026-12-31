@@ -334,6 +334,15 @@ def viewer(d):
             assert "--keep" in str(exc)
     assert 'export function createPrintLook' not in bundle([pack], {}, [])
     assert pack.read_bytes() == original
+    # New vegetation offers local looks without changing the initial colors.
+    plant = d / "leaf.json"
+    save(plant, call("show", "forge/tree@1.4.0", "--example"))
+    call("pack", plant, d / "leaf")
+    pack = d / "leaf/pack.json"
+    page = bundle([pack], {}, [])
+    assert '"auto":true' in page and '"id":"cel@1"' in page
+    assert 'export function createPrintLook' not in bundle([pack], {"finishes": {"default": "wood"}}, [])
+    assert '"id":"cel@1"' not in bundle([pack], {"prints": {"art": [], "render": [], "keep": []}}, [])
     print("OK  interactive look optional, single ID or whole group kept, missing IDs rejected")
 
 

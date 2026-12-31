@@ -50,7 +50,7 @@ def area():
 def tree(key,h,r,col,taper,detail):
     p=dict(height=h,radius=r,crownColor=rgb(col),trunkColor=rgb('634542'),taper=taper)
     if not before: p['detail']=detail
-    return add(key,'tree@1.1.0' if before else 'tree@1.3.0',**p)
+    return add(key,'tree@1.1.0' if before else 'tree@1.4.0',**p)
 
 def grove():
     tree('oak',5.0,3.05,'458c4e',.23,.94)

@@ -5,6 +5,7 @@ test "foliage, grass and boulders: seeded shape, stable footprint and independen
     (id, paint) in [
       ("forge/tree@1.2.0", "crownColor"),
       ("forge/tree@1.3.0", "crownColor"),
+      ("forge/tree@1.4.0", "trunkColor"),
       ("forge/grass@1.1.0", "color"),
       ("forge/rock@1", "color"),
     ] {
@@ -82,7 +83,7 @@ test "foliage, grass and boulders: seeded shape, stable footprint and independen
 test "canopy upgrade keeps the planting contract and trims the close mesh" {
   let book = @library.catalog()
   let old = @forge.lookup(book, "forge/tree@1.2.0", "tree")
-  let next = @forge.lookup(book, "forge/tree@1.3.0", "tree")
+  let next = @forge.lookup(book, "forge/tree@1.4.0", "tree")
   guard old.algorithm is Generator(before, legacy) else {
     raise @forge.Invalid("old tree")
   }

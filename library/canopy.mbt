@@ -31,6 +31,7 @@ fn limb(
   sides : Int32,
   bark : @forge.Vec,
   seed : Int32,
+  curved~ : Bool = false,
 ) -> Unit raise {
   let start = m.vertices.length()
   let mut side = @forge.vec(1, 0, 0)
@@ -51,7 +52,33 @@ fn limb(
       let q = p.plus(d.times(r * (0.896 + 0.158 * stripe)))
       let v = (0.68 + 0.56 * stripe) * (1 - 0.47 * saturate((p.y - 0.32) * 3.5))
       let i = m.vertices.length()
-      m.vertex(@forge.vec(q.x, q.y.max(0), q.z), toned(bark, v, v, v))
+      if curved {
+        // Carry broad, warm ridges along the grain. Widen only the
+        // planted end, keeping the bottom ring on the ground plane.
+        let buttress = if points[0].0.y == 0.0 {
+          let foot = saturate(1 - p.y / 0.135)
+          foot * foot * (0.2 + 0.43 * stripe * stripe)
+        } else {
+          0.0
+        }
+        let pos = q.plus(d.times(buttress * r))
+        let tone = (0.91 + stripe * 0.26) *
+          (1.0 - 0.33 * saturate((p.y - 0.26) * 3.9))
+        m.vertex(
+          @forge.vec(
+            pos.x,
+            if points[0].0.y == 0.0 {
+              p.y + (pos.y - p.y) * saturate((p.y - 0.05) / 0.14)
+            } else {
+              pos.y
+            },
+            pos.z,
+          ),
+          toned(bark, tone * 1.04, tone * 1.18, tone * 1.1),
+        )
+      } else {
+        m.vertex(@forge.vec(q.x, q.y.max(0), q.z), toned(bark, v, v, v))
+      }
       if k > 0 {
         let next = if j == sides - 1 { i - j } else { i + 1 }
         m.quad(i - sides, next - sides, next, i)
@@ -147,6 +174,13 @@ fn Crown::point(
 }
 
 ///|
+fn Crown::distance_sq(self : Crown, p : @forge.Vec) -> Double {
+  let d = p.plus(self.at.times(-1))
+  (d.x * d.x + d.z * d.z) / (self.span * self.span) +
+  d.y * d.y / (self.rise * self.rise)
+}
+
+///|
 fn leaf_mass(
   m : @forge.Mesh,
   mass : Crown,
@@ -154,6 +188,7 @@ fn leaf_mass(
   seed : Int32,
   detail : Double,
   layered : Bool,
+  neighbors : Array[Crown],
 ) -> Unit {
   let cols = (if layered { 10 } else { 7 }) + (detail * 6).to_int()
   let rows = (if layered { 5 } else { 4 }) + (detail * 4).to_int()
@@ -175,8 +210,23 @@ fn leaf_mass(
       let noise = @forge.sample(seed, "lobe/\{j}/\{i}")
       if layered {
         // Keep the folds of the whole crown. Don't emboss every vertex.
-        let p = mass.point(n, 0.901 + 0.038 * noise)
-        let lift = saturate(0.53 + 0.31 * up + (p.y - 0.72) * 0.94)
+        let surface = mass.point(n, 0.901 + 0.038 * noise)
+        let mut contact = 0.0
+        for other in neighbors {
+          if other.at != mass.at {
+            contact = contact.max(
+              saturate((1.65 - other.distance_sq(surface)) * 1.3),
+            )
+          }
+        }
+        let p = if contact > 0 {
+          mix_point(surface, mass.at, -0.074 * contact)
+        } else {
+          surface
+        }
+        let lift = saturate(
+          0.53 + 0.31 * up * (1 - 0.77 * contact) + (p.y - 0.72) * 0.94,
+        )
         let gold = saturate((leaf.x - leaf.y * 0.8) / 100)
         let v = 0.985 + 0.03 * noise
         m.vertex(
@@ -317,10 +367,7 @@ fn sprays(
       if j == index {
         continue
       }
-      let d = p.plus(other.at.times(-1))
-      if (d.x * d.x + d.z * d.z) / (other.span * other.span) +
-        d.y * d.y / (other.rise * other.rise) <
-        0.76 {
+      if other.distance_sq(p) < 0.76 {
         buried = true
         break
       }
@@ -372,18 +419,97 @@ fn sprays(
 }
 
 ///|
-fn canopy(p : @forge.Params, seed : Int32, layered : Bool) -> @forge.Mesh raise {
-  let m = @forge.Mesh::new()
-  let bark = @forge.color(p, "trunkColor")
-  let leaf = @forge.color(p, "crownColor")
-  let detail = @forge.num(p, "detail")
-  let crowns = crown_form(
-    seed,
-    @forge.num(p, "taper"),
-    @forge.num(p, "crownJitter"),
+/// A continuous, flared leader. Keep one strong diagonal.
+/// Bury the first ring inside its parent to hide the cut end.
+fn living_frame(
+  m : @forge.Mesh,
+  crowns : Array[Crown],
+  bark : @forge.Vec,
+  seed : Int32,
+  detail : Double,
+  dx : Double,
+  dz : Double,
+) -> Unit raise {
+  // Follow a single rising line. A single off-centre fork
+  // enters the crown, independent of detail or viewing direction.
+  let turn = (@forge.sample(seed, "fork_side") * 7).to_int().min(6)
+  let right = crowns[(turn + 2) % 7].at
+  let back = crowns[(turn + 5) % 7].at
+  let guide = @forge.vec(back.x - right.x, 0, back.z - right.z).unit()
+  fn axis(h : Double) -> @forge.Vec {
+    let t = h / 0.55
+    let curve = 0.039 * @math.sin(t * 5.4) - 0.136 * t * t
+    @forge.vec(dx * t, h, dz * t).plus(guide.times(curve))
+  }
+  let leader = []
+  for h in [0.0, 0.034, 0.079, 0.148, 0.215, 0.282, 0.335, 0.39, 0.465, 0.55] {
+    let foot = saturate(1 - h / 0.123)
+    let flare = 0.021 * foot * foot
+    let taper = 0.080 - 0.083 * h - 0.026 * saturate((h - 0.315) / 0.245)
+    leader.push((axis(h), taper + flare))
+  }
+  leader.push((crowns[13].at, 0.006))
+  limb(m, leader, if detail < 0.35 { 8 } else { 14 }, bark, seed, curved=true)
+  let s = @forge.derive_seed(seed, "arm/0")
+  let start = axis(0.226 + 0.10 * @forge.sample(s, "height"))
+  let delta = back.plus(start.times(-1))
+  let side = @forge.vec(-delta.z, 0, delta.x)
+  let bend = 0.35 * (@forge.sample(s, "bend") - 0.5)
+  let thickness = 0.028 + 0.012 * @forge.sample(s, "width")
+  let branch = []
+  for k in 0..<=5 {
+    let t = k.to_double() / 5
+    let run = t * (1.6 - 0.6 * t)
+    let rise = t + 0.036 * @math.sin(TAU * t) - 0.46 * t * (1 - t)
+    let line = @forge.vec(delta.x * run, delta.y * rise, delta.z * run)
+    let point = start.plus(line).plus(side.times(4 * bend * t * (1 - t)))
+    let width = if k == 0 { 0.7 } else { 1.18 - 1.14 * t }
+    branch.push((point, thickness * width))
+  }
+  limb(m, branch, 6, bark, s, curved=true)
+}
+
+///|
+fn finish_crown(
+  m : @forge.Mesh,
+  crowns : Array[Crown],
+  i : Int32,
+  leaf : @forge.Vec,
+  seed : Int32,
+  detail : Double,
+  layered : Bool,
+  blend~ : Bool = false,
+) -> Unit raise {
+  let s = @forge.derive_seed(seed, "arm/\{i}")
+  let first = m.faces.length()
+  leaf_mass(
+    m,
+    crowns[i],
+    leaf,
+    s,
+    detail,
+    layered,
+    if blend {
+      crowns
+    } else {
+      []
+    },
   )
-  let dx = (@forge.sample(seed, "dx") - 0.5) * 0.16
-  let dz = (@forge.sample(seed, "dz") - 0.5) * 0.16
+  sprays(m, crowns, i, first, leaf, s, detail, layered)
+}
+
+///|
+fn classic_frame(
+  m : @forge.Mesh,
+  crowns : Array[Crown],
+  leaf : @forge.Vec,
+  bark : @forge.Vec,
+  seed : Int32,
+  detail : Double,
+  dx : Double,
+  dz : Double,
+  layered : Bool,
+) -> Unit raise {
   let low = @forge.vec(dx * 0.54, 0.09, dz * 0.54)
   let fork = @forge.vec(dx, 0.215, dz)
   let top = @forge.vec(dx * 0.32, 0.51, dz * 0.32)
@@ -459,9 +585,35 @@ fn canopy(p : @forge.Params, seed : Int32, layered : Bool) -> @forge.Mesh raise 
       )
       limb(m, [(joint, 0.019), (tip, 0.005)], 4, bark, s)
     }
-    let first = m.faces.length()
-    leaf_mass(m, crown, leaf, s, detail, layered)
-    sprays(m, crowns, i, first, leaf, s, detail, layered)
+    finish_crown(m, crowns, i, leaf, seed, detail, layered)
+  }
+}
+
+///|
+fn canopy(
+  p : @forge.Params,
+  seed : Int32,
+  layered : Bool,
+  curved~ : Bool = false,
+) -> @forge.Mesh raise {
+  let m = @forge.Mesh::new()
+  let bark = @forge.color(p, "trunkColor")
+  let leaf = @forge.color(p, "crownColor")
+  let detail = @forge.num(p, "detail")
+  let crowns = crown_form(
+    seed,
+    @forge.num(p, "taper"),
+    @forge.num(p, "crownJitter"),
+  )
+  let dx = (@forge.sample(seed, "dx") - 0.5) * 0.16
+  let dz = (@forge.sample(seed, "dz") - 0.5) * 0.16
+  if curved {
+    living_frame(m, crowns, bark, seed, detail, dx, dz)
+    for i in 0..<crowns.length() {
+      finish_crown(m, crowns, i, leaf, seed, detail, layered, blend=true)
+    }
+  } else {
+    classic_frame(m, crowns, leaf, bark, seed, detail, dx, dz, layered)
   }
   let mut reach = 0.0
   let mut high = 0.0
@@ -516,6 +668,14 @@ fn register_canopy(
     fields,
     algorithm: Generator(p => tree_bounds(p), (p, s) => canopy(p, s, false)),
   }
+  @forge.register(book, {
+    ..classic,
+    id: "forge/tree@1.4.0",
+    purpose: "树，种子变形。trunkColor 改干，crownColor 改叶，detail 调细节。",
+    algorithm: Generator(p => tree_bounds(p), (p, s) => {
+      canopy(p, s, true, curved=true)
+    }),
+  })
   @forge.register(book, {
     ..classic,
     id: "forge/tree@1.3.0",

@@ -20,6 +20,30 @@ def program(path):
             'build/three.core.min.js', 'build/three.module.min.js',
             'examples/jsm/controls/OrbitControls.js', 'LICENSE')]
 
+def profiles(art, render, keep, *, auto=False):
+    if str(HERE.parent) not in sys.path:
+        sys.path.insert(0, str(HERE.parent))
+    from print_profiles import art_profile, settings
+    def option(f, load):
+        doc = read(f)
+        value = load(doc)
+        if load is art_profile:
+            colors, finish = value
+            value = {"palette": colors, "print": finish} if finish else colors
+        name = doc.get("purpose", "")
+        return {"id":f.stem, "name": name.split("，")[0][:14] if isinstance(name, str) and name else f.stem, "value": value}
+    cards = []
+    for f in art:
+        try:
+            cards.append(option(f, art_profile))
+        except (OSError, ValueError) as exc:
+            if not auto:
+                raise
+            print(f"Skipping optional art card {f}: {exc}", file=sys.stderr)
+    return {"art": cards, "render": [option(f, settings) for f in render],
+            "keep": keep, "auto": auto}
+
+
 def bundle(inputs, options, engine, *, branches=None):
     if branches is not None:
         if __package__:
@@ -58,6 +82,15 @@ def bundle(inputs, options, engine, *, branches=None):
         apply_branches(targets, meshes, branches)
         used = {row.get("mesh") for pack in packs for row in pack["nodes"]}
         meshes = {name: value for name, value in meshes.items() if name in used}
+    # Offer the repository's existing cards locally. The plain light remains
+    # selected until the author chooses one. No network or implicit path from
+    # the recipe, and never override an explicit material or supplied cards.
+    if "prints" not in options and "default" not in (options.get("finishes") or {}) and any(
+            row.get("material") == "default" and pack["sources"].get(row["asset"])
+            in ("forge/tree@1.4.0", "forge/grass@1.1.0")
+            for pack in packs for row in pack["nodes"]):
+        cards = sorted((HERE.parents[1]/"art").glob("*.json")) if HERE.parent.name == "scripts" else []
+        options = dict(options, prints=profiles(cards, [], [], auto=True))
     if options.get("prints"):
         # Resolve by exact ID once. Never select an ambiguous name across zones.
         rows = [(pack, row) for pack in packs for row in pack["nodes"]]
@@ -117,22 +150,8 @@ def main():
     if extended and (a.output.exists() or a.output.is_symlink()):
         p.error('choose a new HTML output')
     if a.art or a.render:
-        sys.path.insert(0, str(HERE.parent))
-        from print_profiles import art_profile, settings
-        def option(f, load):
-            doc = read(f)
-            value = load(doc)
-            if load is art_profile:
-                colors, finish = value
-                value = {"palette": colors, "print": finish} if finish else colors
-            name = doc.get("purpose", "")
-            return {"name": name.split("，")[0][:14] if isinstance(name, str) and name else f.stem, "value": value}
         try:
-            options["prints"] = {
-                "art": [option(f, art_profile) for f in a.art],
-                "render": [option(f, settings) for f in a.render],
-                "keep": a.keep,
-            }
+            options["prints"] = profiles(a.art, a.render, a.keep)
         except (ValueError, OSError) as exc:
             p.error(str(exc))
     try:
