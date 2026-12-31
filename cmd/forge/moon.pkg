@@ -51,6 +51,11 @@ options(
       "command": ":embed --text -i $input -o $output --name embedded_inspect",
     },
     {
+      "input": "../../scripts/inspector/shore.mjs",
+      "output": "embedded_shore.mbt",
+      "command": ":embed --text -i $input -o $output --name embedded_shore",
+    },
+    {
       "input": "../../scripts/inspector/print_look.mjs",
       "output": "embedded_look.mbt",
       "command": ":embed --text -i $input -o $output --name embedded_look",

@@ -45,6 +45,7 @@ fn Preview::spawn(
       files["inspector/preview_pack.py"] = embedded_viewer
       files["inspector/inspect.html"] = embedded_html
       files["inspector/inspect.mjs"] = embedded_inspect
+      files["inspector/shore.mjs"] = embedded_shore
       files["inspector/print_look.mjs"] = embedded_look
     } else {
       files["preview.py"] = embedded_preview

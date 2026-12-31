@@ -1,7 +1,7 @@
 {
   "name": "双岸 · 场景检查",
   "finishes": {
-    "bay": "water",
+    "bay": "shallows",
     "leaf": "leaf",
     "enamel": "glaze",
     "timber": "wood",

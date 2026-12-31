@@ -31,6 +31,9 @@ const matrix = row => new T.Matrix4().compose(v(...row.position),new T.Quaternio
 // </forge:init>
 const prototypes = new Map(), buckets = new Map(), materials = new Map(), unresolved = new Map();
 // <forge:batches>
+// The shared journey renderer keeps static surfaces. The live viewer
+// fills this only if a material explicitly opted into shallow water.
+let shore=null;
 const tieredTree='forge/tree@1.5.0';
 const nature=new Map([['forge/tree@1.2.0','canopy'],['forge/tree@1.3.0','foliage'],
   ['forge/tree@1.4.0','grove'],[tieredTree,'grove'],
@@ -41,7 +44,7 @@ const tweaks=[
   ['wood','树干明暗',.5,1.8],['rim','叶缘疏密',0,1.5],
   ['sunspots','树下透光',0,1.45],['grassLight','草地光影',0,1.1]
 ];
-const surfaceCodes={base:0,cel:1,felt:2,enamel:3,ink:4,metal:5,shallows:6};
+const surfaceCodes={base:0,cel:1,felt:2,enamel:3,ink:4,metal:5,bark:6};
 const tuning={crownFinish:{value:0},trunkFinish:{value:0}};
 for(const [key,,min,max] of tweaks){
   const value=options.vegetation?.[key];
@@ -221,8 +224,9 @@ function leafEdges(mesh,anchors){
   mesh.setIndex(faces);
   mesh.setAttribute('brush',new T.BufferAttribute(corners,3));
 }
-function geometry(key,kind,staggered){
+function geometry(key,kind,staggered,coveredRock){
   const variant=staggered ? tieredTree+'/'+key :
+    coveredRock ? 'covered-rock/'+key :
     ['ground','canopy','foliage','grove','meadow','rock'].includes(kind) ? kind+'/'+key : key;
   if(prototypes.has(variant))return prototypes.get(variant);
   const {positions,normals,colors,indices}=sources[key];
@@ -241,7 +245,7 @@ function geometry(key,kind,staggered){
   let anchors;
   if(variant!==key){
     const joins=new Map(), xyz=m.attributes.position;
-    const grove=kind==='grove',leaves=grove||kind==='canopy'||kind==='foliage', stone=kind==='rock';
+    const grove=kind==='grove',leaves=grove||kind==='canopy'||kind==='foliage', stone=kind==='rock'||coveredRock;
     const height=new T.BufferAttribute(new Float32Array(xyz.count),1);
     for(let i=0;i<xyz.count;i++){
       height.setX(i,xyz.getY(i)/Math.max(.0001,m.boundingBox.max.y));
@@ -263,7 +267,7 @@ function geometry(key,kind,staggered){
       for(const i of ids)avg.add(temp.fromBufferAttribute(values,i));
       if(leaves||stone)avg.normalize();else avg.multiplyScalar(1/ids.length);
       for(const i of ids){
-        const dir=stone ? temp.fromBufferAttribute(values,i).lerp(avg,.56).normalize() : avg;
+        const dir=stone ? temp.fromBufferAttribute(values,i).lerp(avg,coveredRock ? .94 : .56).normalize() : avg;
         values.setXYZ(i,dir.x,dir.y,dir.z);
       }
     }
@@ -344,7 +348,10 @@ function coat(shader,tree,id){
         vec2 paper=abc.z>max(abc.x,abc.y)?q.xy:(abc.x>abc.y?q.zy:q.xz);
         float lightK=.44*angle+.26*wn.y+.3*sun+.28*(clump-.5)+.17*(tuft-.5);
         vec3 dye=paint;
-        if(choice==1.||choice==4.){
+        if(choice==6.){
+          vec3 warmth=mix(vec3(.58,.66,.83),vec3(1.19,1.11,1.),sun);
+          dye=paint*warmth*sqrt(barkRidges(q));
+        }else if(choice==1.||choice==4.){
           vec2 cell=paper*vec2(10.,16.)+clump*1.2+.81*vec2(tuft,n3(q*6.+4.23));
           if(tint>1.5||dot(dabUV,dabUV)>0.)cell+=dabUV;
           vec2 i=floor(cell);
@@ -413,23 +420,6 @@ function coat(shader,tree,id){
             dye+=.13*(tuft2-.5);
           }
           dye=mix(dye,vec3(1.,.94,.78),fur*.61);
-        }else if(choice==6.){
-          // A broken sky reflection on a horizontal surface. Use the real
-          // projected light, no reflection camera, external maps or clock.
-          vec2 uv=q.xz;
-          float flow=n2(uv*.56+2.6);
-          vec2 waves=mat2(.8,-.6,.6,.8)*uv;
-          waves+=vec2(.26,.23)*n2(uv*2.6)+vec2(.3,1.)*flow;
-          float ripple=n2(waves*vec2(2.6,9.2))*.67+.33*n2(uv*12.+1.2);
-          float shelf=smoothstep(.23,.90,flow+.09*(ripple-.5));
-          vec3 sea=paint*mix(vec3(.26,.60,.79),vec3(.82,1.15,1.12),shelf);
-          vec3 sky=vec3(.32,.71,.81)+.10*(ripple-.5);
-          float crest=smoothstep(.74,.84,ripple)*smoothstep(.26,.53,flow);
-          dye=mix(sea,sky,.045+.59*pow(1.-facing,3.));
-          dye+=vec3(.064,.071,.081)*(smoothstep(.60,.66,ripple)-.38);
-          dye=mix(dye,vec3(.93,.99,1.),crest*.98);
-          dye*=mix(vec3(.52,.72,.89),vec3(1.),sun);
-          if(wn.y>.94)gl_FragColor.a=-.12-ripple;
         }else{
           vec3 R=(vec4(reflect(-v,n),0.)*viewMatrix).xyz;
           float gloss=pow(1.-facing,3.);
@@ -482,14 +472,62 @@ function coat(shader,tree,id){
   `);
 }
 
-function finish(material, kind, layers){
+// Interrupted furrows with a sunlit lip. The same grain works on a plain
+// timber slot, on the default tiered tree and on a pinned trunk.
+const barkShader=`
+      vec3 barkRidges(vec3 p){
+        float bend=n3(p*vec3(5.,1.2,5.));
+        float plate=n3(p*vec3(13.,2.2,13.)+.8*bend);
+        float ridge=n3(p*vec3(38.,3.6,38.)+1.3*plate+.4*bend);
+        float nearMark=1.-smoothstep(.006,.031,length(fwidth(p)));
+        float groove=plate+.14*(ridge-.5);
+        float split=(1.-smoothstep(.009,.048,abs(groove-.42)))*smoothstep(.22,.48,ridge);
+        float lip=smoothstep(.46,.51,groove)-smoothstep(.51,.57,groove);
+        return vec3(.69,.77,.84)+vec3(.64,.47,.34)*smoothstep(.25,.72,plate)
+          +nearMark*(vec3(.34,.23,.12)*lip*ridge-.52*split);
+      }`;
+
+function finish(material, kind, layers, staggered){
   const grove=kind==='grove';
+  // World-space deposition keeps the underside clear, lets growth favour
+  // shaded slopes, and keeps a thin, darker edge around the patches.
+  const cover=`
+        float lift=dot(normal,viewMatrix[1].xyz);
+        float shade=.5;
+        #if NUM_DIR_LIGHTS > 0
+          shade=.5-.5*dot(normal,directionalLights[0].direction);
+        #endif
+        float patchNoise=n3(p*vec3(2.9,4.5,2.9));
+        float tuft=n3(p*13.+patchNoise);
+        float fleck=n3(p*47.+tuft);
+        float shape=.66*(patchNoise-.5)+.33*(tuft-.5)+.16*(fleck-.5);`;
   const effects={
+    bark:'diffuseColor.rgb*=barkRidges(p);',
+    moss:cover+`
+        float growth=.63*lift+.47*shade+shape;
+        float edge=smoothstep(.43,.59,growth);
+        float cushion=smoothstep(.50,.66,growth);
+        vec3 green=mix(vec3(.046,.115,.069),vec3(.214,.385,.092),
+          smoothstep(.26,.77,tuft+.36*(patchNoise-.5)+.18*(fleck-.5)));
+        green+=vec3(.12,.15,.045)*smoothstep(.70,.78,fleck);
+        diffuseColor.rgb=mix(diffuseColor.rgb*(.88+.17*fibers),mix(vec3(.064,.112,.071),green,cushion),edge);
+        normal=normalize(mix(normal,viewMatrix[1].xyz,.24*cushion));`,
+    snow:cover+`
+        float bank=lift+.53*shape+.11*shade;
+        float mantle=smoothstep(.32,.42,bank);
+        float soft=smoothstep(.42,.52,bank);
+        float drift=n2(p.xz*vec2(.94,3.6)+patchNoise*.53);
+        float blue=clamp(.28+.55*shade+.39*(drift-.5)+.13*(tuft-.5),0.,1.);
+        vec3 powder=mix(vec3(.96,.964,.94),vec3(.48,.71,1.),blue);
+        powder+=.17*smoothstep(.8,.88,fleck)*(1.-shade);
+        diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(.31,.48,.73),powder,soft),mantle);
+        normal=normalize(mix(normal,viewMatrix[1].xyz,.39*soft));`,
     grove:`float rise=smoothstep(.30,.42,localY);
         normal=normalize(mix(normal,viewMatrix[1].xyz,.20*rise));
         float bark=n3(p*vec3(11.,1.4,11.)+.38*fibers);
         bark=.24+.52*smoothstep(.24,.76,bark);
-        diffuseColor.rgb*=mix(vec3(.87+.42*bark,1.02+.44*bark,1.1+.45*bark)*wood,vec3(1.),rise);`,
+        diffuseColor.rgb*=mix(vec3(.87+.42*bark,1.02+.44*bark,1.1+.45*bark)*wood,vec3(1.),rise);
+        ${staggered?'if(rise<.5)diffuseColor.rgb*=mix(vec3(1.),barkRidges(p),.71);':''}`,
     meadow:`normal=normalize(mix(normal,viewMatrix[1].xyz,.95));
         vec2 field=p.xz*vec2(.60,1.1);
         float wind=n2(field+.32*n2(field*2.3));
@@ -524,6 +562,13 @@ function finish(material, kind, layers){
         float stroke=step(.56,tile+.16*(grain-.5));
         diffuseColor.rgb*=mix(vec3(.61,.79,.89),vec3(1.12,1.06,1.05),pigment)+.13*stroke+.08*(grain-.5);
         diffuseColor.rgb+=vec3(.105,.092,.057)*step(.77,tile)*step(.5,grain);`,
+    sand:`float breeze=n2(p.xz*vec2(.76,1.2));
+        float ripple=n2(p.xz*vec2(2.,23.)+breeze*4.);
+        float grit=n2(p.xz*117.);
+        float shell=step(.82,grit)*step(.52,ripple);
+        diffuseColor.rgb*=.91+.12*breeze+.06*ripple+.095*(grit-.5);
+        diffuseColor.rgb+=vec3(.12,.095,.054)*shell-.067*step(.84,1.-grit)*step(.56,breeze);`,
+    shallows:'',
     glaze:'diffuseColor.rgb *= .92+.11*fibers; roughnessFactor=.36;',
     wood:'float vein=sin(85.*p.y+39.*p.x+3.5*fibers+3.*n2(p.xz*2.)); diffuseColor.rgb*=.87+.19*fibers+.065*vein;',
     leaf:'diffuseColor.rgb*=.83+.23*fibers+.11*step(.48,n2(p.xy*10.+p.z));',
@@ -536,15 +581,17 @@ function finish(material, kind, layers){
         diffuseColor.rgb+=vec3(.34,.5,.46)*glint;
         diffuseColor.rgb+=vec3(.015,.08,.1)*pow(1.-max(0.,dot(normalize(vViewPosition),normal)),3.);`
   };
-  const finishID=['felt','enamel','metal','shallows'].includes(kind)?surfaceCodes[kind]:0;
+  const finishID=['felt','enamel','metal'].includes(kind)?surfaceCodes[kind]:0;
   if(!Object.hasOwn(effects,kind)&&!finishID)return;
   // Don't pay for the extra varyings or change the original shader until
   // a card or a manual choice actually requests a second surface.
   const enabled=()=>layers&&!material.wireframe&&(tuning.crownFinish.value||tuning.trunkFinish.value);
   material.userData.layered=layers;
-  material.customProgramCacheKey=()=>kind+(enabled()?'/layers':'');
+  material.customProgramCacheKey=()=>kind+(staggered?'/tiered':'')+(enabled()?'/layers':'');
   material.onBeforeCompile=shader=>{
     const coated=enabled();
+    const tide=(kind==='sand'||kind==='shallows') && shore;
+    if(tide)Object.assign(shader.uniforms,shore);
     Object.assign(shader.uniforms,tuning);
     const y=grove||kind==='canopy'||kind==='foliage'?'crownY':kind==='meadow'?'blade.w':'position.y';
     shader.vertexShader=(y==='crownY'?'attribute float crownY;':'')+'varying vec3 atScene; varying float localY;\n'+shader.vertexShader.replace(
@@ -562,10 +609,12 @@ function finish(material, kind, layers){
       uniform float wood,grassLight;
       varying vec3 atScene; varying float localY;
       ${noise2}
+      ${tide?tideGLSL:''}
       float n3(vec3 p){
         vec2 uv=p.xy+floor(p.z)*vec2(31.,17.);
         return mix(n2(uv),n2(uv+vec2(31.,17.)),smoothstep(0.,1.,fract(p.z)));
       }
+      ${staggered||kind==='bark'||finishID?barkShader:''}
     `+shader.fragmentShader.replace('#include <normal_fragment_maps>',`
       #include <normal_fragment_maps>
       {
@@ -574,6 +623,7 @@ function finish(material, kind, layers){
         float grain=n2(uv2*107.);
         float fibers=.64*n2(uv2*6.)+.36*n2(uv2*32.);
         ${effects[kind]??''}
+        ${tide&&kind==='sand'?wetSand:''}
         ${kind==='meadow'||kind==='ground'&&fieldLight?`
         // Soft cloud light crosses blades and the soil in world space.
         vec2 cloudUV=mat2(.28,.12,-.09,.41)*p.xz;
@@ -655,6 +705,10 @@ function finish(material, kind, layers){
         ${grove?`if(gl_FragColor.a==1.)gl_FragColor.a=1.-.92*smoothstep(.34,.48,localY);`:''}
       `);
     }
+    if(tide&&kind==='shallows'){
+      const output='#include <opaque_fragment>';
+      shader.fragmentShader=shader.fragmentShader.replace(output,output+tideSurface);
+    }
     if(coated||finishID)coat(shader,coated,finishID);
   };
 }
@@ -691,10 +745,11 @@ for(const {rows,matKey,info,kind,staggered,layers} of buckets.values()){
     const material=new T.MeshStandardMaterial({vertexColors:true,color:srgb(info.baseColor),
       roughness:info.roughness,metalness:info.metallic,side:T.FrontSide});
     material.userData.nature=kind;
-    finish(material,kind,layers);
+    finish(material,kind,layers,staggered);
     materials.set(matKey,material);
   }
-  const geo=geometry(mesh,kind,staggered);
+  const coveredRock=rows[0].source==='forge/rock@1'&&(kind==='moss'||kind==='snow');
+  const geo=geometry(mesh,kind,staggered,coveredRock);
   const batch=new T.InstancedMesh(geo,materials.get(matKey),rows.length);
   batch.userData.items=rows;
   batch.receiveShadow=true;
@@ -713,6 +768,8 @@ for(const {rows,matKey,info,kind,staggered,layers} of buckets.values()){
   renderables.push(batch);
 }
 // </forge:batches>
+/* SHORE */
+if(typeof shoreField!=='undefined')shore=shoreField(T,renderables,options.flow);
 if(unresolved.size)id('missing').textContent='未加载的外部资源 · '+[...unresolved].map(([k,total])=>k+' × '+total).slice(0,4).join(' / ');
 // <forge:light>
 const center=bounds.getCenter(v()), extent=bounds.getSize(v());
@@ -775,9 +832,10 @@ const uniforms={pixels:{value:target.texture},depthTex:{value:target.depthTextur
 // </forge:light>
 // Negative alpha is reserved for horizontal water on the offscreen target.
 // Trace nearby visible banks. A miss retains the original sky highlight.
-const waterShader=[...buckets.values()].some(b=>b.kind==='shallows')?`
+const waterShader=shore?`
   vec4 bank(vec4 water,vec3 p,sampler2D rgb,sampler2D depth,mat4 inv,mat4 view){
     if(water.a>=0.)return water;
+    if(water.a< -1.45)return vec4(water.rgb,1.);
     vec3 up=view[1].xyz;
     float slope=-water.a-.61;
     vec3 ray=reflect(normalize(p),up);
@@ -935,6 +993,36 @@ function view(i){
   schedule();
 }
 presets.forEach((mode,i)=>button(mode.name,()=>view(i)));
+let setWaterTime;
+if(shore){
+  let playing=!matchMedia('(prefers-reduced-motion: reduce)').matches, last=0;
+  const pause=button('',()=>{playing=!playing;sync()});
+  function tick(now){
+    if(!playing)return;
+    if(!pending && now-last>=32){
+      shore.tideTime.value+=Math.min(.125,(now-last)*.001);
+      last=now;
+      draw();
+    }
+    frame=requestAnimationFrame(tick);
+  }
+  let frame;
+  function sync(){
+    cancelAnimationFrame(frame);
+    pause.textContent=playing?'暂停水面':'播放水面';
+    last=performance.now();
+    if(playing&&!document.hidden)frame=requestAnimationFrame(tick);
+  }
+  document.addEventListener('visibilitychange',sync);
+  sync();
+  setWaterTime=t=>{
+    if(!Number.isFinite(t))throw Error('水面时间需要有限的秒数');
+    playing=false;
+    sync();
+    shore.tideTime.value=t;
+    schedule();
+  };
+}
 button('线框',b=>{
   for(const m of materials.values())m.wireframe=!m.wireframe;
   for(const geo of prototypes.values())if(geo.userData.solidCount){
@@ -1140,4 +1228,4 @@ if(options.prints){
 view(0);
 draw();
 schedule();
-window.inspectPack={view,draw,orbit,camera,stats:()=>state};
+window.inspectPack={view,draw,orbit,camera,stats:()=>state,setWaterTime};

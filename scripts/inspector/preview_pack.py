@@ -1,6 +1,7 @@
 """Bundle forge pack files into an offline inspection page. No scene-specific assets."""
 import argparse
 import hashlib
+import math
 import json
 from pathlib import Path
 import sys
@@ -30,7 +31,7 @@ TREE_PAIRS = {
 }
 TREE_FINISHES = {
     "crown": {"base": "原材质", "cel": "日光色块", "felt": "植绒", "enamel": "珐琅", "ink": "点叶"},
-    "trunk": {"base": "原材质", "cel": "暖木", "felt": "毛毡", "metal": "鎏金", "ink": "干墨"},
+    "trunk": {"base": "原材质", "cel": "暖木", "felt": "毛毡", "metal": "鎏金", "ink": "干墨", "bark": "树皮"},
 }
 
 
@@ -155,6 +156,15 @@ def bundle(inputs, options, engine, *, branches=None):
                     row["protectInk"] = True
     page = (HERE/'inspect.html').read_text()
     js = (HERE/'inspect.mjs').read_text()
+    finishes = options.get('finishes') or {}
+    if not isinstance(finishes, dict):
+        raise ValueError('finishes needs a mapping from material to surface')
+    if 'shallows' in finishes.values():
+        flow = options.get('flow')
+        if flow is not None and not (isinstance(flow, list) and len(flow) == 2 and all(
+                type(v) in (float, int) and math.isfinite(v) for v in flow)):
+            raise ValueError('flow needs [x, z] in metres per second')
+        js = js.replace('/* SHORE */', (HERE/'shore.mjs').read_text(encoding='utf-8'))
     if options.get("prints"):
         js = js.replace("/* PRINT LOOK */", (HERE/'print_look.mjs').read_text(encoding="utf-8"))
     payload = json.dumps([packs, meshes, options, engine], ensure_ascii=False, separators=(',',':'))
