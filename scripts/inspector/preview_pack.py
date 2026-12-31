@@ -127,11 +127,11 @@ def bundle(inputs, options, engine, *, branches=None):
     finishes = options.get('finishes') or {}
     if not isinstance(finishes, dict):
         raise ValueError('finishes needs a mapping from material to surface')
-    plants = "default" not in finishes and any(
-            row.get("material") == "default" and pack["sources"].get(row["asset"])
-            in ("forge/tree@1.4.0", "forge/tree@1.5.0", "forge/grass@1.1.0")
-            for pack in packs for row in pack["nodes"])
-    if "prints" not in options and plants:
+    # Wind and LOD follow the mesh generator, even when every slot is painted.
+    plant_slots = {row["material"] for pack in packs for row in pack["nodes"]
+                   if row.get("mesh") and pack["sources"].get(row["asset"])
+                   in ("forge/tree@1.4.0", "forge/tree@1.5.0", "forge/grass@1.1.0")}
+    if "prints" not in options and "default" in plant_slots and "default" not in finishes:
         cards = sorted((HERE.parents[1]/"art").glob("*.json")) if HERE.parent.name == "scripts" else []
         options = dict(options, prints=profiles(cards, [], [], auto=True))
     if options.get("prints"):
@@ -168,11 +168,11 @@ def bundle(inputs, options, engine, *, branches=None):
             raise ValueError(f'{key} needs [x, z] in metres per second')
     if water:
         js = js.replace('/* SHORE */', (HERE/'shore.mjs').read_text(encoding='utf-8'))
-    outdoor = (plants or options.get('sky') == 'daylight' or
+    outdoor = (plant_slots or options.get('sky') == 'daylight' or
                any(v in ('meadow', 'grove', 'ground') for v in finishes.values()))
     if type(options.get('lod', True)) is not bool:
         raise ValueError('lod must be true or false')
-    if plants and not options.get('model') and options.get('lod', True):
+    if plant_slots and not options.get('model') and options.get('lod', True):
         js = js.replace('/* LOD */', (HERE/'lod.mjs').read_text(encoding='utf-8'))
     if outdoor and not options.get('model') and options.get('wind') != [0, 0]:
         js = js.replace('/* WIND */', (HERE/'wind.mjs').read_text(encoding='utf-8'))

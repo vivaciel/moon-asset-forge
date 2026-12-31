@@ -82,6 +82,30 @@ def registrations(folder):
     print("OK  new same-name registrations, exact vs partial, missing source, duplicate")
 
 
+def planting(folder):
+    # Follow the returned steps from an empty project, with no asset files installed.
+    def search(text, *flags):
+        return json.loads(run("search", text, *flags, cwd=folder))
+
+    page = search("铺满草地")
+    saved = search("自动铺草", "--out", "grass.json")
+    assert read(folder / saved["saved"]) == page["example"]
+    assert page["example"]["land"] == {"grass": True}
+    assert page["hits"][0]["next"] == ["world-plan", "草稿.json", "NEW"]
+    command, plan, target = saved["next"]
+    assert [command, plan, target] == ["world-plan", "grass.json", "NEW"]
+    world = json.loads(run(command, plan, "world", cwd=folder))
+    assert world["positions"] > 0 and not world["warnings"]
+    rows = search("沿路种树")["hits"]
+    assert {h["id"] for h in rows} == {"studio/along@1", "studio/frontage@1"}
+    for hit in rows:
+        assert hit["next"][-1] == "forge/tree@1.5.0"
+        source = json.loads(run(*hit["next"], cwd=folder))
+        save(folder / "row.json", source)
+        assert json.loads(run("check", "row.json", cwd=folder))["triangles"] > 0
+    print("OK  ground plan and roadside planting from search, no project catalog")
+
+
 def code(folder):
     n = 0
     for entry in map(json.loads, run("list").splitlines()):
@@ -100,6 +124,7 @@ def code(folder):
 if __name__ == "__main__":
     subprocess.run(["moon", "build", "--target", "native", "--debug"], cwd=ROOT, check=True)
     with TemporaryDirectory() as tmp:
+        planting(Path(tmp))
         catalog(Path(tmp))
         code(Path(tmp))
         registrations(Path(tmp))

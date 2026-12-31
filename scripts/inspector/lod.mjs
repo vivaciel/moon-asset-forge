@@ -77,7 +77,7 @@ function plantDetail(T){
   }
   function install(world,meshes){
     for(const source of meshes){
-      const geo=source.geometry,rows=source.userData.items,kind=source.material.userData.nature;
+      const geo=source.geometry,{items:rows,kind}=source.userData;
       const grass=kind==='meadow';
       if(grass){
         if(!geo.hasAttribute('foldRoot')||geo.userData.unfoldable||

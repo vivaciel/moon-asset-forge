@@ -78,15 +78,19 @@ for(const pack of packs){
     const info=pack.materials[row.material];
     if(!info) throw Error('材质缺失 '+row.material);
     const source=pack.sources?.[row.asset];
-    const kind=options.finishes?.[row.material] ??
-      (row.material==='default' ? nature.get(source) : undefined);
+    // The generator owns blade roots and crown masks. A finish only
+    // chooses their surface, even if a prop shares the material slot.
+    const natural=nature.get(source);
+    const surface=options.finishes?.[row.material] ??
+      (row.material==='default' ? natural : undefined);
+    const kind=natural==='grove'||natural==='meadow'?natural:surface;
     const staggered=kind==='grove'&&source===tieredTree;
     // The card may suggest a finish only for an unbound default tree.
     const layers=staggered && !!options.prints && !row.protectInk &&
       row.material==='default' && options.finishes?.default===undefined;
-    const matKey=JSON.stringify([row.material,info,kind,staggered,layers]);
+    const matKey=JSON.stringify([row.material,info,kind,surface,staggered,layers]);
     const key=row.mesh+'|'+matKey+(row.protectInk?'|keep':'');
-    if(!buckets.has(key))buckets.set(key,{matKey,info,kind,staggered,layers,rows:[]});
+    if(!buckets.has(key))buckets.set(key,{matKey,info,kind,surface,staggered,layers,rows:[]});
     buckets.get(key).rows.push({pose,row,zone,source});
     drawn++;
   }
@@ -574,6 +578,7 @@ const barkShader=`
 
 function finish(material, kind, layers, staggered, turf){
   const grove=kind==='grove';
+  const surface=material.userData.nature;
   // World-space deposition keeps the underside clear, lets growth favour
   // shaded slopes, and keeps a thin, darker edge around the patches.
   const cover=`
@@ -666,8 +671,9 @@ function finish(material, kind, layers, staggered, turf){
         diffuseColor.rgb+=vec3(.34,.5,.46)*glint;
         diffuseColor.rgb+=vec3(.015,.08,.1)*pow(1.-max(0.,dot(normalize(vViewPosition),normal)),3.);`
   };
-  const finishID=['felt','enamel','metal'].includes(kind)?surfaceCodes[kind]:0;
-  if(!Object.hasOwn(effects,kind)&&!finishID){
+  const finishID=['felt','enamel','metal'].includes(surface)?surfaceCodes[surface]:0;
+  const effect=Object.hasOwn(effects,surface)?effects[surface]:undefined;
+  if(effect===undefined&&!finishID&&!grove&&kind!=='meadow'){
     // A generic object between two tufts receives the same cloud shadow.
     material.onBeforeCompile=shader=>{
       if(!wind)return;
@@ -680,10 +686,10 @@ function finish(material, kind, layers, staggered, turf){
   // a card or a manual choice actually requests a second surface.
   const enabled=()=>layers&&!material.wireframe&&(tuning.crownFinish.value||tuning.trunkFinish.value);
   material.userData.layered=layers;
-  material.customProgramCacheKey=()=>kind+(staggered?'/tiered':'')+(turf?'/verge':'')+(enabled()?'/layers':'');
+  material.customProgramCacheKey=()=>JSON.stringify([kind,surface,staggered,turf,!!enabled()]);
   material.onBeforeCompile=shader=>{
     const coated=enabled();
-    const tide=(kind==='sand'||kind==='shallows') && shore;
+    const tide=(surface==='sand'||surface==='shallows') && shore;
     if(tide)Object.assign(shader.uniforms,shore);
     Object.assign(shader.uniforms,tuning);
     const bladeHeight=lod?'blade.w*(1.-fold)':'blade.w';
@@ -713,7 +719,7 @@ function finish(material, kind, layers, staggered, turf){
         vec2 uv=p.xy+floor(p.z)*vec2(31.,17.);
         return mix(n2(uv),n2(uv+vec2(31.,17.)),smoothstep(0.,1.,fract(p.z)));
       }
-      ${staggered||kind==='bark'||finishID?barkShader:''}
+      ${staggered||surface==='bark'||finishID?barkShader:''}
     `+shader.fragmentShader.replace('#include <normal_fragment_maps>',`
       #include <normal_fragment_maps>
       {
@@ -721,8 +727,8 @@ function finish(material, kind, layers, staggered, turf){
         vec2 uv2=vec2(p.x+.72*p.z,p.y+.58*p.z);
         float grain=n2(uv2*107.);
         float fibers=.64*n2(uv2*6.)+.36*n2(uv2*32.);
-        ${effects[kind]??''}
-        ${tide&&kind==='sand'?wetSand:''}
+        ${effect??''}
+        ${tide&&surface==='sand'?wetSand:''}
         ${!wind&&(kind==='meadow'||kind==='ground'&&fieldLight)?`
         // Soft cloud light crosses blades and the soil in world space.
         vec2 cloudUV=mat2(.28,.12,-.09,.41)*p.xz;
@@ -735,7 +741,8 @@ function finish(material, kind, layers, staggered, turf){
     `);
     if(kind==='meadow'){
       // Reuse the crown's print mask so every blade does not get a black border.
-      shader.fragmentShader='#define INK_COVER 1.0\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+      shader.fragmentShader='#define INK_COVER 1.0\n'+shader.fragmentShader;
+      if(surface==='meadow')shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
         #if NUM_DIR_LIGHTS > 0
           {
             float tip=smoothstep(.08,.98,localY);
@@ -779,7 +786,7 @@ function finish(material, kind, layers, staggered, turf){
         }`);
       // Keep the shadow side quiet. Let each fold catch a broad band of
       // light; finer marks only break that band where sunlight reaches it.
-      shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
+      if(surface===kind)shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
         #if NUM_DIR_LIGHTS > 0
         {
           float crown=smoothstep(.36,.49,localY);
@@ -807,7 +814,7 @@ function finish(material, kind, layers, staggered, turf){
         ${grove?`if(gl_FragColor.a==1.)gl_FragColor.a=1.-.92*smoothstep(.34,.48,localY);`:''}
       `);
     }
-    if(tide&&kind==='shallows'){
+    if(tide&&surface==='shallows'){
       const output='#include <opaque_fragment>';
       shader.fragmentShader=shader.fragmentShader.replace(output,output+tideSurface);
     }
@@ -857,7 +864,7 @@ layeredDepth.onBeforeCompile=shader=>{
     if(oval.w>1.5&&(crownFinish==2.||crownFinish==3.))gl_Position=vec4(2.,2.,2.,1.);`);
 };
 const renderables=[], point=v();
-for(const {rows,matKey:baseKey,info,kind,staggered,layers} of buckets.values()){
+for(const {rows,matKey:baseKey,info,kind,surface,staggered,layers} of buckets.values()){
   const {mesh,params,material:slot}=rows[0].row;
   const tile=fieldLight&&kind==='ground'&&options.finishes?.[slot]===undefined
     &&rows[0].source==='forge/terrain@1'&&params?.tile;
@@ -865,7 +872,7 @@ for(const {rows,matKey:baseKey,info,kind,staggered,layers} of buckets.values()){
   if(!materials.has(matKey)){
     const material=new T.MeshStandardMaterial({vertexColors:true,color:srgb(info.baseColor),
       roughness:info.roughness,metalness:info.metallic,side:T.FrontSide});
-    material.userData.nature=kind;
+    material.userData.nature=surface;
     finish(material,kind,layers,staggered,!!tile);
     materials.set(matKey,material);
   }
@@ -873,6 +880,7 @@ for(const {rows,matKey:baseKey,info,kind,staggered,layers} of buckets.values()){
   const geo=geometry(mesh,kind,staggered,coveredRock,tile);
   const batch=new T.InstancedMesh(geo,materials.get(matKey),rows.length);
   batch.userData.items=rows;
+  batch.userData.kind=kind;
   batch.receiveShadow=true;
   batch.castShadow=true;
   if(kind==='grove')batch.customDepthMaterial=layers?layeredDepth:leafDepth;
@@ -893,13 +901,14 @@ for(const {rows,matKey:baseKey,info,kind,staggered,layers} of buckets.values()){
 if(typeof shoreField!=='undefined')shore=shoreField(T,renderables,options.flow);
 /* WIND */
 const clock=shore?.tideTime??{value:0};
-const plants=fieldLight||renderables.some(m=>m.material.userData.nature==='grove');
-if(typeof windField!=='undefined'&&(plants||renderables.some(m=>m.material.userData.nature==='ground'))){
+const grove=renderables.some(m=>m.userData.kind==='grove');
+const plants=fieldLight||grove;
+if(typeof windField!=='undefined'&&(plants||renderables.some(m=>m.userData.kind==='ground'))){
   wind=windField(T,clock,options.wind??[1.9,.56]);
 }
 if(wind||lod){
   for(const batch of renderables){
-    if(batch.material.userData.nature==='meadow')batch.customDepthMaterial=meadowDepth;
+    if(batch.userData.kind==='meadow')batch.customDepthMaterial=meadowDepth;
   }
 }
 lod?.install(world,renderables);
@@ -953,7 +962,6 @@ const dome=new T.Mesh(new T.SphereGeometry(1,32,18),new T.ShaderMaterial({
       gl_FragColor=vec4(col,1.);
     }`
 }));
-if(wind&&daylight)wind.drift(dome);
 dome.renderOrder=-1;
 dome.scale.setScalar(camera.far*.83);
 world.add(dome);
@@ -965,6 +973,7 @@ const uniforms={pixels:{value:target.texture},depthTex:{value:target.depthTextur
   clip:{value:new T.Vector2(camera.near,camera.far)},invP:{value:camera.projectionMatrixInverse},
   radius:{value:Math.min(0.42,span*.019)},unit:{value:model ? Math.min(span,1) : 1}};
 // </forge:light>
+if(wind&&daylight)wind.drift(dome);
 // Negative alpha is reserved for horizontal water on the offscreen target.
 // Trace nearby visible banks. A miss retains the original sky highlight.
 const waterShader=shore?`
@@ -1203,7 +1212,7 @@ gl.domElement.addEventListener('pointerup',e=>{
   id('item').textContent=[zone,row.id].filter(Boolean).join('/');
   const key=focusKey(row.id);
   id('desc').textContent=row.asset+' · '+row.material+(key ? ' · edit.json 键 '+key : '');
-  const kind=hit.object.material.userData.nature;
+  const kind=hit.object.userData.kind;
   const params=kind==='grove'||kind==='meadow'||kind==='rock'?row.params:{};
   const copyShape=id('copyShape');
   copyShape.hidden=!Number.isInteger(row.seed)||![tieredTree,'forge/grass@1.1.0','forge/rock@1'].includes(source);
@@ -1293,7 +1302,6 @@ if(options.prints){
     }
     refresh();
   };
-  const grove=[...buckets.values()].some(b=>b.kind==='grove');
   const layered=[...buckets.values()].some(b=>b.layers);
   if(grove||fieldLight){
     const menu=document.createElement('details');
@@ -1320,6 +1328,7 @@ if(options.prints){
     }
     for(const [key,label,min,max] of tweaks){
       if(!(key==='grassLight'?fieldLight:grove))continue;
+      if(key==='wood'&&!renderables.some(m=>m.material.userData.nature==='grove'))continue;
       const line=document.createElement('label'),slider=document.createElement('input');
       const value=document.createElement('output');
       Object.assign(slider,{type:'range',min,max,step:.05,value:tuning[key].value});

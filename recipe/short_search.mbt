@@ -238,8 +238,8 @@ fn Project::short_groups(
 
 ///|
 /// Compact, task-oriented discovery. "Object action" can propose a pair.
-/// A specific --with always wins. Compatibility is checked by example_with
-/// only when an example is requested, so browsing stays metadata-only.
+/// Only a specific pair needs a layout check. Keep ordinary browsing
+/// metadata-only and defer external drawings to show.
 pub fn Project::discover_short(
   self : Project,
   query : String,
@@ -399,16 +399,26 @@ fn Project::short_page(
   let mut selected = with_asset
   let scope = if with_asset is Some(_) { Rules } else { All }
   let mut groups = self.short_groups(rows, words, scope, aliases)
+  let clues = []
+  let mut parts = if groups.is_empty() && !terms.fillers.is_empty() {
+    terms.segment(all, words, clues)
+  } else {
+    words
+  }
   // Keep exact assets, user tags, explicit IDs and selected rules in charge.
   // No extra entries are added to the four browsable catalogs.
   if with_asset is None &&
     (requested == "auto" || requested == "工具") &&
-    words is [word] &&
+    words.length() <= 2 &&
     !groups.any(g => {
       match_quality(g.first.row, g.first.id, words) is Some(q) && q <= 1
     }) &&
     creation_advice(
-      word,
+      if parts.contains("铺满") {
+        parts.join("")
+      } else {
+        words.join("")
+      },
       offset,
       book,
       requested == "工具",
@@ -419,13 +429,16 @@ fn Project::short_page(
     return tips
   }
   let mut alternatives = None
-  let clues = []
-  let mut parts = words
-  if groups.is_empty() && !terms.fillers.is_empty() {
-    parts = terms.segment(all, words, clues)
-    if parts != words {
-      groups = self.short_groups(rows, parts, scope, aliases)
-    }
+  if parts != words {
+    groups = self.short_groups(rows, parts, scope, aliases)
+  }
+  // 单独的「种树」仍查林地。已有摆法时，如「沿路种树」，树是对象。
+  if parts.length() == 2 &&
+    parts.contains("种树") &&
+    parts.any(t => {
+      t != "种树" && terms.placements.contains(aliases.get(t).unwrap_or(t))
+    }) {
+    parts = parts.map(t => if t == "种树" { "树" } else { t })
   }
   if with_asset is None &&
     ["auto", "工具"].contains(requested) &&
@@ -509,6 +522,38 @@ fn Project::short_page(
   if domain == "资产" && !groups.is_empty() && needle != "" {
     let look = groups[0].first.kind == "style"
     groups = groups.filter(g => (g.first.kind == "style") == look)
+  }
+  if selected is Some(id) && !id.has_prefix("@") && !groups.is_empty() {
+    // 只验本次选中的物件与规则，不读外部文件，不请求网格。显式指定的
+    // 物件和规则即使不合适也不替换。「铺满」可按占地在铺地、林地间选。
+    let mut reason = ""
+    fn fits(group : SearchGroup) -> Bool raise {
+      try {
+        ignore(self.example_with(group.first.id, Json::string(id), book))
+        true
+      } catch {
+        @forge.Invalid(msg) => {
+          if reason == "" {
+            reason = msg
+          }
+          false
+        }
+        err => raise err
+      }
+    }
+    groups = groups.filter(fits)
+    if groups.is_empty() && parts.contains("铺满") {
+      groups = self.short_groups(rows, ["林地"], Rules, aliases).filter(fits)
+    }
+    if groups.is_empty() {
+      return {
+        "section": "工具",
+        "total": 0,
+        "hits": [],
+        "nextOffset": null,
+        "hint": id + " 无法用这个排布示例，" + reason,
+      }
+    }
   }
   let total = groups.length()
   let start = offset.min(total)
@@ -780,7 +825,8 @@ fn SearchTerms::suggestions(
     key in [
       "布匹", "挂布", "窗帘", "布料", "布幔", "百叶窗", "窗框", "半圆",
       "电线", "线脚", "沿线挂灯", "沿曲面铺鳞片", "包边", "空气透视",
-      "主体保色",
+      "主体保色", "铺草", "自动铺草", "铺满草地", "草坪", "沿路种树",
+      "水面", "浅水", "风动", "自动lod", "树木lod", "草地lod", "lod",
     ] {
     words[key] = true
   }

@@ -92,7 +92,7 @@ forge layout external.json positions
 - 每页最多三组，按 `nextOffset` 追加 `--offset N`。同一个代码项的版本和同源的原样引用可折在 `also`，`otherCount` 若存在表示该组其他命中的总数。带参数的引用保留为单独的 `variantOf`。同名独立素材分开显示。明确指定的版本必须匹配。
 - 项目预设沿用自身与引用链上的名称、用途和标签。底层生成器的标签只进入完整检索。新素材把易用的短名写在 [about.tags](discovery.md)，即可参与组合和短语匹配。
 - 搜单词、带空格的两个词，或已知词能完整拆开的短句。可以试 `用蓝砖砌墙`。只有明确的排布动作和物件才会组合，存在多种物件时 `otherAssets` 给出复查命令。用 `--with` 指定确切资产。长句含未知词时，`trySeparately` 仅提供可单搜的线索。`full` 可回到原文字面检索。
-- 检索读目录元数据，`show RULE --example --with ...` 才校验资产、占地和实际布局。默认空间放不下时，矩形按单件占地与默认数量再估算一次。显式 `--size` 不会自动放大。墙用宽和高，其他矩形用宽和深，单位为米。路径改折线。与规则不兼容时会报错，例如松树缺少砌墙要求的堆叠尺寸。出稿后检查 `warnings`。外部网格留给宿主加载。
+- 浏览只读目录。选定物件和摆法后，检索用已有信息试排，过滤不兼容的示例。轻量包只带素材摘要，选用时再校验实物。`@文件` 和显式尺寸也在出稿时校验。默认矩形放不下时按占地和数量再估算一次，沿路间距按直径或纵深放宽。手填的 `--size` 和间距保持原值。墙用宽和高，其他矩形用宽和深，单位为米。
 - SDK 使用 `project.discover_short(query, book, terms=@project.creator_terms(), tools=@project.creator_tools(), section="工具")` 和 `project.example_with(rule, asset, book, size=(2.4, 1.2))`。后者接受 ID、单件对象或 `parts` 草稿，尺寸可省。草稿排布仍返回短稿，需完整配方可用 `project.sketch(短稿, book)`。SDK 由调用方显式传入场景、画风和渲染的 JSON 数组 `profiles`。省略 section 则自动判断。要显示主题可传 `topics=@project.creator_topics()`，随机浏览可传整数 `sample` 复现同一组。项目可传自己的 `SearchTerms`，内含同义词、排布动作、代码物件名与连接词。示例见[检索测试](../tests/short_search_test.mbt)和[组合测试](../tests/example_with_test.mbt)。原检索与默认示例独立保留。
 
 ## 查看旧版完整目录

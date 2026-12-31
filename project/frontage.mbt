@@ -131,15 +131,7 @@ fn register_frontage(book : @f.Catalog) -> Unit raise {
         "auto",
         "起始里程",
       ),
-      "spacing": @f.field(
-        Structured("auto | metres", (v, at) => {
-          if v != "auto" {
-            ignore(@f.number(v, at, 0.001, 10000))
-          }
-        }),
-        "auto",
-        "按占地或预留及净距定中心间距",
-      ),
+      "spacing": path_spacing("按占地或预留及净距定中心间距"),
       "side": @f.field(
         Structured("right | left | auto | metres", (v, at) => {
           if v != "right" && v != "left" && v != "auto" {

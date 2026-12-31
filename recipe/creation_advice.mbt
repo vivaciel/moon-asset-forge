@@ -123,6 +123,36 @@ fn creation_advice(
     }
   }
   match word {
+    "land.grass"
+    | "草坪"
+    | "铺草"
+    | "铺草地"
+    | "铺草坪"
+    | "铺一片草地"
+    | "铺满草"
+    | "铺满草地"
+    | "铺满草坪"
+    | "草铺满"
+    | "草地铺满"
+    | "草坪铺满"
+    | "自动铺草"
+    | "自动铺草坪"
+    | "自动铺草地" =>
+      if book.contains("forge/grass@1.1.0") && book.contains("forge/mask@1") {
+        examples["land.grass"] = {
+          "format": 1,
+          "seed": 811,
+          "zones": { "width": 8, "depth": 6, "columns": 1, "rows": 1 },
+          "land": { "grass": true },
+          "assets": [],
+          "scene": [],
+        }
+        offer(
+          "land.grass",
+          "全局计划加 land.grass=true 自动铺草，避开道路、水面和地基。局部铺用 255/0 网格。",
+          ["world-plan", "草稿.json", "NEW"],
+        )
+      }
     "自由起形"
     | "连续起形"
     | "多件起形"
@@ -592,6 +622,66 @@ fn creation_advice(
           "edgeColor": "#F2DAA6",
         },
       )
+    "水面"
+    | "水域"
+    | "水流"
+    | "浅水"
+    | "浅滩"
+    | "沿岸"
+    | "岸边泡沫"
+    | "水波纹"
+    | "shallows" =>
+      if book.contains("forge/block@1") {
+        drawing(
+          "水面",
+          "先画水平水面。静帧看造型，仓库交互稿把水面材质映射到 shallows，接岸处自动起沫。本例只有水，可用 {\"finishes\":{\"default\":\"shallows\"}}。",
+          { "水面": { "size": [6, 0.06, 4], "color": "#439CB0" } },
+        )
+      }
+    "风动"
+    | "风吹树"
+    | "风吹草"
+    | "树叶摇曳"
+    | "草随风动"
+    | "自动lod"
+    | "树木lod"
+    | "树lod"
+    | "草地lod" => {
+      let id = if word.contains("草") {
+        "forge/grass@1.1.0"
+      } else {
+        "forge/tree@1.5.0"
+      }
+      if book.contains(id) {
+        offer(
+          "树草动态",
+          "树草换材质也保留风和远近细节。用 pack 导出后打开仓库交互稿。机位里 wind 设 [0,0] 停风，lod 设 false 保留全模。",
+          ["show", id, "--example"],
+        )
+      }
+    }
+    "同形" | "复制同形" | "复制同形资产" | "固定树形" =>
+      if book.contains("forge/tree@1.5.0") {
+        example(
+          "同形",
+          "树、草和岩石用相同的 params.shapeSeed 和造型参数固定形状。去掉 shapeSeed 恢复随机。已有交互稿可点选「复制同形资产」。",
+          {
+            "format": 1,
+            "seed": 42,
+            "assets": [
+              {
+                "id": "oak",
+                "source": "forge/tree@1.5.0",
+                "params": { "shapeSeed": 811 },
+              },
+            ],
+            "scene": [
+              { "id": "left", "asset": "oak" },
+              { "id": "right", "asset": "oak", "position": [6, 0, 0] },
+            ],
+          },
+        )
+      }
     "空气透视"
     | "雾化"
     | "远景淡化"
@@ -733,7 +823,11 @@ fn creation_advice(
       Some(String(id)) if examples.contains(id) => {
         out["example"] = examples[id]
         provide["草稿.json"] = "搜索时加 --out 草稿.json 就能保存 example"
-        provide["NEW"] = "新目录。改稿把 --preview 换成 --compare 旧目录"
+        provide["NEW"] = if id == "land.grass" {
+          "新目录。导出模型用 world-build NEW/world.json 模型目录 r0c0"
+        } else {
+          "新目录。改稿把 --preview 换成 --compare 旧目录"
+        }
       }
       Some(String("成组")) => {
         provide["@草稿.json"] = "带 @ 的源配方路径"

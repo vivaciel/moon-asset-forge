@@ -125,6 +125,12 @@ globalThis.fetch = async (url, options) => {
         return page
     plants = sheet('自然植被',3,offline=True)
     assert plants['leftToRight'] == ['forge/tree@1.5.0','forge/grass@1.1.0','forge/rock@1']
+    assert sheet('铺满草地',1,offline=True)['leftToRight'] == ['land.grass']
+    run('search','铺草','--out','草坪.json','--preview',offline=True)
+    assert read('草坪.json')['land']['grass'] is True
+    png(work/'草坪/preview.png',(1200,900))
+    run('search','沿路种树','--out','路树.json',offline=True)
+    assert run('check','路树.json',offline=True)['instances'] >= 2
     partial = sheet('机械装饰',1,offline=True)
     assert '离线缺少' in partial['hits'][0]['skipped']
     assert run('search','画风','--preview',cwd=gallery,offline=True)['preview'] is None
@@ -148,7 +154,8 @@ globalThis.fetch = async (url, options) => {
     run('build','起形.json','blocked','--render','ink@1',cwd=gallery,error='missing profile')
     requests()
 
-    for query in [('松树','林地'), ('树','林地'), ('双砖',), ('咖啡馆',), ('给树林换个颜色',),
+    for query in [('双砖','铺满'), ('餐椅','环排'), ('路灯','沿路'), ('松树','砌墙'),
+                  ('松树','林地'), ('树','林地'), ('双砖',), ('咖啡馆',), ('给树林换个颜色',),
                   ('海蓝坐垫',), ('--in','画风'), ('--in','渲染'), ('--full','双砖')]:
         assert run('search', *query) == run('search', *query, cwd=ROOT), query
     run('search','不存在的画面','--out','bad.json','--art','dusk@1',error='没有命中')

@@ -530,7 +530,7 @@ fn short_search(
     [second, .. rest] if !second.has_prefix("--") => (text + " " + second, rest)
     _ => (text, flags)
   }
-  // Leave file reading and placement validation to show. A text search
+  // Leave external drawings and explicit sizes to show. A text search
   // carries the author's selection in next without opening the drawing.
   let mut tail = rest
   let mut with_asset = None
@@ -627,8 +627,9 @@ fn draw_hit(result : Json, output : Array[String]) -> Unit raise {
       launch(["forge", "show", "@" + path] + output)
     Some(["show", String(id), "--example", "--with", String(unit)]) =>
       launch(["forge", "show", id, "--example", "--with", unit] + output)
-    Some(["build", ..]) if page.get("example") is Some(Object(sketch) as doc) &&
-      sketch.contains("parts") =>
+    Some(["build" | "world-plan", "草稿.json", ..]) if hit.get("kind") ==
+      Some("technique") &&
+      page.get("example") is Some(Object(_) as doc) =>
       launch(["forge", "show", "example"] + output, sketch=doc)
     _ =>
       raise @core.Invalid(
@@ -645,11 +646,17 @@ fn draw_sketch(args : Array[String], doc : Json) -> Unit raise {
   guard args.length() == 5 else {
     raise @core.Invalid("草稿只支持 --out 新稿.json 和预览选项")
   }
-  ignore(@recipe.build(expand_recipe(doc), book))
+  if view is None {
+    ignore(drawing_scene(doc, book))
+  }
   let summary : @core.Params = {
     "saved": file,
     "next": ["build", file, "NEW", "--preview"],
     "provide": { "NEW": "新目录" },
+  }
+  if is_plan(doc) && view is None {
+    summary["next"] = ["world-plan", file, "NEW"]
+    summary["hint"] = "搜索时加 --preview 即可看图。多区导出按 world-plan 继续。"
   }
   finish_drawing(book, file, doc, summary, view, false)
   println(Json::object(summary).stringify(escape_slash=false))

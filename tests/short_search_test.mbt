@@ -1,5 +1,5 @@
 ///|
-test "short search pairs a tagged object with a rule and validates only on demand" {
+test "short search checks only the selected pair and keeps broken entries browsable" {
   let book = @project.catalog()
   let p = @recipe.Project::new()
   let terms = @project.creator_terms()
@@ -31,17 +31,57 @@ test "short search pairs a tagged object with a rule and validates only on deman
     fail("missing simple query")
   }
   assert_false(hits.any(h => h is Object(r) && r["id"] == "bay:puff@1"))
-  guard p.discover_short("珊瑚 林地", book, terms~) is Object(found) &&
-    found["hits"] is Array([Object(h)]) else {
-    fail("should only inspect metadata")
+  guard p.discover_short("珊瑚", book, terms~) is Object(found) &&
+    found["hits"] is Array([Object(h)]) &&
+    p.discover_short("珊瑚 林地", book, terms~) is Object(blocked) &&
+    blocked["hint"] is String(reason) else {
+    fail("missing metadata or incompatible pair diagnostic")
   }
-  assert_eq(h["next"], [
-    "show", "forge/field@1", "--example", "--with", "bay:missing@1",
-  ])
+  assert_eq(h["id"], "bay:missing@1")
+  assert_eq(blocked["hits"], [])
+  assert_true(reason.contains("game/not-built@1"))
   fails_with(
     () => ignore(p.example_with("forge/field@1", "bay:missing@1", book)),
     "game/not-built@1",
   )
+}
+
+///|
+test "ground cover, a single grass patch and placing a specific asset stay separate" {
+  let book = @project.catalog()
+  let p = @recipe.Project::new()
+  let terms = @project.creator_terms()
+  fn first(text : String) -> Json raise {
+    guard p.discover_short(text, book, terms~) is Object(page) &&
+      page["hits"] is Array([Object(hit), ..]) else {
+      fail(text)
+    }
+    hit["next"]
+  }
+  for
+    text in [
+      "铺草", "草坪", "自动铺草", "铺满草地", "草地 铺满", "把草地铺满",
+    ] {
+    assert_eq(first(text), ["world-plan", "草稿.json", "NEW"])
+  }
+  assert_eq(first("草地"), ["show", "forge/grass@1.1.0", "--example"])
+  assert_eq(first("铺满树"), first("树 林地"))
+  assert_eq(first("砖 铺满"), [
+    "show", "forge/pave@1.0.0", "--example", "--with", "forge/brick@1.0.0",
+  ])
+  assert_eq(first("沿路种树"), [
+    "show", "studio/along@1", "--example", "--with", "forge/tree@1.5.0",
+  ])
+  guard p.discover_short(
+      "forge/pave@1.0.0",
+      book,
+      terms~,
+      with_asset="forge/tree@1.5.0",
+    )
+    is Object(page) else {
+    fail("missing search result")
+  }
+  assert_eq(page["total"], 0)
 }
 
 ///|

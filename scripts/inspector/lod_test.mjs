@@ -18,7 +18,8 @@ const eye=new T.PerspectiveCamera(90,1,.01,2000);
 function add(geo,kind,source,params,n=1){
   geo.computeBoundingBox();
   const original=new T.InstancedMesh(geo,new T.MeshStandardMaterial(),n);
-  original.material.userData.nature=kind;
+  original.userData.kind=kind;
+  original.material.userData.nature='metal';
   original.userData.items=Array.from({length:n},(_,i)=>{
     // Off-screen patches still cast shadows. Keep row order for picking.
     const pose=new T.Matrix4().makeTranslation(i===1?0:i*3,0,0);
@@ -81,4 +82,48 @@ assert.equal(lod.update(eye,800),false);
 eye.fov=2;
 eye.updateProjectionMatrix();
 assert.equal(seek(200)[0],Infinity);
+
+// Use the viewer's real batching code. Swapping the only slot in the
+// scene must not give a prop blade attributes or strip them from grass.
+const viewer=readFileSync(new URL('inspect.mjs', import.meta.url),'utf8');
+const batches=viewer.split('// <forge:batches>')[1].split('// <forge:light>')[0];
+const build=new Function('T','plantDetail','packs','sources','options',`
+  const model=false, daylight=false, world=new T.Scene(), matrix=()=>new T.Matrix4();
+  const v=(...a)=>new T.Vector3(...a), prototypes=new Map(), buckets=new Map(), materials=new Map(), unresolved=new Map();
+  ${readFileSync(new URL('wind.mjs',import.meta.url),'utf8')}
+  ${batches}
+  return world.children;
+`);
+const sources={tree:'forge/tree@1.5.0',grass:'forge/grass@1.1.0',prop:'forge/box@1'};
+const nodes=Object.keys(sources).map(id=>({id,asset:id,mesh:'shared',material:'paint'}));
+const paint={baseColor:[.25,.6,.81],roughness:.45,metallic:.1};
+const shared={positions:grass.attributes.position.array,normals:new Float32Array(15),
+  colors:grass.attributes.color.array,indices:Array.from(grass.index.array)};
+for(const surface of [undefined,'metal','snow']){
+  const meshes=build(T,plantDetail,[{nodes,sources,materials:{paint}}],{shared},
+    {prints:true,finishes:{paint:surface}});
+  assert.equal(meshes.length,5); // Three original pick targets plus two LOD views.
+  const [treeView,field,prop]=meshes;
+  assert.ok(treeView.geometry.hasAttribute('crownY')&&field.geometry.hasAttribute('blade'));
+  assert.ok(!prop.geometry.hasAttribute('blade')&&!prop.geometry.hasAttribute('crownY'));
+  assert.equal(prop.customDepthMaterial,undefined);
+  assert.equal(new Set(meshes.map(m=>m.material.customProgramCacheKey())).size,3);
+  for(const [i,mesh] of meshes.slice(3).entries()){
+    assert.ok(mesh.geometry.hasAttribute('lodFold'));
+    assert.equal(mesh.material,meshes[i].material);
+    assert.equal(mesh.material.userData.nature,surface);
+    assert.equal(mesh.material.userData.layered,false);
+    assert.equal(mesh.material.roughness,paint.roughness);
+    const shader=()=>({uniforms:{},vertexShader:'#include <begin_vertex>\n#include <project_vertex>',
+      fragmentShader:'#include <normal_fragment_maps>\n#include <opaque_fragment>'});
+    const lit=shader(),depth=shader();
+    mesh.material.onBeforeCompile(lit);
+    mesh.customDepthMaterial.onBeforeCompile(depth);
+    assert.ok(lit.uniforms.windTime&&lit.uniforms.windTime===depth.uniforms.windTime);
+    assert.match(lit.vertexShader,/lodFold/);
+    assert.doesNotMatch(lit.fragmentShader,/vec3 meadow=|vec3 sunlit=/);
+    if(surface==='metal')assert.match(lit.fragmentShader,/choice=5\./);
+    if(surface==='snow')assert.match(lit.fragmentShader,/vec3 powder=/);
+  }
+}
 console.log('PASS vegetation LOD, shadows, FOV, wireframe and reversible camera');

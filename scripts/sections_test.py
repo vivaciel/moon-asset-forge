@@ -185,6 +185,13 @@ def topics(d):
 
 def drawings(d):
     d.mkdir()
+    for term in ('水面', '同形', '自动 LOD', '风吹草'):
+        name = d / (term + '.json')
+        call('search', term, '--out', name)
+        assert call('check', name)['triangles'] > 0
+    assert read(d/'风吹草.json')['assets'][0]['source'] == 'forge/grass@1.1.0'
+    assert call('pack', d/'同形.json', d/'oak')['prototypes'] == 1
+    assert first('LOD') == ['detail', '--example']
     assert "贴在上面" in search("贴面")["hint"]
     sloped = scoped("工具", "贴在上面", cwd=d)["example"]
     assert sloped == search("被遮挡", cwd=d)["example"]
@@ -343,12 +350,14 @@ def viewer(d):
         pack = d / version / "pack.json"
         page = bundle([pack], {}, [])
         assert '"auto":true' in page and '"id":"cel@1"' in page
-    assert 'export function createPrintLook' not in bundle([pack], {"finishes": {"default": "wood"}}, [])
+    wood = bundle([pack], {"finishes": {"default": "wood"}}, [])
+    assert 'export function createPrintLook' not in wood
+    assert 'function windField(' in wood and 'function plantDetail(' in wood
     assert '"id":"cel@1"' not in bundle([pack], {"prints": {"art": [], "render": [], "keep": []}}, [])
     # The new viewer builds its own index ranges, also when paused.
     marker = 'function plantDetail('
     assert marker in page and marker in bundle([pack], {"wind": [0, 0]}, [])
-    for view in ({"model": True}, {"lod": False}, {"finishes": {"default": "wood"}}):
+    for view in ({"model": True}, {"lod": False}):
         assert marker not in bundle([pack], view, [])
     for bad in ("off", 1, None):
         try:
@@ -392,6 +401,18 @@ def viewer(d):
 
 
 def images(d):
+    # The shortcut must preview the whole single zone and keep the plan editable.
+    plan = d/'lawn.json'
+    call('search', '铺满草地', '--out', plan, '--preview')
+    call('world-plan', plan, d/'lawn-plan')
+    call('world-build', d/'lawn-plan/world.json', d/'lawn-export', 'r0c0')
+    for key in ('scene.obj', 'layout.json'):
+        assert (d/'lawn'/key).read_bytes() == (d/'lawn-export/r0c0'/key).read_bytes()
+    data = read(plan)
+    data['zones']['columns'] = 2
+    save(d/'many.json', data)
+    run('build', d/'many.json', d/'partial', '--preview', error='world-plan')
+    assert not (d/'partial/scene.obj').exists()
     def guide(section, query):
         return call(*scoped(section, query)["hits"][0]["next"])["next"]
     art, render = guide("画风", "暮蓝"), guide("渲染", "描边")

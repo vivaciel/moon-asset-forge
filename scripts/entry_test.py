@@ -114,7 +114,9 @@ def drafts(d):
     assert trees[-1] == "vegetation:pine@1"
     _, grove = build(d, "grove", call(*trees))
     assert len(grove) == 41
-    run(*first("松树 砌墙"), error="stackable")
+    blocked = search("松树 砌墙")
+    assert not blocked["hits"] and "stackable" in blocked["hint"]
+    run("show", "forge/wall@1.0.0", "--example", "--with", trees[-1], error="stackable")
     run(*trees[:-1], "@examples/vegetation-external.json", error="完整配方")
     run(*trees[:-1], "forge/tree@1", error="missing exact version")
     ext = dict(read(ROOT / "examples/vegetation-external.json")["assets"][1], id="unit")

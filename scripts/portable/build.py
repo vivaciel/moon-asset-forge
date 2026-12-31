@@ -18,15 +18,16 @@ def names(rows):
 
 
 def metadata(doc):
-    # Project.add and discover_short use these fields for aliases, exposure
-    # and grouping. No mesh parameters, palette values or scene placements.
+    # Search also checks the footprint of a selected group. Keep its declared
+    # extent and dependency names, never child poses, geometry or palettes.
     stub = {k: doc[k] for k in ("namespace", "version", "about") if k in doc}
     stub.update(format=1, assets=[], scene=names(doc.get("scene", [])))
     stub["scene"].extend({"asset": row["use"]} for row in doc.get("refine", []))
     for raw in doc["assets"]:
-        item = {k: raw[k] for k in ("id", "source", "ref") if k in raw}
+        item = {k: raw[k] for k in ("id", "source", "ref", "size", "radius", "anchor",
+                                    "external", "version") if k in raw}
         if "children" in raw:
-            item["children"] = names(raw["children"])
+            item["children"] = [dict(child, id=str(i)) for i, child in enumerate(names(raw["children"]))]
         if "ref" in raw and len(raw) > 2:
             item["params"] = {}  # derived variant, not a plain alias
         stub["assets"].append(item)

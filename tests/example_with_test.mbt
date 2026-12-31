@@ -155,6 +155,24 @@ test "example_with uses the actual path for project groups and components" {
 }
 
 ///|
+test "automatic route spacing follows the actual unit and never relaxes explicit values" {
+  let book = @project.catalog()
+  let index = @recipe.Project::new()
+  let row = index.example_with("studio/along@1", "forge/tree@1.5.0", book)
+  guard row is Object(scene) && scene["scene"] is Array([Object(line)]) else {
+    fail("missing tree row")
+  }
+  assert_eq(@recipe.build(row, book).count(), 2)
+  line["params"] = { "spacing": 1.5 }
+  fails_with(
+    () => ignore(@recipe.build(row, book)),
+    "spacing below unit length",
+  )
+  line["params"] = { "spacing": 4 }
+  assert_eq(@recipe.build(row, book).count(), 1)
+}
+
+///|
 test "example_with rejects infeasible or unknown inputs, without another asset or rule" {
   let project = @recipe.Project::new()
   let book = @project.catalog()

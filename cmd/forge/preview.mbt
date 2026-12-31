@@ -486,6 +486,31 @@ fn preview_summary(
 }
 
 ///|
+/// Preview a single planned zone directly from the same resolved recipe
+/// as world-build. Never guess a zone or draw a partial multi-zone plan.
+fn drawing_scene(
+  raw : Json,
+  book : @core.Catalog,
+  draft~ : Bool = false,
+) -> (Json, @recipe.Scene) raise {
+  if !is_plan(raw) {
+    let data = expand_recipe(raw)
+    return (data, @recipe.build(data, book, draft~))
+  }
+  guard !draft else {
+    raise @core.Invalid("world-plan does not support --draft")
+  }
+  let plan = discover(missing=[]).world_plan(raw, book)
+  guard @recipe.World::new(plan.world).zones is [zone] else {
+    raise @core.Invalid(
+      "多区计划请用 world-plan 文件 NEW 后选区，不能只预览其中一块。",
+    )
+  }
+  let data = plan.recipes[zone.file]
+  (data, zone.build(data, book))
+}
+
+///|
 fn export_recipe(
   book : @core.Catalog,
   op : String,
@@ -495,8 +520,7 @@ fn export_recipe(
   draft : Bool,
   preview : Preview?,
 ) -> @core.Params raise {
-  let data = expand_recipe(raw)
-  let scene = @recipe.build(data, book, draft~)
+  let (data, scene) = drawing_scene(raw, book, draft~)
   export_scene(op, file, dir, data, draft, preview, scene)
 }
 

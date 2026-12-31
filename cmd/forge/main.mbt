@@ -525,7 +525,7 @@ fn dispatch(args : Array[String], details : ReplyFile?) -> Unit raise {
         ensure_new(dir + "/layout.json")
       }
       let raw = read(file)
-      if is_plan(raw) {
+      if is_plan(raw) && preview is None {
         if op != "check" {
           raise @core.Invalid(
             "use world-plan " + file + " NEW before exporting a plan",
@@ -536,7 +536,7 @@ fn dispatch(args : Array[String], details : ReplyFile?) -> Unit raise {
         )
         return
       }
-      if raw is Object(m) && m.contains("zones") {
+      if raw is Object(m) && m.contains("zones") && !is_plan(raw) {
         ignore(@recipe.World::new(raw))
         raise @core.Invalid(
           "use overview " +

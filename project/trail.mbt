@@ -8,11 +8,16 @@ fn along(
   _seed : Int32,
 ) -> @f.Plan raise {
   guard space is Path(path) else { raise @f.Invalid("expected polyline") }
-  let spacing = @f.num(p, "spacing")
   let minimum = match (unit.radius, unit.size) {
     (Some(r), _) => 2.0 * r
     (_, Some(s)) => s.z
     _ => raise @f.Invalid("missing longitudinal extent")
+  }
+  // 老配方放得下时保留 1.5 米和原槽位。只在未指定间距时适配大件。
+  let spacing = if p["spacing"] == "auto" {
+    minimum.max(1.5)
+  } else {
+    @f.num(p, "spacing")
   }
   if spacing < minimum {
     raise @f.Invalid("spacing below unit length")
@@ -37,6 +42,19 @@ fn along(
     })
   }
   { placements: slots, warnings: [], }
+}
+
+///|
+fn path_spacing(help : String) -> @f.Field {
+  @f.field(
+    Structured("auto | metres", (v, at) => {
+      if v != "auto" {
+        ignore(@f.number(v, at, 0.001, 10000))
+      }
+    }),
+    "auto",
+    help,
+  )
 }
 
 ///|
@@ -111,7 +129,9 @@ fn register_trail(book : @f.Catalog) -> Unit raise {
     contract: "points 折线，朝向切线。间距至少为直径或纵深，不检查弯道相交",
     fields: {
       "start": @f.field(Numeric(0, 10000), 0, "起始距离（米）"),
-      "spacing": @f.field(Numeric(0.001, 10000), 1.5, "中心间距（米）"),
+      "spacing": path_spacing(
+        "中心间距（米），默认 1.5，遇大件按直径或纵深放宽",
+      ),
       "side": @f.field(Numeric(-100, 100), 0, "局部 X 侧偏（米）"),
       "includeEnd": @f.field(Flag, true, "网格命中终点时保留"),
     },

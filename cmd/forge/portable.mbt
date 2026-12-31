@@ -133,7 +133,8 @@ fn thumbnail_obj(
       sketch
     }
   }
-  @recipe.export_obj(@recipe.build(expand_recipe(doc), book).mesh())
+  let (_, scene) = drawing_scene(doc, book)
+  @recipe.export_obj(scene.mesh())
 }
 
 ///|

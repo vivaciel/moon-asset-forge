@@ -42,7 +42,9 @@ d=$(mktemp -d)
 
 ## 只画草地范围
 
-在全局计划里写 `"land":{"grass":true}` 即可。已摆好的水面、台基和桥墩无需再画遮罩。挪动它们后，重跑 `world-plan` 会按新位置铺草。想额外留一块土，将 `true` 换成灰度格。下面用 8 格画一片起伏的草地，空出右上和左下靠中的两格。和上面一样用 `world-plan`，再用 `world-pack` 或 `world-build` 导出。
+从空白开始可用 `forge search 铺满草地 --out 草坪.json --preview`。改完单区计划，跑 `forge build 草坪.json 二稿 --preview` 就能再看。多区计划仍用 `world-plan` 选区导出。
+
+已有全局计划，只需写 `"land":{"grass":true}`。已摆好的水面、台基和桥墩无需再画遮罩。挪动它们后，重跑 `world-plan` 会按新位置铺草。想额外留一块土，将 `true` 换成灰度格。下面用 8 格画一片起伏的草地，空出右上和左下靠中的两格。和上面一样用 `world-plan`，再用 `world-pack` 或 `world-build` 导出。
 
 ```json
 {
