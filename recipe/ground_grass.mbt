@@ -1,4 +1,13 @@
 ///|
+const PATCH_MIN : Double = 0.74
+
+///|
+const PATCH_VARIATION : Double = 0.42
+
+///|
+const MAX_PATCH_SCALE : Double = PATCH_MIN + PATCH_VARIATION
+
+///|
 /// Texture-sized input, real editable instances. The cover is evaluated on
 /// the same world cells as roads, before any loading boundary is applied.
 priv struct GroundGrass {
@@ -11,6 +20,9 @@ priv struct GroundGrass {
   tuft : Double
   pair : (Double, Obj)?
   grades : Array[Double]
+  contacts : Map[Int32, Array[@library.GroundContact]]
+  blade : Double
+  mut work : Int32
   seed : Int32
 }
 
@@ -114,6 +126,9 @@ fn Landscape::ground_grass(
     tuft,
     pair,
     grades,
+    contacts: Map([]),
+    blade: @forge.num(params, "length"),
+    work: 0,
   })
 }
 
@@ -218,7 +233,11 @@ fn GroundGrass::slots(
     for i in left..<right {
       let cx = s.origin.x + (i.to_double() + 0.5) * dx
       let cz = s.origin.z + (j.to_double() + 0.5) * dz
-      let grade = self.grade(cx, cz, spacing * 0.5 + self.roots * 1.16)
+      let grade = self.grade(
+        cx,
+        cz,
+        spacing * 0.5 + self.roots * MAX_PATCH_SCALE,
+      )
       // Four independently grounded tufts replace a broad horizontal
       // patch on steeper slopes, retaining the same declared reservation.
       let k = if grade * self.roots > 0.064 { 2 } else { 1 }
@@ -246,7 +265,8 @@ fn GroundGrass::slots(
           !self.cells[s.row(z) * s.nx + s.column(x)] {
           continue
         }
-        let radius = self.radius * (0.74 + 0.42 * @forge.sample(seed, "size"))
+        let radius = self.radius *
+          (PATCH_MIN + PATCH_VARIATION * @forge.sample(seed, "size"))
         let mut reach = radius
           .min(x - s.origin.x)
           .min(s.origin.x + s.width - x)
@@ -260,6 +280,9 @@ fn GroundGrass::slots(
               reach = reach.min(u.max(-u - s.dx).max(v).max(-v - s.dz))
             }
           }
+        }
+        if !self.contacts.is_empty() {
+          reach = self.clearance(x, z, reach)
         }
         if reach < self.radius * 0.08 {
           continue

@@ -37,7 +37,7 @@ fn Occupied::bounds(self : Occupied) -> Json {
 
 ///|
 /// Evaluate global routing and reservations, but build JSON only for the
-/// requested page. As with land_candidates, no partition or edit replay.
+/// requested page. Only a grass probe replays edits on nearby families.
 pub fn Project::query_land(
   self : Project,
   input : Json,
@@ -74,10 +74,30 @@ pub fn Project::query_land(
     let pz = @forge.number(z, "z", -1.0e12, 1.0e12)
     let result = field.surface.probe(px, pz)
     if field.grass is Some(cover) && result is Object(row) {
-      row["grass"] = Json::boolean(
-        cover.cells[field.surface.row(pz) * field.surface.nx +
-        field.surface.column(px)],
-      )
+      let cell = field.surface.row(pz) * field.surface.nx +
+        field.surface.column(px)
+      let mut allowed = cover.cells[cell]
+      if allowed && !sample.items.is_empty() {
+        let (kept, _) = field.place(
+          sample.items,
+          sample.calls,
+          alternatives=true,
+        )
+        // Probe only nearby families. Do not generate grass, require zone
+        // cuts or populate a map-wide contact index for a single point.
+        let hits = Map([])
+        for id, b in envelopes(kept, sample.calls) {
+          if px >= b.left - 1.0e-8 &&
+            px <= b.right + 1.0e-8 &&
+            pz >= b.back - 1.0e-8 &&
+            pz <= b.front + 1.0e-8 {
+            hits[id] = 0
+          }
+        }
+        self.grass_contacts(sample, kept, hits, book, probe=cell)
+        allowed = cover.clearance(px, pz, cover.radius, probe=true) > 0
+      }
+      row["grass"] = Json::boolean(allowed)
     }
     return result
   }

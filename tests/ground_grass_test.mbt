@@ -237,3 +237,245 @@ test "broad hillside uses pairs on moderate ground and single tufts near the ste
   assert_true(pairs > 2000 && singles > 0)
   assert_eq(pairs + singles, plan.positions - 1)
 }
+
+///|
+fn grass_here(plan : Json, x : Double, z : Double) -> Bool raise {
+  let row = @recipe.Project::new().query_land(
+    plan,
+    { "point": [x, z] },
+    @project.catalog(),
+  )
+  guard row is Object(m) && m.get("grass") is Some(value) else {
+    fail("expected grass")
+  }
+  value == true
+}
+
+///|
+test "a water slab follows the true sloping bank, with dry grass inside the same cell" {
+  let project = @recipe.Project::new()
+  let book = @project.catalog()
+  let plan : Json = {
+    "format": 1,
+    "seed": 47,
+    "zones": {
+      "width": 8,
+      "depth": 4,
+      "position": [0, 3, 0],
+      "rows": 1,
+      "columns": 1,
+    },
+    "land": {
+      "terrain": [[-0.2, 0.2], [-0.2, 0.2]],
+      "absolute": ["fill"],
+      "grass": true,
+    },
+    "assets": [
+      {
+        "id": "plain",
+        "source": "forge/brick@1.0.0",
+        "params": { "width": 6, "height": 0.2, "depth": 3 },
+      },
+    ],
+    "scene": [
+      {
+        "id": "fill",
+        "asset": "plain",
+        "slots": [{ "key": "a", "position": [4, 2.8, 2] }],
+      },
+    ],
+  }
+  let world = project.world_plan(plan, book)
+  assert_false(grass_here(plan, 2, 2))
+  assert_false(grass_here(plan, 4, 2))
+  assert_true(grass_here(plan, 4.01, 2))
+  assert_true(grass_here(plan, 0.9, 2))
+  let scene = @recipe.build(world.recipes["zones/r0c0.json"], book)
+  let ranges = []
+  let mesh = scene.mesh(face_ranges=ranges)
+  let mut start = 0
+  let mut dry = 0
+  for (end, id) in ranges {
+    if id.has_prefix("groundGrass/") {
+      for i in start..<end {
+        let (a, b, c) = mesh.faces[i]
+        for k in [a, b, c] {
+          let p = mesh.vertices[k]
+          if p.z >= 0.5 && p.z <= 3.5 && p.x >= 1 && p.x <= 7 {
+            assert_true(p.x > 4)
+            dry += 1
+          }
+        }
+      }
+    }
+    start = end
+  }
+  assert_true(dry > 0)
+}
+
+///|
+test "rotated edited base inside a compound leaves the courtyard and high roof alone" {
+  let project = @recipe.Project::new()
+  let book = @project.catalog()
+  let plan : Json = {
+    "format": 1,
+    "seed": 911,
+    "zones": { "width": 12, "depth": 6, "rows": 1, "columns": 2 },
+    "land": { "grass": true },
+    "assets": [
+      {
+        "id": "slab",
+        "source": "forge/rounded-box@1",
+        "params": { "width": 2, "depth": 1, "height": 0.1, "bevel": 0.02 },
+      },
+      {
+        "id": "roof",
+        "source": "forge/block@1",
+        "params": { "size": [3, 0.2, 3] },
+      },
+      {
+        "id": "compound",
+        "size": [3.6, 2, 3.6],
+        "children": [
+          {
+            "id": "foot",
+            "asset": "slab",
+            "reserve": [2, 0.1, 1],
+            "slots": [{ "key": "base", "position": [0.5, 0, 0] }],
+          },
+          { "id": "top", "asset": "roof", "position": [0, 1.2, 0] },
+        ],
+      },
+    ],
+    "scene": [
+      {
+        "id": "town",
+        "asset": "compound",
+        "slots": [
+          { "key": "a", "position": [3, 0, 3], "yaw": 90, "scale": 1.2 },
+        ],
+      },
+    ],
+  }
+  guard plan is Object(data) else { fail("plan") }
+  assert_false(grass_here(plan, 3, 1.5))
+  assert_true(grass_here(plan, 4, 2.4))
+  assert_true(grass_here(plan, 3, 4.2))
+  let old = project.world_plan(plan, book)
+  data["moves"] = [{ "id": "town/a", "offset": [6, 0, 0] }]
+  let moved = project.world_plan(plan, book)
+  assert_true(grass_here(plan, 3, 1.5))
+  assert_false(grass_here(plan, 9, 1.5))
+  assert_true(
+    old.recipes["zones/r0c0.json"] != moved.recipes["zones/r0c0.json"],
+  )
+  let left = moved.recipes["zones/r0c0.json"]
+  data["edits"] = [
+    { "id": "town/a/foot/base", "asset": "slab", "params": { "width": 1 } },
+  ]
+  let edited = project.world_plan(plan, book)
+  assert_eq(left, edited.recipes["zones/r0c0.json"])
+  assert_true(grass_here(plan, 9, 1.5))
+  assert_false(grass_here(plan, 9, 2.4))
+  assert_true(edited.positions > moved.positions)
+  let replay = project.world_plan(project.expand_land(plan, book), book)
+  assert_eq(edited.slots, replay.slots)
+  data["edits"] = [
+    { "id": "town/a/foot/base", "asset": "slab", "params": { "width": 3 } },
+  ]
+  fails_with(
+    () => ignore(project.world_plan(plan, book)),
+    "exceeds reservation",
+  )
+  fails_with(() => ignore(grass_here(plan, 9, 2.4)), "exceeds reservation")
+}
+
+///|
+test "no phantom grass holes from omitted solids, oversized reservations or cylinder corners" {
+  let project = @recipe.Project::new()
+  let book = @project.catalog()
+  let plan : Json = {
+    "format": 1,
+    "seed": 811,
+    "zones": { "width": 8, "depth": 4, "rows": 1, "columns": 1 },
+    "land": { "grass": true, "omit": ["lost/b"] },
+    "assets": [
+      {
+        "id": "pool",
+        "source": "forge/lathe@1.0.0",
+        "params": { "radius": 1.1, "height": 0.09 },
+      },
+      {
+        "id": "ghost",
+        "source": "forge/block@1",
+        "params": { "size": [2, 0.2, 2] },
+      },
+    ],
+    "scene": [
+      {
+        "id": "circle",
+        "asset": "pool",
+        "reserve": 1.9,
+        "slots": [{ "key": "a", "position": [2, 0, 2] }],
+      },
+      {
+        "id": "lost",
+        "asset": "ghost",
+        "slots": [{ "key": "b", "position": [6, 0, 2] }],
+      },
+    ],
+  }
+  assert_false(grass_here(plan, 2.6, 2.6))
+  assert_true(grass_here(plan, 3, 3))
+  assert_true(grass_here(plan, 6, 2))
+  let result = project.world_plan(plan, book)
+  guard plan is Object(data) && data["land"] is Object(land) else {
+    fail("land")
+  }
+  land["omit"] = []
+  let more = project.world_plan(plan, book)
+  assert_true(result.positions > more.positions)
+  assert_false(grass_here(plan, 6, 2))
+}
+
+///|
+test "a flat extruded inlet leaves the concavity grassed and a raised copy casts no hole" {
+  let project = @recipe.Project::new()
+  let book = @project.catalog()
+  let plan : Json = {
+    "format": 1,
+    "seed": 817,
+    "zones": { "width": 8, "depth": 6, "rows": 1, "columns": 1 },
+    "land": { "grass": true },
+    "assets": [
+      {
+        "id": "shape",
+        "source": "forge/sweep@1",
+        "params": {
+          "outline": [[-2, -2], [2, -2], [2, -1], [-1, -1], [-1, 2], [-2, 2]],
+          "depth": 0.12,
+        },
+      },
+    ],
+    "scene": [
+      {
+        "id": "bank",
+        "asset": "shape",
+        "slots": [{ "key": "a", "position": [4, 0, 1], "pitch": 90 }],
+      },
+    ],
+  }
+  let low = project.world_plan(plan, book)
+  assert_true(grass_here(plan, 4, 3))
+  assert_false(grass_here(plan, 2.5, 3))
+  assert_false(grass_here(plan, 4, 1.5))
+  guard plan is Object(data) else { fail("plan") }
+  data["moves"] = [{ "id": "bank/a", "offset": [0, 1, 0] }]
+  let raised = project.world_plan(plan, book)
+  assert_true(grass_here(plan, 2.5, 3))
+  assert_true(raised.positions > low.positions)
+  data.remove("moves")
+  data["scene"] = []
+  let empty = project.world_plan(plan, book)
+  assert_eq(raised.slots[1:], empty.slots[:])
+}

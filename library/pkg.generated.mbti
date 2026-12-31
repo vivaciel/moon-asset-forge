@@ -13,6 +13,8 @@ pub fn box(@moon_asset_forge.Vec, @moon_asset_forge.Vec) -> @moon_asset_forge.Me
 
 pub fn catalog() -> Map[String, @moon_asset_forge.Entry] raise
 
+pub fn ground_contact(String, Map[String, @json.Json], @moon_asset_forge.Footprint, @moon_asset_forge.Transform) -> GroundContact? raise
+
 pub fn lathe_surface(Map[String, @json.Json]) -> @moon_asset_forge.Surface raise
 
 pub fn revolve(Array[@moon_asset_forge.Vec], radius~ : Double, height~ : Double, color~ : @moon_asset_forge.Vec, accent? : @moon_asset_forge.Vec, sides? : Int32, bore? : Double, cut? : Double, ribs? : Int32, twist? : Double) -> @moon_asset_forge.Mesh raise
@@ -30,6 +32,11 @@ pub fn sweep_segment(Map[String, @json.Json], @json.Json) -> @json.Json raise
 // Errors
 
 // Types and methods
+pub struct GroundContact {
+  bottom : Double
+  top : Double
+  distance : (Double, Double) -> Double
+}
 
 // Type aliases
 

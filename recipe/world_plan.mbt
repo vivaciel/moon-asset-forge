@@ -58,30 +58,51 @@ fn Partition::materialize(
   global~ : Bool = false,
   tiled~ : Bool = false,
 ) -> Json raise {
+  replay_slots(
+    source,
+    self.groups,
+    self.styles,
+    self.edits,
+    relative=if global { None } else { Some(self) },
+    tiled~,
+  )
+}
+
+///|
+/// Also used by the pre-grass pass, which needs only the retained author
+/// calls, in world coordinates, without terrain or generated vegetation.
+fn replay_slots(
+  source : Obj,
+  groups : Map[String, Array[@forge.Placement]],
+  styles : Obj,
+  edits : Array[Json],
+  relative~ : Partition? = None,
+  tiled~ : Bool = false,
+) -> Json raise {
   let data = source.copy()
   data.remove("spaces")
-  if global {
-    data["edits"] = Json::array(self.edits)
+  if relative is None {
+    data["edits"] = Json::array(edits)
   }
   data["seedScope"] = "shared"
   let scene = []
   for row in arr(source, "scene", "plan") {
     let m = obj(row, "scene", "")
     if m.get("follow") is Some(String(leader)) {
-      if self.groups.contains(leader) {
+      if groups.contains(leader) {
         scene.push(row)
       }
       continue
     }
     let name = identifier(m, "scene")
-    guard self.groups.get(name) is Some(items) else { continue }
+    guard groups.get(name) is Some(items) else { continue }
     let spec = m.copy()
-    if !self.styles.is_empty() || spec.contains("slotDefaults") {
+    if !styles.is_empty() || spec.contains("slotDefaults") {
       let defaults = params(spec, "slotDefaults", name)
       spec.remove("slotDefaults")
       let changes : Obj = Map([])
       for item in items {
-        if self.styles.get(name + "/" + item.key) is Some(style) {
+        if styles.get(name + "/" + item.key) is Some(style) {
           changes[item.key] = Json::object(
             overlay(obj(style, name, ""), params(defaults, item.key, name)),
           )
@@ -96,11 +117,9 @@ fn Partition::materialize(
     scene.push(
       slot_call(
         spec,
-        if global {
-          items
-        } else {
+        if relative is Some(part) {
           items.map(item => {
-            let pose = self.inverse.compose(item.pose)
+            let pose = part.inverse.compose(item.pose)
             // The generated ground spans this exact zone. Subtracting a
             // large world origin back out of a tiny half-extent can cause
             // adjacent tiles to disagree on their shared edge by an ulp.
@@ -108,9 +127,9 @@ fn Partition::materialize(
               {
                 ..pose,
                 position: @forge.vec(
-                  self.zone.area.width / 2,
+                  part.zone.area.width / 2,
                   pose.position.y,
-                  self.zone.area.depth / 2,
+                  part.zone.area.depth / 2,
                 ),
               }
             } else {
@@ -118,6 +137,8 @@ fn Partition::materialize(
             }
             { ..item, pose: localized, }
           })
+        } else {
+          items
         },
       ),
     )
@@ -236,6 +257,9 @@ fn Project::plan_with_capture(
   let parts : Array[Partition] = []
   let tiles : Map[String, Json] = Map([])
   let grass = land.bind(field => field.grass)
+  if grass is Some(_) {
+    self.grass_contacts(sample, inputs, indices, book)
+  }
   for i, zone in world.zones {
     if land is Some(field) {
       let (asset, call) = field.ground(zone)
