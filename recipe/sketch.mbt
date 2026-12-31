@@ -6,6 +6,11 @@ pub fn shape_params(source : String, input : Json) -> Json raise {
   match source {
     "forge/sweep@1" => {
       if p.get("arc") is Some(arc) {
+        if p.contains("bend") {
+          raise @forge.Invalid(
+            "arc 已经是圆弧，bend 请与折线 path 一起用",
+          )
+        }
         guard arc is Array([r, start, end]) &&
           !p.contains("path") &&
           !p.contains("outline") else {
@@ -112,9 +117,9 @@ pub fn shape_params(source : String, input : Json) -> Json raise {
 fn drawing_fields(source : String, fields : Obj) -> Bool {
   match source {
     "forge/sweep@1" =>
-      ["outline", "width", "smooth", "depth", "arc", "range"].any(k => {
-        fields.contains(k)
-      }) ||
+      [
+        "outline", "width", "diameter", "bend", "smooth", "depth", "arc", "range",
+      ].any(k => fields.contains(k)) ||
       fields.get("path") is Some(Array([Array([_, _]), ..]))
     "forge/rounded-box@1" =>
       fields.contains("size") || fields.get("bevel") == Some(true)
@@ -208,7 +213,7 @@ fn borrow_path(def : Obj, guides : Map[String, Obj]) -> Json raise {
       name,
     )
   }
-  for k in ["smooth", "bezier", "arc", "outline"] {
+  for k in ["smooth", "bezier", "bend", "arc", "outline"] {
     if p.contains(k) {
       raise @forge.Invalid(
         id + "." + k + " 请在原线 " + name + " 上修改",

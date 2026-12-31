@@ -418,6 +418,31 @@ fn creation_advice(
         "底部中心定位。改 height 调厚薄，sides 调边数。",
         { "radius": 0.45, "height": 0.06, "sides": 24, "color": "#64A7A0" },
       )
+    "管道" | "水管" | "圆管" | "弯头" | "弯管" =>
+      draw(
+        "弯管",
+        "forge/sweep@1",
+        "path 画中心线，diameter 是管外径，bend 是弯头中心线半径，单位为米。去掉 bend 留折角。两端可接 弯管.start 和 弯管.end。",
+        {
+          "path": [[0, 0], [0, 0.4], [2, 0.4], [2, 0]],
+          "diameter": 0.14,
+          "bend": 0.18,
+          "color": "#AAB6BE",
+        },
+      )
+    "风道" | "风管" =>
+      draw(
+        "风道",
+        "forge/sweep@1",
+        "width 和 depth 定矩形截面，bend 定弯头中心线半径。给风箱加 \"at\":\"风道.end\",\"pin\":\"left\"，把风箱左侧中心贴到管口。",
+        {
+          "path": [[0, 0], [0, 1], [1.8, 1]],
+          "width": 0.38,
+          "depth": 0.5,
+          "bend": 0.35,
+          "color": "#AAB6BE",
+        },
+      )
     "半圆" | "半圆弧" | "弧线" | "画弧线" | "圆弧" =>
       draw(
         "圆弧",

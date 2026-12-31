@@ -289,6 +289,58 @@ fn sweep_drawing(p : Obj) -> Unit raise {
     _ => raise @forge.Invalid("smooth 请用 true 或 false")
   }
   p.remove("smooth")
+  let bend = match p.get("bend") {
+    Some(value) => {
+      guard !smooth && p.get_or_default("bezier", false) == false else {
+        raise @forge.Invalid(
+          "bend 请用折线 path，与 smooth、bezier 选一种",
+        )
+      }
+      guard p.contains("path") else {
+        raise @forge.Invalid("bend 需要折线 path")
+      }
+      p.remove("bend")
+      @forge.number(value, "bend", 0.00001, 10000)
+    }
+    None => 0.0
+  }
+  if p.get("diameter") is Some(diameter) {
+    guard p.contains("path") &&
+      !["width", "depth", "offset", "outline", "profiles"].any(k => {
+        p.contains(k)
+      }) else {
+      raise @forge.Invalid(
+        "diameter 请搭配 path，勿重复给 width、depth、offset、outline 或 profiles",
+      )
+    }
+    let r = @forge.number(diameter, "diameter", 0.0001, 2000) / 2
+    if bend > 0 && bend <= r {
+      raise @forge.Invalid(
+        "bend 是中心线半径，必须大于管半径 \{r} 米",
+      )
+    }
+    p["profiles"] = {
+      "main": Array::makei(32, i => {
+        let angle = i.to_double() * 3.141592653589793 / 16
+        ([r * @math.cos(angle), r * @math.sin(angle)] : Json)
+      }),
+    }
+    if bend == 0 &&
+      !smooth &&
+      p.get_or_default("bezier", false) == false &&
+      !p.contains("steps") {
+      p["steps"] = 1
+    }
+    p.remove("diameter")
+  } else if bend > 0 &&
+    p.get("path") is Some(Array([Array([_, _]), _, _, ..])) &&
+    p.get("width") is Some(Number(w, ..)) &&
+    !["offset", "up", "stations"].any(k => p.contains(k)) &&
+    bend <= w / 2 {
+    // With the default XY drawing frame, width lies in the bend plane.
+    // General 3D and tapered profiles use the sweep's actual fold check.
+    raise @forge.Invalid("bend 必须大于弯曲方向的半宽 \{w / 2} 米")
+  }
   let outline = p.contains("outline")
   if outline {
     draw_outline(p, smooth)
@@ -334,7 +386,9 @@ fn sweep_drawing(p : Obj) -> Unit raise {
       p["up"] = [0, 0, 1]
     }
   }
-  if smooth && !outline {
+  if bend > 0 {
+    draw_bends(p, bend)
+  } else if smooth && !outline {
     let rows = arr(p, "path", "--params")
     guard rows.length() >= 2 && rows.length() <= 86 else {
       raise @forge.Invalid("平滑曲线需要 2 到 86 个经过点")

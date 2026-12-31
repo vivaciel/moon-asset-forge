@@ -411,7 +411,13 @@ fn Project::short_page(
     (requested == "auto" || requested == "工具") &&
     words.length() <= 2 &&
     !groups.any(g => {
-      match_quality(g.first.row, g.first.id, words) is Some(q) && q <= 1
+      // The built-in mount and sweep share this tag. Offer a drawable
+      // bend first, without displacing a project's own matching assets.
+      !(words == ["弯管"] &&
+      g.first.priority == 1 &&
+      (g.first.id == "mount" || g.first.id == "forge/sweep@1")) &&
+      match_quality(g.first.row, g.first.id, words) is Some(q) &&
+      q <= 1
     }) &&
     creation_advice(
       if parts.contains("铺满") {
