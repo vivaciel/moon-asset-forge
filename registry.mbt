@@ -190,7 +190,11 @@ pub fn Entry::resolve(
   let result : Params = Map([])
   for key, v in self.fields {
     if !override_only {
-      result[key] = v.fallback
+      // A count without a numeric default is optional. Keep it absent
+      // during replay, but still validate every explicitly supplied value.
+      if !(v.kind is Count(_, _) && v.fallback is Null) {
+        result[key] = v.fallback
+      }
     }
   }
   for key, value in input {

@@ -247,3 +247,61 @@ test "detail can retry the pack hard limit only when explicitly permitted" {
   assert_eq(info["downgraded"], true)
   assert_eq(info["level"], "far")
 }
+
+///|
+test "a normalized detail policy is portable, preserves hero edits and never changes shape seeds" {
+  let book = @project.catalog()
+  let policy : Json = {
+    "id": "distant@1",
+    "assets": { "plant": { "params": { "detail": 0.14 } } },
+    "paths": { "hero": { "keep": true } },
+  }
+  for source in ["forge/tree@1.5.0", "forge/rock@1", "forge/grass@1.1.0"] {
+    let data : Json = {
+      "format": 1,
+      "seed": 517,
+      "assets": [
+        { "id": "plant", "source": source, "params": { "shapeSeed": 890 } },
+      ],
+      "scene": [
+        { "asset": "plant", "id": "hero" },
+        { "asset": "plant", "id": "other", "position": [4, 0, 0] },
+        { "asset": "plant", "id": "exception", "position": [8, 0, 0] },
+      ],
+      "edits": [
+        { "asset": "plant", "id": "exception", "params": { "detail": 0.94 } },
+      ],
+    }
+    let near = detail_rows(@recipe.detail_pack(data, book, policy))
+    let far = detail_rows(@recipe.detail_pack(data, book, policy, level="far"))
+    assert_eq(near[0]["mesh"], near[1]["mesh"])
+    assert_true(near[1]["mesh"] != far[1]["mesh"])
+    for i, value in ([0.58, 0.14, 0.94] : Array[Json]) {
+      guard far[i].get("params") is Some(Object(p)) else { fail("params") }
+      assert_eq(p["detail"], value)
+      assert_eq(p["shapeSeed"], 890)
+      assert_eq(far[i]["seed"], near[i]["seed"])
+      if i != 1 {
+        assert_eq(near[i], far[i])
+      }
+    }
+    for
+      bad in (
+        [{ "shapeSeed": 5 }, { "detail": 1.5 }, { "detail": -0.1 }] :
+        Array[Json]) {
+      fails_with(
+        () => {
+          ignore(
+            @recipe.detail_pack(
+              data,
+              book,
+              { "id": "bad@1", "assets": { "plant": { "params": bad } } },
+              level="far",
+            ),
+          )
+        },
+        "params.",
+      )
+    }
+  }
+}

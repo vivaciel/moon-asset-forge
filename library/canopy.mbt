@@ -830,6 +830,24 @@ fn canopy(
 }
 
 ///|
+fn shape_seed_field() -> @forge.Field {
+  @forge.field(
+    Count(0, 2147483647),
+    Json::null(),
+    "复用原形可填原实例的 seed。省略时随实例变化。",
+    appearance=true,
+  )
+}
+
+///|
+fn shape_seed(p : @forge.Params, seed : Int32) -> Int32 {
+  match p.get("shapeSeed") {
+    Some(Number(v, ..)) => v.to_int()
+    _ => seed
+  }
+}
+
+///|
 fn natural_detail() -> @forge.Field {
   @forge.field(
     Numeric(0, 1),
@@ -869,11 +887,16 @@ fn register_canopy(
     fields,
     algorithm: Generator(p => tree_bounds(p), (p, s) => canopy(p, s, Serrated)),
   }
+  let spreading = fields.copy()
+  spreading["shapeSeed"] = shape_seed_field()
   @forge.register(book, {
     ..classic,
     id: "forge/tree@1.5.0",
+    fields: spreading,
     purpose: "树，枝叶随种子一起长。taper 收冠，crownJitter 调高低，detail 调细节。",
-    algorithm: Generator(p => tree_bounds(p), (p, s) => canopy(p, s, Spreading)),
+    algorithm: Generator(p => tree_bounds(p), (p, s) => {
+      canopy(p, shape_seed(p, s), Spreading)
+    }),
   })
   @forge.register(book, {
     ..classic,

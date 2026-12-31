@@ -113,9 +113,10 @@ fn register_rock(book : @forge.Catalog) -> Unit raise {
         appearance=true,
       ),
       "detail": natural_detail(),
+      "shapeSeed": shape_seed_field(),
     },
     algorithm: Generator(p => @forge.footprint(size=dimensions(p)), (p, s) => {
-      rock(p, s)
+      rock(p, shape_seed(p, s))
     }),
   })
 }

@@ -24,7 +24,9 @@ fn detail_target(
   let counts = Map([])
   if entry is Some(e) {
     for key, f in e.fields {
-      if f.kind is Count(_, _) && n.config.get(key) is Some(Number(v, ..)) {
+      if f.kind is Count(_, _) &&
+        detail_control(key, f) &&
+        n.config.get(key) is Some(Number(v, ..)) {
         counts[key] = v.to_int()
       }
     }
@@ -166,7 +168,7 @@ fn Scene::plan_detail(
         if !patch.contains(key) &&
           !edited.contains(key) &&
           e.fields.get(key) is Some(f) &&
-          f.kind is Count(_, _) &&
+          detail_control(key, f) &&
           n.config.get(key) is Some(value) &&
           value != cap {
           patch[key] = value
@@ -250,7 +252,7 @@ fn Scene::check_detail(
         old > limit &&
         book.get(self.node_source(n)) is Some(e) &&
         e.fields.get(key) is Some(f) &&
-        f.kind is Count(_, _) &&
+        detail_control(key, f) &&
         !(self.overrides.get(n.id) is Some(edits) && edits.contains(key)) else {
         raise @forge.Invalid(
           n.id + ": detail changed protected or unrelated parameter " + key,

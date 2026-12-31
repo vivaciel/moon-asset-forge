@@ -174,3 +174,37 @@ test "wide oak has lateral support all the way around the stem" {
     }
   }
 }
+
+///|
+test "pin shape across placements without changing an unpinned recipe" {
+  let book = @library.catalog()
+  for id in ["forge/tree@1.5.0", "forge/grass@1.1.0", "forge/rock@1"] {
+    let e = @forge.lookup(book, id, "natural")
+    guard e.algorithm is Generator(measure, draw) else { fail(id) }
+    let cfg = e.resolve({}, "natural")
+    assert_false(cfg.contains("shapeSeed"))
+    for seed in [0, 31894, 2147483647] {
+      let copy = e.refine(
+        cfg,
+        { "shapeSeed": Json::number(seed.to_double()) },
+        "copy",
+        measure(cfg),
+      )
+      let src = draw(cfg, seed)
+      let dest = draw(copy, 49)
+      assert_eq(src.vertices, dest.vertices)
+      assert_eq(src.colors, dest.colors)
+      assert_eq(src.faces, dest.faces)
+    }
+    for invalid in ([Json::null(), -1, 2.2, 2147483648] : Array[Json]) {
+      let rejected = try {
+        ignore(e.resolve({ "shapeSeed": invalid }, "test"))
+        false
+      } catch {
+        @forge.Invalid(msg) => msg.contains("test.shapeSeed")
+        err => raise err
+      }
+      assert_true(rejected)
+    }
+  }
+}

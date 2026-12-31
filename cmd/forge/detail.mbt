@@ -94,7 +94,7 @@ fn detail_command(book : @core.Catalog, rest : ArrayView[String]) -> Unit raise 
         "example": "forge detail --example > policy.json && forge detail examples/luggage.json output --level far --policy @policy.json --style worlds/lacquer.json",
         "defaultLevel": "near",
         "defaultPolicy": default_detail(book),
-        "far": "sources → assets → paths，params 取整数字段上限，hide 只隐藏本件网格，keep 保留本件。已有实例编辑的字段优先。",
+        "far": "sources → assets → paths，params 限制计数或 detail（0 到 1），hide 只隐藏本件网格，keep 保留本件。已有实例编辑的字段优先。",
         "budget": "triangles、vertices、prototypes、bytes 任填，超限默认拒绝。onExceed=far 允许从近档重试一次。",
         "reuse": "复制精度策略到 policies/名称@版本.json，用 detail 名称@版本 查看。详见 docs/detail-level.md",
         "installed": installed.map(m => m["id"]),

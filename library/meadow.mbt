@@ -102,6 +102,7 @@ fn register_meadow(book : @forge.Catalog, blade : @forge.Entry) -> Unit raise {
     "草根散开的半径，0 只长一丛。大面积用散布。",
   )
   fields["detail"] = natural_detail()
+  fields["shapeSeed"] = shape_seed_field()
   @forge.register(book, {
     ..blade,
     id: "forge/grass@1.1.0",
@@ -109,7 +110,7 @@ fn register_meadow(book : @forge.Catalog, blade : @forge.Entry) -> Unit raise {
     tags: ["草", "草地", "草丛", "grass", "草叶", "草甸"],
     fields,
     algorithm: Generator(p => @forge.footprint(radius=grass_reach(p)), (p, s) => {
-      meadow(p, s)
+      meadow(p, shape_seed(p, s))
     }),
   })
 }

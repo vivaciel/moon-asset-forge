@@ -45,7 +45,11 @@ fn detail_action(input : Json, at : String) -> DetailAction raise {
     if key == "" {
       raise @forge.Invalid(at + ": empty field")
     }
-    ignore(detail_integer(v, at + ".params." + key, 1))
+    if key == "detail" && v is Number(n, ..) && n < 1 {
+      ignore(@forge.number(v, at + ".params.detail", 0, 1))
+    } else {
+      ignore(detail_integer(v, at + ".params." + key, 1))
+    }
   }
   let hide = match row.get("hide") {
     None => None
@@ -142,6 +146,14 @@ pub fn detail_info(policy : Json) -> Json raise {
 }
 
 ///|
+// Counts without a default are optional identifiers (e.g. shapeSeed).
+// Only a registered normalized detail control may accept fractional caps.
+fn detail_control(key : String, f : @forge.Field) -> Bool {
+  (f.kind is Count(_, _) && f.fallback is Number(_, ..)) ||
+  (key == "detail" && f.appearance && f.kind is Numeric(0.0, 1.0))
+}
+
+///|
 fn detail_fields(
   action : DetailAction,
   entry : @forge.Entry?,
@@ -151,11 +163,17 @@ fn detail_fields(
     let field = at + ".params." + key
     guard entry is Some(e) &&
       e.fields.get(key) is Some(f) &&
-      f.kind is Count(lo, hi) else {
+      detail_control(key, f) else {
       raise @forge.Invalid(
-        field + ": expected registered Count field, see forge show",
+        field +
+        ": expected registered Count field or normalized detail, see forge show",
       )
     }
-    ignore(@forge.number(v, field, lo.to_double(), hi.to_double()))
+    if f.kind is Count(lo, hi) {
+      ignore(detail_integer(v, field, 1))
+      ignore(@forge.number(v, field, lo.to_double(), hi.to_double()))
+    } else {
+      ignore(@forge.number(v, field, 0, 1))
+    }
   }
 }
