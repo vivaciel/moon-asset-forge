@@ -71,6 +71,12 @@ function weatheredCopies(pack) {
   assert.equal(metals.doc.textures.length,6);
   const normals=metals.doc.materials.map(m=>metals.png(m.normalTexture));
   assert(normals[0].equals(normals[2])&&!normals[0].equals(normals[1]));
+  const polished=trial('polished',{gloss:.87,slots:{blue:{gloss:0}}});
+  const [polish,plain,also]=polished.doc.materials.map(m=>m.pbrMetallicRoughness);
+  assert.equal(polished.doc.textures.length,6);
+  assert.deepEqual(polish,also);
+  assert(polished.png(polish.baseColorTexture).equals(polished.png(plain.baseColorTexture)));
+  assert(!polished.png(polish.metallicRoughnessTexture).equals(polished.png(plain.metallicRoughnessTexture)));
   for(const slot of slots)finishes[slot]='chippedPaint';
   const legacy=trial('legacy',.54);
   const patched=trial('patch',{legacy:.54,slots:{blue:{spots:.92}}},
@@ -193,7 +199,7 @@ try {
   save('views.json',{finishes:{default:'apartments'},weathering:{}});
   const fresh=build('brick/pack.json','fresh.glb');
   assert.deepEqual(fresh.vec(fresh.doc.meshes[0].primitives[0].attributes.TEXCOORD_0,coords.length),coords);
-  for(const weathering of [null,{age:true},{legacy:0,age:.4},{slots:{paint:{spots:-1}}},{slots:{paint:{spot:0}}}]) {
+  for(const weathering of [null,{gloss:1.1},{slots:{paint:{gloss:false}}},{age:true},{legacy:0,age:.4},{slots:{paint:{spots:-1}}},{slots:{paint:{spot:0}}}]) {
     save('views.json',{weathering});
     build('brick/pack.json','bad.glb',/weathering/);
     assert(!existsSync(path('bad.glb')));

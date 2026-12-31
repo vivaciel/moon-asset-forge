@@ -27,13 +27,15 @@ function forgeCoatings(T,renderer,period,density,variation={value:0}){
     const worn=(edit||weathering>0)&&['steel','concrete','chippedPaint','sheetMetal','paintedMetal'].includes(name);
     const shift=edit&&!wall&&!wet;
     const color={},normal={},orm={},wear={value:new T.Vector2()},relief={value:0};
+    const gloss={value:0},glossEdge=edit&&(name==='sheetMetal'||name==='paintedMetal');
     const closeUp=edit&&['concrete','sheetMetal','apartments'].includes(name);
     // A material keeps its uniforms as the controls move. Share identical
     // maps and release old GPU textures when the last slot lets go of them.
     let current;
     function update(next){
       const detail=edit&&forgeSurfaces[name].detail?next.detail??0:0;
-      const key=name+JSON.stringify(edit?[next.age,next.spots,detail]:next);
+      gloss.value=edit&&forgeSurfaces[name].gloss?next.gloss??0:0;
+      const key=name+JSON.stringify(edit?[next.age,next.spots,detail,gloss.value]:next);
       if(key===current)return;
       if(current){
         const old=textures.get(current);
@@ -62,6 +64,7 @@ function forgeCoatings(T,renderer,period,density,variation={value:0}){
       source.onBeforeCompile.call(m,shader,renderer);
       Object.assign(shader.uniforms,{tileColor:color,tileNormals:normal,tileOrm:orm});
       if(edit)shader.uniforms.finishWear=wear;
+      if(glossEdge)shader.uniforms.finishGloss=gloss;
       const close=relief.value>0;
       if(close)shader.uniforms.finishDetail=relief;
       shader.uniforms.facadeTime=period;
@@ -80,6 +83,7 @@ function forgeCoatings(T,renderer,period,density,variation={value:0}){
       }
       shader.fragmentShader=`
         ${edit?'uniform vec2 finishWear;':''}
+        ${glossEdge?'uniform float finishGloss;':''}
         ${close?'uniform float finishDetail;':''}
         ${shift?'varying vec2 tileShift;':''}
         ${worn?'varying vec3 halfBox,localBox;':''}
@@ -134,6 +138,7 @@ function forgeCoatings(T,renderer,period,density,variation={value:0}){
             // Narrow rolled edges catch a line of light. A broad panel
             // breaks up the sun reflection with soft directional wear.
             float lip=1.-smoothstep(.002,.023,rim);
+            ${glossEdge?'float sheetRough=orm.g;':''}
             float film=patina(uv*vec2(19.,4.))*.63+.37*patina(uv*vec2(62.,12.));
             float haze=amount*(.14+.76*film);
             coat.rgb*=vec3(.91,.96,1.)*(.92-.32*haze+.16*lip);
@@ -149,6 +154,9 @@ function forgeCoatings(T,renderer,period,density,variation={value:0}){
             coat.rgb*=1.+finishDetail*(.36*lip-.73*residue*(1.-lip)+.26*(film-.45));
             orm.g=mix(orm.g,.51+.15*(patchy-.7),.63*finishDetail*polish*(1.-lip));
             orm.g=max(.10,orm.g-finishDetail*(.06+.05*film));`:''}
+            // The baked map already contains polished grain. Fade only
+            // the additional haze from the preview's edge treatment.
+            ${glossEdge?`if(finishGloss>0.)orm.g=mix(orm.g,min(orm.g,sheetRough),finishGloss);`:''}
           `:name==='chippedPaint'||name==='paintedMetal'?`
             float spots=.49*patina(uv*42.)+.28*patina(uv*120.)+.23*patina(uv*341.);
             ${edit?'float exposed=1.-smoothstep(.002,.043,rim);':''}
@@ -160,7 +168,7 @@ function forgeCoatings(T,renderer,period,density,variation={value:0}){
             ${name==='paintedMetal'?`
               coat.rgb=mix(coat.rgb,vec3(.43,.45,.49)+detail*.18,chip);
               orm.b=mix(orm.b,.96,chip);
-              orm.g=mix(orm.g,.29+.11*amount,chip);
+              orm.g=mix(orm.g,.29+.11*amount${glossEdge?'-finishGloss*(.19+.08*amount)':''},chip);
             `:`
               coat.rgb=mix(coat.rgb,vec3(.33,.315,.28)+detail*.19,chip);
               coat.rgb*=mix(vec3(1.),vec3(.94,.73,.58),edgeDust*(1.-chip));

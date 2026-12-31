@@ -105,8 +105,9 @@ for(const [wear,expected] of [
   assert.equal(hash.digest('hex'),expected);
 }
 for(const invalid of [[],{}, {age:1},{spots:0},{age:0,spots:0,extra:1},
+  {age:0,spots:0,gloss:undefined},{age:0,spots:0,gloss:1,extra:1},
   {age:0,spots:0,detail:undefined},{age:0,spots:0,detail:1,extra:0},
-  ...[null,-.1,1.1,'1',false,NaN,Infinity].flatMap(x=>[{age:x,spots:0},{age:0,spots:x},{age:0,spots:0,detail:x}])])
+  ...[null,-.1,1.1,'1',false,NaN,Infinity].flatMap(x=>[{age:x,spots:0},{age:0,spots:x},{age:0,spots:0,detail:x},{age:0,spots:0,gloss:x}])])
   assert.throws(()=>makeSurfaceMaps('glass',64,invalid),/weathering/);
 
 const tune={age:.4,spots:.35};
@@ -221,3 +222,37 @@ for(const [id,info] of Object.entries(forgeSurfaces)){
   checkScale(id,32,settings);
 }
 console.log('Close-up texture, stable coverage, scale, seams and protected finishes OK');
+
+// A shared global value is safe for mixed finishes. Never brighten a
+// rust patch, replace intact paint with metal, or change the chipped edges.
+const polishedMeans={};
+for(const [id,info] of Object.entries(forgeSurfaces)){
+  const wear={age:.54,spots:.71,detail:.62};
+  const a=makeSurfaceMaps(id,128,wear);
+  assert.deepEqual(a,makeSurfaceMaps(id,128,{...wear,gloss:0}));
+  const b=makeSurfaceMaps(id,128,{...wear,gloss:.5});
+  const c=makeSurfaceMaps(id,128,{...wear,gloss:1});
+  if(!info.gloss){
+    assert.deepEqual(a,c,id);
+    continue;
+  }
+  checkScale(id,32,{...wear,gloss:1});
+  assert.deepEqual(a.color,c.color);
+  assert.deepEqual(a.normal,c.normal);
+  let sharper=0,protectedRust=0,total=0,exposed=0;
+  for(let k=0;k<a.orm.length;k+=4){
+    for(const j of [0,2,3])assert.equal(a.orm[k+j],c.orm[k+j]);
+    assert.ok(a.orm[k+1]>=b.orm[k+1]&&b.orm[k+1]>=c.orm[k+1]);
+    if(id!=='paintedMetal'&&a.orm[k+2]<36){
+      assert.equal(a.orm[k+1],c.orm[k+1]);
+      protectedRust++;
+    }
+    if(a.orm[k+2]>207){total+=c.orm[k+1];exposed++}
+    if(a.orm[k+1]-c.orm[k+1]>18)sharper++;
+  }
+  if(id==='oxidizedSteel')assert.ok(protectedRust>1024);
+  assert.ok(sharper>1024,id+' highlight');
+  if(exposed)polishedMeans[id]=total/exposed;
+}
+assert.ok(polishedMeans.sheetMetal+12<polishedMeans.steel);
+console.log('Gloss only changes roughness, preserving oxide, tint, paint and non-metals');

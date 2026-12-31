@@ -4,9 +4,9 @@ import {fileURLToPath} from 'node:url';
 import {validateWeathering,resolveWeathering,changeWeathering,finishOffset} from './finish_options.mjs';
 
 // Both offline entry points must reject typos before writing an output.
-const valid=[{detail:.45},{legacy:0,slots:{钢:{detail:1}}},0,1,.54,{},{age:0},{spots:1},{age:.2,slots:{rail:{spots:0}}},
+const valid=[{gloss:1,slots:{亮面:{gloss:0}}},{legacy:0,slots:{钢:{gloss:.75}}},{detail:.45},{legacy:0,slots:{钢:{detail:1}}},0,1,.54,{},{age:0},{spots:1},{age:.2,slots:{rail:{spots:0}}},
   {legacy:0,slots:{框:{},把手:{age:.25}}}];
-const invalid=[{detail:1.1},{legacy:0,detail:0},{slots:{a:{detail:'1'}}},true,[],null,'',-1,1.1,{years:0},{age:null},{spots:'0'},
+const invalid=[{gloss:-.1},{gloss:true},{legacy:0,gloss:0},{slots:{a:{gloss:1.01}}},{detail:1.1},{legacy:0,detail:0},{slots:{a:{detail:'1'}}},true,[],null,'',-1,1.1,{years:0},{age:null},{spots:'0'},
   {slots:[]},{slots:{' ':{}}},{slots:{a:1}},{legacy:1,age:.5},
   ...[true,1.01,-.1,'1',{}].map(spots=>({slots:{框:{spots}}})),
   {slots:{框:{legacy:.21}}},{slots:{框:{spot:1}}}];
@@ -26,6 +26,10 @@ for item in invalid:
 
 assert.deepEqual(resolveWeathering({}),{age:.4,spots:.35});
 assert.equal(resolveWeathering(undefined,'paint'),0);
+const shine=changeWeathering({detail:.4,gloss:.82},'旧管',{gloss:0});
+assert.deepEqual(resolveWeathering(shine,'旧管'),{age:.4,spots:.35,detail:.4});
+assert.equal(resolveWeathering(shine,'裸板').gloss,.82);
+assert.equal(resolveWeathering(changeWeathering(shine,'旧管',null),'旧管').gloss,.82);
 const close=changeWeathering({age:.2,detail:.8},'钢',{detail:0});
 assert.deepEqual(resolveWeathering(close,'钢'),{age:.2,spots:.35});
 assert.equal(resolveWeathering(close,'墙').detail,.8);

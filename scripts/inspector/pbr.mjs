@@ -4,10 +4,10 @@ export const forgeSurfaces = Object.freeze({
   concrete:     {label:'水泥',     meters:4,   detail:true},
   wetConcrete:  {label:'雨后水泥', meters:4},
   chippedPaint: {label:'剥落旧漆', meters:.64},
-  steel:        {label:'镀锌钢',   meters:.5,  detail:true},
-  sheetMetal:   {label:'拉丝薄板', meters:.48, detail:true},
-  paintedMetal: {label:'喷漆金属', meters:.64, detail:true},
-  oxidizedSteel:{label:'氧化钢',   meters:.8,  detail:true},
+  steel:        {label:'镀锌钢',   meters:.5,  detail:true,gloss:true},
+  sheetMetal:   {label:'拉丝薄板', meters:.48, detail:true,gloss:true},
+  paintedMetal: {label:'喷漆金属', meters:.64, detail:true,gloss:true},
+  oxidizedSteel:{label:'氧化钢',   meters:.8,  detail:true,gloss:true},
   glass:        {label:'幕墙玻璃', meters:2},
   fabric:       {label:'斜纹织物', meters:.064},
   rubber:       {label:'橡胶',     meters:.16},
@@ -29,14 +29,17 @@ export function makeSurfaceMaps(id, size=256, weathering=0) {
   const edit=typeof weathering==='object'&&weathering!==null;
   const unit=x=>Number.isFinite(x)&&x>=0&&x<=1;
   const hasDetail=edit&&Object.hasOwn(weathering,'detail');
-  if(edit?(Array.isArray(weathering)||Object.keys(weathering).length!==(hasDetail?3:2)||
+  const hasGloss=edit&&Object.hasOwn(weathering,'gloss');
+  if(edit?(Array.isArray(weathering)||Object.keys(weathering).length!==2+Number(hasDetail)+Number(hasGloss)||
     !Object.hasOwn(weathering,'age')||!Object.hasOwn(weathering,'spots')||
+    (hasGloss&&!unit(weathering.gloss))||
     !unit(weathering.age)||!unit(weathering.spots)||(hasDetail&&!unit(weathering.detail))):!unit(weathering))
-    throw new RangeError('weathering expects a number or {age, spots, detail?} from 0 to 1');
+    throw new RangeError('weathering expects a number or {age, spots, detail?, gloss?} from 0 to 1');
   // The three newer metals read the same starting values that the editor
   // shows when opening a numeric recipe. The first nine keep their v1 path.
   const years=edit?weathering.age:weathering, spots=edit?weathering.spots:.35;
   const detail=hasDetail?weathering.detail:0;
+  const gloss=hasGloss&&forgeSurfaces[id].gloss?weathering.gloss:0;
   const facade=edit&&forgeSurfaces[id].bays;
   const count=size*size, color=new Uint8Array(4*count), normal=new Uint8Array(4*count),
     orm=new Uint8Array(4*count), height=new Float32Array(count);
@@ -374,6 +377,17 @@ export function makeSurfaceMaps(id, size=256, weathering=0) {
     const fine=grain(u,v,100,247);
     sample(y*size+x,u,v,fine);
     if(metal)metalDetail(y*size+x,u,v,fine);
+    if(gloss){
+      // Sharpen the reflected environment without repainting the surface.
+      // Zinc retains a wider highlight than rolled sheet. Enamel can shine
+      // over an intact film, but oxide must stay matte even at full polish.
+      const k=4*(y*size+x),rough=orm[k+1]/255,metallic=orm[k+2]/255;
+      const enamel=id==='paintedMetal';
+      const mask=enamel?1:ramp(.16,.79,metallic);
+      const floor=id==='sheetMetal'?.045:enamel?.095-.046*metallic:.122;
+      const polished=Math.min(rough,floor+.16*rough);
+      orm[k+1]=byte(mix(rough,polished,gloss*mask));
+    }
     if(facade){
       // Keep the pane mask used for occupancy and the frame relief intact.
       const k=4*(y*size+x),pane=orm[k+1]<76;

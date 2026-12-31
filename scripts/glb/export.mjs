@@ -112,7 +112,8 @@ function assemble(path,views) {
   // once and release the raw pixels unless a later paint tint needs them.
   function mapsFor(id,wear) {
     const name=typeof wear==='number'?id:id+'-'+wear.age+'-'+wear.spots+
-      (forgeSurfaces[id].detail&&wear.detail?'-d'+wear.detail:'');
+      (forgeSurfaces[id].detail&&wear.detail?'-d'+wear.detail:'')+
+      (forgeSurfaces[id].gloss&&wear.gloss?'-g'+wear.gloss:'');
     if(!textures.has(name)) {
       const {color,normal,orm}=makeSurfaceMaps(id,256,wear);
       const tex={normal:bin.texture(name+'-normal',normal),orm:bin.texture(name+'-orm',orm)};

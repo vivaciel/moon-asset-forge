@@ -33,6 +33,7 @@ function finishEditor({panel,options,meshes,choices,refresh,save}){
       <label title="0% 全新，100% 陈旧">做旧程度<input id="finish-age" aria-label="新旧程度" type="range" min="0" max="100" step="1"><output for="finish-age"></output></label>
       <label>斑点多少<input id="finish-spots" aria-label="斑点多少" type="range" min="0" max="100" step="1"><output for="finish-spots"></output></label>
       <label title="增强近看的金属擦痕和墙面肌理">近景纹理<input id="finish-detail" aria-label="近景纹理" type="range" min="0" max="100" step="1"><output for="finish-detail"></output></label>
+      <label title="0% 沿用原表面。增强反射清晰度，保留锈斑和漆层">金属光泽<input id="finish-gloss" aria-label="金属光泽" type="range" min="0" max="100" step="1"><output for="finish-gloss"></output></label>
     </div>
     <label hidden>楼间差异<input id="finish-facades" aria-label="全场楼间差异" type="range" min="0" max="100" step="1"><output for="finish-facades"></output></label>
     <div id="finish-info"></div>
@@ -41,8 +42,8 @@ function finishEditor({panel,options,meshes,choices,refresh,save}){
   tip.prepend(box);
   const range=id('finish-slot'),pick=id('surface'),dials=id('finish-dials');
   const hints={chippedPaint:'漆面褪色 · 露底',concrete:'水泥风化 · 斑驳',wetConcrete:'表面磨耗 · 水渍',
-    sheetMetal:'拉丝方向 · 表面斑渍',paintedMetal:'漆层褪色 · 露出铁底',oxidizedSteel:'氧化程度 · 锈斑',
-    steel:'金属氧化 · 锈斑',glass:'玻璃雾化 · 水迹',fabric:'织物褪色 · 污渍',
+    sheetMetal:'裸板 · 提高光泽可收窄亮带',paintedMetal:'漆面反光 · 斑点露铁',oxidizedSteel:'钢面反光 · 锈斑保持哑光',
+    steel:'镀锌层 · 晶粒反光与锈斑',glass:'玻璃雾化 · 水迹',fabric:'织物褪色 · 污渍',
     rubber:'橡胶磨损 · 擦痕',apartments:'外墙风化 · 污渍',curtainWall:'玻璃老化 · 污迹'};
   range.add(new Option('整场默认',''));
   for(const [k,n] of counts)range.add(new Option(k+' · 整槽 '+pretty(n)+' 件',k));
@@ -50,7 +51,7 @@ function finishEditor({panel,options,meshes,choices,refresh,save}){
   pick.add(new Option('基础材质','base'));
   for(const [k,entry] of Object.entries(forgeSurfaces))pick.add(new Option(entry.label,k));
   let active=false,slot,dragging=false,timer;
-  const axes={age:'做旧',spots:'斑点',detail:'纹理'};
+  const axes={age:'做旧',spots:'斑点',detail:'纹理',gloss:'光泽'};
   const review=id('finish-review'),list=id('finish-list'),facades=id('finish-facades');
   const label=k=>Object.hasOwn(forgeSurfaces,k)?forgeSurfaces[k].label:k==='default'?'默认':k;
   let picked,scope,reviewed;
@@ -120,16 +121,18 @@ function finishEditor({panel,options,meshes,choices,refresh,save}){
     const value=old?{age:resolved,spots:finishDefaults.spots}:resolved;
     const pins=wear?.slots&&Object.hasOwn(wear.slots,slot)&&!global?wear.slots[slot]:null;
     // An unassigned slot can still have individually coated parts.
-    let overrides=0,coated=false,textured=false;
+    let overrides=0,coated=false,textured=false,metal=false;
     if(!scope&&!global&&options.finishPaths){
       for(const path of Object.keys(options.finishPaths)){
         if(byPath.get(path)?.slot!==slot)continue;
         overrides++;
         if(Object.hasOwn(forgeSurfaces,options.finishPaths[path]))coated=true;
         if(forgeSurfaces[options.finishPaths[path]]?.detail)textured=true;
+        if(forgeSurfaces[options.finishPaths[path]]?.gloss)metal=true;
       }
     }
     dials.hidden=!!scope||(!global&&!coated&&!Object.hasOwn(forgeSurfaces,name));
+    id('finish-gloss').parentNode.hidden=!global&&!metal&&!forgeSurfaces[name]?.gloss;
     id('finish-detail').parentNode.hidden=!global&&!textured&&!forgeSurfaces[name]?.detail;
     for(const key of Object.keys(axes)){
       const input=id('finish-'+key);
