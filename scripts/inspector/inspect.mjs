@@ -920,7 +920,8 @@ for(const {rows,matKey:baseKey,info,kind,surface,staggered,layers} of buckets.va
 // Explicit finishes belong to the material, even under another art card.
 // Name-based defaults apply only while a realistic look is selected.
 const timeOfDay={value:0},windowDensity={value:options.windowDensity??.16};
-const paint=typeof forgeCoatings==='function'?forgeCoatings(T,gl,timeOfDay,windowDensity):null;
+const facadeVariation={value:options.facadeVariation??0};
+const paint=typeof forgeCoatings==='function'?forgeCoatings(T,gl,timeOfDay,windowDensity,facadeVariation):null;
 const coatedMaterials=new Map(), originals=new Map();
 const initialWear=options.weathering;
 // Newly created materials have newer renderer IDs. Use a stable slot order
@@ -933,7 +934,7 @@ function applyCoating(mesh,choice,source=originals.get(mesh)){
   const wear=resolveWeathering(options.weathering,slot),edit=typeof wear==='object';
   if(edit)mesh.renderOrder=finishOrder.get(originals.get(mesh));
   let g=mesh.geometry;
-  if(wear&&['concrete','chippedPaint','steel'].includes(choice)&&!g.hasAttribute('surfaceSize')){
+  if(wear&&['concrete','chippedPaint','steel','sheetMetal','paintedMetal'].includes(choice)&&!g.hasAttribute('surfaceSize')){
     // One constant per prototype, repeated across vertices to keep batches
     // sharing a single material. Pack positions are local to each instance.
     const size=g.boundingBox.getSize(v()),origin=g.boundingBox.getCenter(v());
@@ -950,8 +951,8 @@ function applyCoating(mesh,choice,source=originals.get(mesh)){
   if(edit&&!forgeSurfaces[choice].bays&&choice!=='wetConcrete'&&!g.hasAttribute('finishShift')){
     // Only the per-instance offsets belong to this batch. Reuse the original
     // position, colour, index, draw range and bounds even across slot names.
-    const view=new T.BufferGeometry();
-    Object.assign(view,{attributes:{...g.attributes},index:g.index,drawRange:g.drawRange,
+    const view=mesh.userData.baseBatch?g:new T.BufferGeometry();
+    if(view!==g)Object.assign(view,{attributes:{...g.attributes},index:g.index,drawRange:g.drawRange,
       boundingBox:g.boundingBox,boundingSphere:g.boundingSphere,userData:g.userData});
     const shift=new T.InstancedBufferAttribute(new Float32Array(items.length*2),2);
     items.forEach(({row},i)=>shift.setXY(i,...finishOffset(choice,row.id)));
@@ -1346,6 +1347,82 @@ const dimensions=sizes.map(s=>pretty(s*(mm?1000:1))).join(' × ')+(mm?' mm':' m'
 id('count').textContent=(model ? dimensions : packs.length+' 区')+' · '+pretty(n)+' 节点 · '+pretty(drawn)+' 模型实例';
 id('title').textContent=options.name||(model ? 'MoonAssetForge · 模型检查' : 'MoonAssetForge · 场景检查');
 document.title=id('title').textContent;
+// Compare only the two picked parts, at the instant of the second click.
+// Test original rest geometry, not the LOD impostor, water or print effects.
+// This one-shot depth pass has no cost in the normal draw loop.
+function compareParts(a,b){
+  const scene=new T.Scene(),w=innerWidth,h=innerHeight;
+  const scale=Math.min(1,Math.sqrt(1500000/(w*h)));
+  const buffer=new T.WebGLRenderTarget(Math.max(1,Math.round(w*scale)),Math.max(1,Math.round(h*scale)));
+  const pixels=new Uint8Array(4*buffer.width*buffer.height);
+  const old=gl.getRenderTarget(),shadow=gl.shadowMap.needsUpdate;
+  const shapes=[a,b].map(({geo,pose},i)=>{
+    const m=new T.Mesh(geo,new T.MeshBasicMaterial({side:T.DoubleSide,color:i?0x00ff00:0xff0000}));
+    m.matrixAutoUpdate=false;m.matrix.copy(pose);scene.add(m);
+    return m;
+  });
+  scene.background=new T.Color(0);
+  function count(first,second){
+    shapes[0].visible=first;shapes[1].visible=second;
+    gl.render(scene,camera);
+    gl.readRenderTargetPixels(buffer,0,0,buffer.width,buffer.height,pixels);
+    let red=0,green=0;
+    for(let i=0;i<pixels.length;i+=4){
+      if(pixels[i])red++;
+      if(pixels[i+1])green++;
+    }
+    return [red,green];
+  }
+  try{
+    gl.shadowMap.needsUpdate=false;
+    gl.setRenderTarget(buffer);
+    const totals=[count(true,false)[0],count(false,true)[1]],visible=count(true,true);
+    const result=[];
+    for(const i of [0,1]){
+      const amount=totals[i]-visible[i];
+      if(amount>0)result.push((i?'先选件挡住后选件':'后选件挡住先选件')+'约 '+(100*amount/totals[i]).toFixed(1)+'%');
+    }
+    if(!totals[0]||!totals[1])return '有部件出画或过小，请换个机位复测';
+    return result.join('，')||'当前机位未测到相互遮挡';
+  }finally{
+    gl.setRenderTarget(old);
+    gl.shadowMap.needsUpdate=shadow;
+    for(const m of shapes)m.material.dispose();
+    buffer.dispose();
+  }
+}
+function pickedBounds({geo,pose}){
+  const positions=geo.attributes.position,box=new T.Box3(),p=v();
+  for(let i=0;i<positions.count;i++)box.expandByPoint(p.fromBufferAttribute(positions,i).applyMatrix4(pose));
+  return box;
+}
+let anchorPart;
+function measurePick(hit,name){
+  const item=hit.object.userData.items[hit.instanceId];
+  const part={name,pose:item.pose,geo:hit.object.geometry};
+  const button=id('measure'),result=id('measurement');
+  const other=anchorPart;
+  anchorPart=null;
+  id('tip').classList.remove('measuring');
+  button.textContent='与另一件比较';
+  result.textContent='';
+  if(other&&other.name!==name){
+    const a=pickedBounds(other),b=pickedBounds(part),offset=[];
+    for(const key of ['x','y','z']){
+      const d=Math.max(b.min[key]-a.max[key],a.min[key]-b.max[key]);
+      if(d>=-1e-7)offset.push(key.toUpperCase()+' '+(Math.abs(d)<1e-7?'齐平':(d*100).toFixed(2)+' cm'));
+    }
+    result.textContent='先选 '+other.name+'　后选 '+part.name+'\n'+
+      (offset.length?'世界轴包围盒间距　'+offset.join(' · '):'包围盒相交，实际接触需另查')+
+      '\n'+compareParts(other,part)+'\n仅比较点击时的两件静态网格，贴面可能有误差。';
+  }
+  button.onclick=()=>{
+    anchorPart=anchorPart?null:part;
+    button.textContent=anchorPart?'再点另一件 · 取消':'与另一件比较';
+    result.textContent='';
+    id('tip').classList.toggle('measuring',!!anchorPart);
+  };
+}
 let first;
 const ray=new T.Raycaster();
 const roots=model ? packs[0].nodes.filter(row=>!row.parent) : [];
@@ -1361,12 +1438,13 @@ gl.domElement.addEventListener('pointerup',e=>{
   ray.setFromCamera(new T.Vector2(2*e.clientX/innerWidth-1,1-2*e.clientY/innerHeight),camera);
   const hit=ray.intersectObjects(renderables,false)[0];
   id('tip').hidden=!hit;
-  if(!hit)return;
+  if(!hit){anchorPart=null;id('tip').classList.remove('measuring');return}
   const {row,zone,source}=hit.object.userData.items[hit.instanceId];
   id('item').textContent=[zone,row.id].filter(Boolean).join('/');
   const key=focusKey(row.id);
   id('desc').textContent=row.asset+' · '+row.material+(key ? ' · edit.json 键 '+key : '');
-  prints?.onPick?.(row.material);
+  prints?.onPick?.(row.material,zone,row.id);
+  measurePick(hit,id('item').textContent);
   const kind=hit.object.userData.kind;
   const params=kind==='grove'||kind==='meadow'||kind==='rock'?row.params:{};
   const copyShape=id('copyShape');
@@ -1386,7 +1464,7 @@ gl.domElement.addEventListener('pointerup',e=>{
 });
 addEventListener('keydown',e=>{
   if(e.key.toLowerCase()==='h')document.body.classList.toggle('clean');
-  if(e.key==='Escape')id('tip').hidden=true;
+  if(e.key==='Escape'){anchorPart=null;id('tip').classList.remove('measuring');id('tip').hidden=true}
   if(e.key==='0')view(viewIndex);
 });
 if(options.prints){
@@ -1471,12 +1549,13 @@ if(options.prints){
     }
     if(previous!==tuning.crownFinish.value)gl.shadowMap.needsUpdate=true;
     const realistic=profiles.art[selectors.art.value]?.lighting;
+    facadeVariation.value=options.facadeVariation??0;
     if(period)period.parentNode.hidden=!realistic;
     editor?.sync(!!realistic&&!selectors.render.value);
     timeOfDay.value=realistic?({day:0,dusk:1,night:2})[selectedPeriod??realistic]:0;
     if(windows)windows.hidden=!realistic||timeOfDay.value===0||!renderables.some(m=>{
       const slot=m.userData.items[0].row.material;
-      return ['windowLight','apartments','curtainWall'].includes(choices.get(slot)??options.finishes?.[slot]??slot);
+      return ['windowLight','apartments','curtainWall'].includes(m.userData.override??choices.get(slot)??options.finishes?.[slot]??slot);
     });
     uniforms.haze.value=realistic&&options.fog!==false?(options.hazeDistance??0):0;
     if(!realistic)sunlight?.set(null);
@@ -1487,8 +1566,10 @@ if(options.prints){
       for(const mesh of renderables){
         const slot=mesh.userData.items[0].row.material;
         if(printed&&options.finishes?.[slot]!==undefined)continue;
-        const surface=choices.get(slot)??options.finishes?.[slot]??slot;
-        if(choices.has(slot)||Object.hasOwn(forgeSurfaces,surface))
+        const {override,baseBatch}=mesh.userData;
+        if(baseBatch)mesh.material=baseBatch.material;
+        const surface=override??choices.get(slot)??options.finishes?.[slot]??slot;
+        if(override||choices.has(slot)||Object.hasOwn(forgeSurfaces,surface))
           applyCoating(mesh,surface,printed?mesh.material:originals.get(mesh));
       }
       sunlight??=forgeSkylight(T,{world,gl,camera,dome,sun,hemi,center,span,options,renderables,lod});

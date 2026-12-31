@@ -16,7 +16,7 @@ node forge.mjs build 窗 试色 --compare 窗 --art mini@1
 
 下载轻量包后，用 `node forge.mjs search 自然植被 --preview` 离线挑树、草地和岩石。搜 [`铺满草地`](docs/land.md#只画草地范围) 或 `沿路种树`，加 `--out 草稿.json --preview` 看图。在完整项目的交互稿里，树草换材质也保留风动和远近细节。[复制同形资产，单独换细节、材质或画风](studies/meadow/README.md#只借一层)。
 
-**完整源码版**　搜 `街区规划` 起稿，[按街区查找和修改](docs/atlas.md)，搜 `隔壁` 试放邻楼。搜 `调材质`，在[自然写实](docs/real.md)中切换日夜，按整场或材质槽调新旧和斑点，再把[带贴图的 GLB](docs/glb.md) 交给引擎。
+**完整源码版**　搜 `街区规划` 起稿，[按街区查找和修改](docs/atlas.md)，搜 `隔壁` 试放邻楼。搜 `管道` 或 `风道` 画[带弯头的管线](docs/sweep.md#直管弯头和风道)，点两件[查间距和遮挡](docs/inspection.md)。在[自然写实](docs/real.md)里用「调材质」检查混用，按单件或同名组换表面，调新旧、斑点和楼间差异，再把[带贴图的 GLB](docs/glb.md) 交给引擎。
 
 内置造型可离线使用，素材和画风按需下载。共用轮廓搜 `包边`，正反面搜 `双面`，重生成后搜 `保留精修`。[轻量包用法](scripts/portable/README.md) · [本地打包与验证](#验证)
 

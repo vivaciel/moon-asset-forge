@@ -23,6 +23,8 @@ forge="$PWD/_build/native/debug/build/cmd/forge/forge.exe"
 
 **在完整源码里做城市。** `search 街区规划 --out 城市.json` 先按[地块分批](docs/atlas.md)，各自定楼型和疏密。搜 `隔壁` 给邻楼[找空位](docs/land.md#在已有物件旁找空位)。
 
-**写实材质。** 完整源码版用 `pack 输入 新目录 --art real@1`，点物件[调整新旧和斑点](docs/real.md)。AI 搜 `调材质`，取 `guide --short art/real@1.json` 的 `viewsExample`，用 `--views` 复用。整场设 `weathering`，单独设置放在 `weathering.slots`，只写需要覆盖的项。
+**写实材质。** 完整源码版用 `pack 输入 新目录 --art real@1`，点「调材质 → 检查材质」查漏，选单件、同名组或整槽换表面。AI 搜 `调材质`，取 `guide --short art/real@1.json` 的 `viewsExample`，用 `--views` 复用。单件例外写在 `finishPaths`，用完整网格路径。[新旧和斑点](docs/real.md)用 `weathering`，槽内差异只写 `weathering.slots`。住宅与塔楼重复时再调 `facadeVariation`。
+
+**管线装配。** 搜 `管道` 或 `风道`，改中心线和转弯半径，两端用 [start 和 end](docs/sweep.md#直管弯头和风道) 挂接。交互稿点第一件，选「与另一件比较」，再点第二件看间距和遮挡。验证实际接缝用[装配检查](docs/inspection.md)。
 
 可只借一项，也可继续用自己的代码。[从几笔到复看](docs/quick.md#从几笔轮廓到局部细化) · [按类查找](docs/search.md) · [完整用法](docs/agent-reference.md)

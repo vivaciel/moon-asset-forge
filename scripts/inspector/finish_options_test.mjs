@@ -45,3 +45,50 @@ assert.equal(new Set(offsets.map(String)).size,16);
 for(const id of ['wetConcrete','apartments','curtainWall'])
   for(const k of pieces)assert.deepEqual(finishOffset(id,k),[0,0]);
 console.log('Finish settings, per-axis inheritance, stable UV phases and Python / JS rejection OK');
+
+import {forgeSurfaces} from './pbr.mjs';
+import {finishPath,finishGroups,reviewFinishes,validateFinishPaths,validateFacadeVariation} from './finish_options.mjs';
+const pack={zone:{id:'巷'},instances:[
+  {id:'左/窗框1',material:'concrete',mesh:'a'},
+  {id:'右/窗框2',material:'concrete',mesh:'a'},
+  {id:'窗框3',material:'steel',mesh:'b'},
+  {id:'玻璃',material:'default',mesh:'c'},
+  {id:'座',material:'default',mesh:'c'},
+  {id:'机箱',material:'steel',mesh:'d'},
+  {id:'灯',material:'lamp',mesh:'e'},
+  {id:'树',material:'default',asset:'tree',mesh:'f'},
+  {id:'杆',material:'default'},
+  {id:'河',material:'river',mesh:'g'}],
+  assets:[{id:'tree',source:'forge/tree@1.5.0'}]};
+const options={river:'water'};
+const groups=finishGroups([pack,{...pack,zone:null}],options,forgeSurfaces);
+assert.equal(groups.length,10);
+assert.deepEqual(groups[0].paths,['巷/左/窗框1','巷/右/窗框2']);
+assert.equal(finishPath(null,'左/窗框1'),'左/窗框1');
+assert.equal(finishPath('巷','右/窗框2'),'巷/右/窗框2');
+const review=reviewFinishes(groups,options,{'巷/左/窗框1':'base'});
+assert.equal(review.length,8);
+assert.deepEqual(review.find(g=>g.zone&&g.name==='窗框').paths,['巷/右/窗框2']);
+assert.equal(review.find(g=>g.name==='玻璃').suggested,'glass');
+assert.equal(review.find(g=>g.name==='机箱').suggested,'sheetMetal');
+assert.equal(review.find(g=>g.name==='座').suggested,undefined);
+assert.equal(reviewFinishes(groups,{default:'base',concrete:'steel',steel:'paintedMetal'}).length,0);
+const good=[{}, {finishPaths:{'巷/左/窗框1':'base'},facadeVariation:0},
+  {finishPaths:Object.fromEntries(Object.keys(forgeSurfaces).map(k=>[k,k])),facadeVariation:1}];
+const bad=[...[true,-1,1.01,null,{}].map(facadeVariation=>({facadeVariation})),
+  ...[null,'x',[],{' ':'base'},{x:null},{x:'lamp'},{x:'toString'},{x:'silk'}].map(finishPaths=>({finishPaths}))];
+function validate(o){validateFinishPaths(o.finishPaths,forgeSurfaces);validateFacadeVariation(o.facadeVariation)}
+for(const o of good)validate(o);
+for(const o of bad)assert.throws(()=>validate(o),/finishPaths|facadeVariation/);
+execFileSync('python3',['-B','-c',`
+import sys,json
+sys.path.insert(0,sys.argv[1])
+from preview_pack import validate_finish_edits
+good,bad=json.load(sys.stdin)
+for o in good: validate_finish_edits(o)
+for o in bad:
+    try: validate_finish_edits(o)
+    except ValueError: pass
+    else: raise AssertionError(o)
+`,fileURLToPath(new URL('.',import.meta.url))],{input:JSON.stringify([good,bad])});
+console.log('OK  same names across slots and zones, overrides, special surfaces and input rejection');

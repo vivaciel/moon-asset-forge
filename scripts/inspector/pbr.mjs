@@ -5,6 +5,9 @@ export const forgeSurfaces = Object.freeze({
   wetConcrete:  {label:'雨后水泥', meters:4},
   chippedPaint: {label:'剥落旧漆', meters:.64},
   steel:        {label:'镀锌钢',   meters:.5},
+  sheetMetal:   {label:'拉丝薄板', meters:.48},
+  paintedMetal: {label:'喷漆金属', meters:.64},
+  oxidizedSteel:{label:'氧化钢',   meters:.8},
   glass:        {label:'幕墙玻璃', meters:2},
   fabric:       {label:'斜纹织物', meters:.064},
   rubber:       {label:'橡胶',     meters:.16},
@@ -29,7 +32,9 @@ export function makeSurfaceMaps(id, size=256, weathering=0) {
     !Object.hasOwn(weathering,'age')||!Object.hasOwn(weathering,'spots')||
     !unit(weathering.age)||!unit(weathering.spots)):!unit(weathering))
     throw new RangeError('weathering expects a number or {age, spots} from 0 to 1');
-  const years=edit?weathering.age:0, spots=edit?weathering.spots:0;
+  // The three newer metals read the same starting values that the editor
+  // shows when opening a numeric recipe. The first nine keep their v1 path.
+  const years=edit?weathering.age:weathering, spots=edit?weathering.spots:.35;
   const facade=edit&&forgeSurfaces[id].bays;
   const count=size*size, color=new Uint8Array(4*count), normal=new Uint8Array(4*count),
     orm=new Uint8Array(4*count), height=new Float32Array(count);
@@ -106,15 +111,28 @@ export function makeSurfaceMaps(id, size=256, weathering=0) {
 
   function paint(i,u,v,fine){
     const wear=grain(u,v,41,7),sand=grain(u,v,42,94);
-    if(edit){
-      // The same flakes spread as spots grows. Gray aggregate shows
-      // through broken paint; keep the intact film independent of the tint.
+    const metal=id==='paintedMetal';
+    if(edit||metal){
+      // The same flakes spread as spots grows. Only the remaining film
+      // takes the authored colour. Exposed concrete and iron differ in ORM.
       const x=u+.037*wear,y=v+.028*grain(u,v,46,8);
       const patch=.7*grain(x,y,47,5,6)+.32*wear+.19*grain(x,y,43,19,26)
         +.125*grain(u,v,44,47)+.083*sand+.044*fine;
-      const edge=patch+.63*spots-.77, gain=ramp(0,.17,spots);
+      const edge=metal?patch+.48*spots-.84:patch+.63*spots-.77;
+      const gain=ramp(0,.17,spots);
       const chip=gain*ramp(-.036,.038,edge);
       const lip=gain*ramp(-.105,-.024,edge)*(1-chip);
+      if(metal){
+        // Shallow orange peel in the enamel; cooler, reflective metal below.
+        const peel=.62*sand+.38*fine, brush=grain(u,v,48,5,171);
+        const film=.981-.112*years+.024*peel+.046*years*wear;
+        const iron=.766-.105*years+.081*brush+.054*wear;
+        const c=mix(film,iron,chip);
+        pixel(i,c-.03*chip,c-.012*chip,c,.047*peel+.062*lip+chip*(.054*brush-.315),
+          mix(.268+.294*years+.063*peel,.224+.205*years+.079*brush,chip),
+          chip*(.975-.081*years),1-.17*lip,1-chip);
+        return;
+      }
       const coat=.973-.127*years+(.02+.061*years)*wear+.035*grain(u,v,45,113,5)
         +.024*fine-.034*lip;
       const base=.557+.073*wear+.12*sand+.112*fine-.15*ramp(.76,1,fine-.26*sand);
@@ -131,6 +149,40 @@ export function makeSurfaceMaps(id, size=256, weathering=0) {
     const l=mix(.65+.08*wear, .93-.051*wear+.033*grain(u,v,45,113,5),cover)*primer;
     pixel(i,l,l-.013,l-.034,.054*fine+.79*cover+.22*lip+.29*sand*(1-cover),
       mix(.84,.46,cover)+.087*sand+.052*fine,0,1-.22*lip,cover);
+  }
+
+  // Long, nearly parallel mill marks along U. The roughness controls the
+  // broad reflection; shallow V-facing ridges catch the light up close.
+  function sheetMetal(i,u,v,fine){
+    const roll=grain(u,v,141,3,6),band=grain(u,v,142,3,26);
+    const y=v+.0017*roll;
+    const brush=.74*grain(u,y,143,6,207)+.45*grain(u,y,144,3,108);
+    const smudge=spots*ramp(.12,.77,.39*roll+.59*grain(u,v,145,12,9)+.22*band+.08*fine);
+    const c=.959-.078*years+.025*brush+.015*band+.016*roll-.111*smudge;
+    pixel(i,c-.018,c-.007,c,.084*brush+.036*band+.009*fine+.044*roll,
+      .417+.188*years+.062*brush+.033*band+.024*roll+.16*smudge,
+      .968-.098*years-.112*smudge);
+  }
+
+  // Dark scale on the steel, ochre at the advancing edge, pitted oxide in
+  // the centre. The rust obscures the metal reflection, not just its colour.
+  function oxidizedSteel(i,u,v,fine){
+    const scale=grain(u,v,151,6,7),run=grain(u,v,152,47,5);
+    const x=u+.029*scale,y=v+.034*grain(u,v,153,7);
+    const grit=grain(u,v,154,91);
+    const corrosion=.61*grain(x,y,155,5)+.41*grain(x,y,156,15,18)
+      +.22*run+.212*grit+.126*fine;
+    const edge=corrosion+.67*spots-.506;
+    const rust=ramp(0,.23,spots)*ramp(-.13,.065,edge);
+    const deep=ramp(.018,.427,edge);
+    const pit=rust*ramp(.48,.91,deep+.46*grit+.23*fine);
+    const c=.768-.181*years+.077*scale+.033*run+.034*fine;
+    const dust=.071*grit+.053*fine-.103*pit-.083*years;
+    pixel(i,mix(c-.042,.714-.213*deep+dust,rust),
+      mix(c-.016,.466-.216*deep+dust,rust),mix(c,.253-.089*deep+dust,rust),
+      .072*grit+.043*fine+.137*scale+rust*(.215+.173*grit+.09*fine)-.58*pit,
+      mix(.441+.256*years+.073*scale,.784+.098*deep,rust)+.046*fine,
+      (.899-.224*years)*(1-rust),1-.22*pit);
   }
 
   // Galvanised sheet: small facets differ mainly in roughness. Brushing
@@ -273,7 +325,8 @@ export function makeSurfaceMaps(id, size=256, weathering=0) {
     height[i]+=weathering*(steel?.059:.47)*(sand-fine+strength*4-scar);
   }
 
-  const sample=({concrete:slab,wetConcrete:slab,chippedPaint:paint,steel,glass,fabric,rubber,apartments:wall,curtainWall:wall})[id];
+  const sample=({concrete:slab,wetConcrete:slab,chippedPaint:paint,paintedMetal:paint,
+    steel,sheetMetal,oxidizedSteel,glass,fabric,rubber,apartments:wall,curtainWall:wall})[id];
   for(let y=0;y<size;y++)for(let x=0;x<size;x++){
     const u=(x+.5)/size,v=(y+.5)/size;
     const fine=grain(u,v,100,247);

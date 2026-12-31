@@ -18,6 +18,7 @@ const assert=require('node:assert/strict');
     await page.goto(pathToFileURL(resolve(process.argv[2])).href);
     await page.waitForFunction(()=>window.inspectPack!==undefined);
     await page.mouse.click(480,320);
+    await page.selectOption('#finish-slot','default');
     const result=await page.evaluate(()=>{
       const {camera,orbit,draw,stats}=window.inspectPack;
       const byId=id=>document.getElementById(id);
@@ -43,7 +44,8 @@ const assert=require('node:assert/strict');
       select(surface,'steel');select(light,'night');
       return {maps:frames.size,periods:sky.size};
     });
-    assert.deepEqual(result,{maps:9,periods:3});
+    assert.deepEqual(result,{maps:12,periods:3});
+    if(!await page.isVisible('#finish-save'))await page.click('#edit-materials');
     const saved=page.waitForEvent('download');
     await page.getByText('保存时段与材质').click();
     const settings=JSON.parse(fs.readFileSync(await (await saved).path()));
@@ -101,6 +103,6 @@ const assert=require('node:assert/strict');
         box('finish-save').right<=box('tip').right;
     }));
     assert.deepEqual(failures,[]);
-    console.log('OK  9 materials, 3 periods, camera, reset, wear controls, undo, slot inheritance, save/load, narrow layout');
+    console.log('OK  12 materials, 3 periods, camera, reset, wear controls, undo, slot inheritance, save/load, narrow layout');
   } finally {await browser.close()}
 })().catch(error=>{console.error(error);process.exitCode=1});

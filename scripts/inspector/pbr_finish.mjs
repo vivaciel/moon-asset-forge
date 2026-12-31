@@ -1,7 +1,7 @@
 // Use local metres so a moved/repeated object carries the same pattern.
 // The dominant axis of the *face* is stable even on smooth meshes. Derive the
 // tangent frame from those UVs; the original buffers need no UV or tangent.
-function forgeCoatings(T,renderer,period,density){
+function forgeCoatings(T,renderer,period,density,variation={value:0}){
   const textures=new Map();
   function mapsFor(name,weathering){
     const size=256;
@@ -24,7 +24,7 @@ function forgeCoatings(T,renderer,period,density){
     const m=source.clone(), wet=name==='wetConcrete';
     const edit=typeof weathering==='object';
     const wall=forgeSurfaces[name].bays, tower=name==='curtainWall';
-    const worn=(edit||weathering>0)&&['steel','concrete','chippedPaint'].includes(name);
+    const worn=(edit||weathering>0)&&['steel','concrete','chippedPaint','sheetMetal','paintedMetal'].includes(name);
     const shift=edit&&!wall&&!wet;
     const color={},normal={},orm={},wear={value:new T.Vector2()};
     // A material keeps its uniforms as the controls move. Share identical
@@ -54,7 +54,7 @@ function forgeCoatings(T,renderer,period,density){
       Object.assign(shader.uniforms,{tileColor:color,tileNormals:normal,tileOrm:orm});
       if(edit)shader.uniforms.finishWear=wear;
       shader.uniforms.facadeTime=period;
-      if(wall)shader.uniforms.windowDensity=density;
+      if(wall)Object.assign(shader.uniforms,{windowDensity:density,facadeVariation:variation});
       shader.vertexShader='varying vec3 tilePos;\n'+shader.vertexShader.replace('#include <begin_vertex>',
         '#include <begin_vertex>\ntilePos=position;');
       if(shift)shader.vertexShader='attribute vec2 finishShift; varying vec2 tileShift;\n'+shader.vertexShader.replace(
@@ -71,7 +71,7 @@ function forgeCoatings(T,renderer,period,density){
         ${edit?'uniform vec2 finishWear;':''}
         ${shift?'varying vec2 tileShift;':''}
         ${worn?'varying vec3 halfBox,localBox;':''}
-        ${wall?'varying vec3 facadeBase;uniform float windowDensity;':''}
+        ${wall?'varying vec3 facadeBase;uniform float windowDensity,facadeVariation;':''}
         uniform float facadeTime;
         float facadeHash(vec3 q){
           vec3 a=fract(q*vec3(.1031,.11369,.13787));
@@ -118,7 +118,16 @@ function forgeCoatings(T,renderer,period,density){
           float patchy=texture2D(tileColor,uv*1.77+vec2(.174,.48)).r;
           float detail=texture2D(tileNormals,uv*2.4).r-.5;
           float edgeDust=(1.-smoothstep(.005,.06,rim))*amount;
-          ${name==='chippedPaint'?`
+          ${name==='sheetMetal'?`
+            // Narrow rolled edges catch a line of light. A broad panel
+            // breaks up the sun reflection with soft directional wear.
+            float lip=1.-smoothstep(.002,.023,rim);
+            float film=patina(uv*vec2(19.,4.))*.63+.37*patina(uv*vec2(62.,12.));
+            float haze=amount*(.14+.76*film);
+            coat.rgb*=vec3(.91,.96,1.)*(.92-.32*haze+.16*lip);
+            orm.g=mix(clamp(orm.g+.09+.21*haze,.2,.93),.31+.04*detail,lip);
+            orm.b=mix(orm.b,.96,lip);
+          `:name==='chippedPaint'||name==='paintedMetal'?`
             float spots=.49*patina(uv*42.)+.28*patina(uv*120.)+.23*patina(uv*341.);
             ${edit?'float exposed=1.-smoothstep(.002,.043,rim);':''}
             float chip=${edit?`
@@ -126,9 +135,15 @@ function forgeCoatings(T,renderer,period,density){
               *exposed*min(1.,1.5*finishWear.y);`:
               'smoothstep(.61,.74,spots+.31*edgeDust-.11+.06*detail)*amount;'}
             coat.a*=1.-chip;
-            coat.rgb=mix(coat.rgb,vec3(.33,.315,.28)+detail*.19,chip);
-            coat.rgb*=mix(vec3(1.),vec3(.94,.73,.58),edgeDust*(1.-chip));
-            orm.g=mix(orm.g,.87,chip);
+            ${name==='paintedMetal'?`
+              coat.rgb=mix(coat.rgb,vec3(.43,.45,.49)+detail*.18,chip);
+              orm.b=mix(orm.b,.96,chip);
+              orm.g=mix(orm.g,.29+.11*amount,chip);
+            `:`
+              coat.rgb=mix(coat.rgb,vec3(.33,.315,.28)+detail*.19,chip);
+              coat.rgb*=mix(vec3(1.),vec3(.94,.73,.58),edgeDust*(1.-chip));
+              orm.g=mix(orm.g,.87,chip);
+            `}
           `:name==='steel'?`
             float rust=edgeDust*smoothstep(.17,.54,1.-patchy+.33*detail);
             ${edit?'rust*=finishWear.y;':''}
@@ -161,13 +176,14 @@ function forgeCoatings(T,renderer,period,density){
         #include <emissivemap_fragment>
         vec3 facadeN=normalize(cross(dFdx(-vViewPosition),dFdy(-vViewPosition)));
         vec3 tileAxis=cross(dFdx(tilePos),dFdy(tilePos));
+        vec2 count=vec2(${wall.toFixed(1)},4.);
+        vec2 pixel=fwidth(tile)*count;
         if(!cap){
           vec3 ray=normalize(-vViewPosition);
           vec3 toWorld=(vec4(ray,0.)*viewMatrix).xyz;
           vec3 localAxis=sign(tileAxis);
           localAxis=abs(localAxis.x)>.5&&abs(face.x)>abs(face.z)?
             vec3(localAxis.x,0.,0.):vec3(0.,0.,localAxis.z);
-          vec2 count=vec2(${wall.toFixed(1)},4.);
           vec2 roomID=floor(tile*count);
           float seed=facadeHash(vec3(roomID,dot(floor(facadeBase*3.)+localAxis,vec3(1.7,3.,7.3))));
           float building=facadeHash(facadeBase);
@@ -188,7 +204,7 @@ function forgeCoatings(T,renderer,period,density){
             float lateDesk=step(1.-chance*.22,seed)*step(.32,cluster);
             occupied=max(lateDesk,activeFloor*step(.39,cluster)*step(.18,blind));
             float strip=smoothstep(.27,.38,part.y)*(1.-smoothstep(.71,.89,part.y));
-            float coverage=mix(strip,.46,smoothstep(.15,.8,fwidth(tile.y)*4.));
+            float coverage=mix(strip,.46,smoothstep(.15,.8,pixel.y));
             energy=(.40+.67*fract(39.*cluster))*(.57+.43*fract(12.1*seed))*coverage;
           `:`
             occupied=step(1.-chance*(.46+1.1*building),seed);
@@ -196,6 +212,43 @@ function forgeCoatings(T,renderer,period,density){
           `}
           float hue=fract(cluster*67.+.16*blind);
           vec3 tint=mix(vec3(1.87,.99,.43),vec3(.64,.78,.89),smoothstep(.60,.87,hue));
+          vec3 glazing=vec3(1.);
+          if(facadeVariation>0.){
+            // One glass colour per building. Faces and groups of vertical
+            // bays catch different amounts of sky, even from a distance.
+            vec3 lot=floor(facadeBase+.5);
+            float style=facadeHash(lot+vec3(2.,7.,-3.));
+            float side=facadeHash(lot+11.*localAxis);
+            float span=2.+floor(style*4.);
+            float run=tile.x*count.x/span;
+            float stack=facadeHash(vec3(floor(run),side*91.,style*113.));
+            vec3 glass=mix(vec3(.47,.97,1.37),vec3(1.46,1.,.68),smoothstep(.02,.98,fract(style*4.6)));
+            float light=.08+1.09*style*style+.49*side+.46*stack;
+            light*=.76+.55*smoothstep(-.16,.3,toWorld.y);
+            // Fade small interior features before they become subpixel.
+            // Blinds modulate existing light. Keep the same tenants lit.
+            float detail=1.-smoothstep(.045,.30,max(pixel.x,pixel.y));
+            float roll=part.y+.64*fract(seed*6.2);
+            float cover=smoothstep(.91,.96,roll);
+            float pane=mix(part.x,1.-part.x,step(.5,blind));
+            float shade=1.-smoothstep(.14,.28,pane-.39*fract(31.*seed));
+            float interior=(1.-.73*cover)*(1.-.72*shade);
+            float transmission=mix(.88,.16+interior,detail);
+            ${tower?`
+            float edge=span*min(fract(run),1.-fract(run));
+            float fin=1.-smoothstep(.035,.12+.45*pixel.x,edge);
+            fin*=1.-smoothstep(.22,.95,pixel.x);
+            light*=1.-.65*fin;
+            float frame=1.-smoothstep(.018,.083+.43*pixel.x,min(part.x,1.-part.x));
+            frame*=1.-smoothstep(.26,.68,pixel.x);
+            transmission*=(1.-.89*frame)*mix(.018,1.47,smoothstep(.18,.53,fract(seed*13.)));
+            `:''}
+            tint*=mix(vec3(1.),mix(vec3(.66,.88,1.23),vec3(1.15,.96,.68),fract(seed*51.)),facadeVariation);
+            energy*=mix(1.,transmission,facadeVariation);
+            glazing=mix(glazing,glass*light*(1.-detail*.23*interior),facadeVariation);
+            diffuseColor.rgb*=mix(vec3(1.),glazing,.24+.66*glare);
+            roughnessFactor+=facadeVariation*glare*(.14*(1.-side)-.039);
+          }
           float distant=1.-.31*smoothstep(210.,1240.,length(vViewPosition));
           totalEmissiveRadiance+=tint*occupied*glare*energy*distant;
           diffuseColor.rgb*=(.70+.30*blind)*(1.-.55*night);
@@ -203,7 +256,7 @@ function forgeCoatings(T,renderer,period,density){
           // differently. Use view incidence on the flat pane, not the trim.
           float rim=pow(1.-clamp(dot(-ray,facadeN),0.,1.),3.);
           float sheen=glare*(.37+rim)*(.55+.45*blind);
-          totalEmissiveRadiance+=sheen*mix(vec3(.064,.084,.112),vec3(.008,.013,.022),night);
+          totalEmissiveRadiance+=sheen*(glazing*mix(vec3(.064,.084,.112),vec3(.008,.013,.022),night));
           ${tower?`
           float fin=1.-smoothstep(0.,.16,min(part.x,1.-part.x));
           float ribbon=fract(tile.x*count.x*.25);
@@ -218,8 +271,8 @@ function forgeCoatings(T,renderer,period,density){
             float skyline=smoothstep(-.15,.3,toWorld.y);
             float haze=exp(-abs(toWorld.y)*10.);
             float mirror=glare*(.37+.95*fract(seed*22.7));
-            totalEmissiveRadiance+=mirror*(vec3(.09,.099,.12)*skyline*(1.-night)
-              +dusk*vec3(1.,.43,.11)*sun*${tower?'2.25':'.62'}*(.6+.4*haze));
+            totalEmissiveRadiance+=mirror*(glazing*(vec3(.09,.099,.12)*skyline*(1.-night)
+              +dusk*vec3(1.,.43,.11)*sun*${tower?'2.25':'.62'}*(.6+.4*haze)));
           #endif
         }
       `);

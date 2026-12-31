@@ -146,7 +146,23 @@ def validate_weathering(value):
         fields(spec, f"weathering.slots.{slot}")
 
 
+REAL_SURFACES = ("concrete", "wetConcrete", "chippedPaint", "steel", "sheetMetal",
+                 "paintedMetal", "oxidizedSteel", "fabric", "glass", "rubber",
+                 "apartments", "curtainWall")
+
+
+def validate_finish_edits(options):
+    amount = options.get("facadeVariation", 0)
+    if type(amount) not in (float, int) or not 0 <= amount <= 1:
+        raise ValueError("facadeVariation needs a number in [0,1]")
+    paths = options.get("finishPaths", {})
+    if not isinstance(paths, dict) or any(not path.strip() or name not in (*REAL_SURFACES, "base")
+                                          for path, name in paths.items()):
+        raise ValueError("finishPaths needs exact paths and realistic surface names")
+
+
 def bundle(inputs, options, engine, *, branches=None):
+    validate_finish_edits(options)
     validate_weathering(options.get("weathering",0))
     tree_finishes(options)
     if branches is not None:
@@ -192,7 +208,8 @@ def bundle(inputs, options, engine, *, branches=None):
     finishes = options.get('finishes') or {}
     if not isinstance(finishes, dict):
         raise ValueError('finishes needs a mapping from material to surface')
-    if isinstance(options.get("weathering"),dict) and "lighting" not in options and "prints" not in options:
+    if ((isinstance(options.get("weathering"),dict) or options.get("finishPaths")
+         or options.get("facadeVariation")) and "lighting" not in options and "prints" not in options):
         options = dict(options, lighting="day")
     # Wind and LOD follow the mesh generator, even when every slot is painted.
     plant_slots = {row["material"] for pack in packs for row in pack["nodes"]
@@ -251,9 +268,7 @@ def bundle(inputs, options, engine, *, branches=None):
     if real or "lighting" in options:
         validate_lighting(options)
         js = js.replace("/* SKYLIGHT */", (HERE/"skylight.mjs").read_text(encoding="utf-8"))
-    if real or any(f in ("concrete","wetConcrete","chippedPaint","steel","fabric","glass","rubber",
-                         "apartments","curtainWall")
-                   for f in finishes.values()):
+    if real or any(f in REAL_SURFACES for f in finishes.values()):
         modules = ["finish_options.mjs", "pbr.mjs", "pbr_finish.mjs"]
         if real:
             modules.append("finish_editor.mjs")

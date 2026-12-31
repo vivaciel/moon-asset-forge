@@ -4,7 +4,8 @@ import { readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { dirname, resolve, relative, sep } from 'node:path';
 import { parseArgs } from 'node:util';
 import { forgeSurfaces, makeSurfaceMaps } from '../inspector/pbr.mjs';
-import { validateWeathering, resolveWeathering, finishOffset } from '../inspector/finish_options.mjs';
+import { validateWeathering, resolveWeathering, finishOffset, finishPath, finishGroups,
+  validateFinishPaths, validateFacadeVariation } from '../inspector/finish_options.mjs';
 import { binary } from './binary.mjs';
 
 const read=path=>JSON.parse(readFileSync(path,'utf8'));
@@ -65,7 +66,8 @@ function geometry(file,key,surface) {
 }
 
 // glTF multiplies all vertex colours by the base texture. Bake a uniform
-// paint colour into the covered area only, leaving exposed concrete grey.
+// paint colour into the covered area only, preserving the bare substrate.
+const isPaint=id=>id==='chippedPaint'||id==='paintedMetal';
 function paintTexture(source,tint) {
   const pixels=source.slice();
   for(let i=0;i<pixels.length;i+=4) {
@@ -81,6 +83,8 @@ function assemble(path,views) {
   const root=dirname(realpathSync(path)), pack=read(path);
   check(views&&typeof views==='object'&&!Array.isArray(views),'views 应为对象');
   validateWeathering(views.weathering);
+  validateFinishPaths(views.finishPaths,forgeSurfaces);
+  validateFacadeVariation(views.facadeVariation);
   const finishes=views.finishes===undefined?{}:views.finishes;
   check(pack.packVersion===1&&pack.unit==='m'&&pack.rotation==='XYZW'&&
     pack.up==='+Y'&&pack.handedness==='right'&&pack.forward==='-Z','需要 Forge v1 米制右手 +Y 网格包');
@@ -92,6 +96,17 @@ function assemble(path,views) {
   const warnings=new Set(), textures=new Map(), mats=new Map(), meshes=new Map(), primitives=new Map();
   const paintColors=new Set();
   if(views.lighting)warnings.add('静态 GLB 只保留模型和材质，请在目标引擎中设置光照');
+  if(views.facadeVariation>0)warnings.add('facadeVariation 只在实时预览中生效，静态 GLB 使用原始立面贴图');
+
+  // A saved view can cover many zones. Only apply edits the preview
+  // permits on this pack, without retaining its whole instance list.
+  const overrides=new Map(), pathCount=Object.keys(views.finishPaths??{}).length;
+  if(pathCount) {
+    for(const {paths} of finishGroups([pack],finishes,forgeSurfaces))
+      for(const path of paths)if(Object.hasOwn(views.finishPaths,path))overrides.set(path,views.finishPaths[path]);
+    if(overrides.size<pathCount)
+      warnings.add('finishPaths 有 '+(pathCount-overrides.size)+' 条未匹配本包可编辑实例，已跳过');
+  }
 
   // Different slots can share the same resolved surface. Embed each map
   // once and release the raw pixels unless a later paint tint needs them.
@@ -100,7 +115,7 @@ function assemble(path,views) {
     if(!textures.has(name)) {
       const {color,normal,orm}=makeSurfaceMaps(id,256,wear);
       const tex={normal:bin.texture(name+'-normal',normal),orm:bin.texture(name+'-orm',orm)};
-      if(id==='chippedPaint') {
+      if(isPaint(id)) {
         tex.color=color;
         tex.tints=new Map();
       } else tex.base=bin.texture(name+'-color',color);
@@ -115,14 +130,14 @@ function assemble(path,views) {
       unit(info.roughness)&&unit(info.metallic),'材质无效 '+slot);
     const factor=info.baseColor.map(linear);
     let tint;
-    if(id==='chippedPaint') {
+    if(isPaint(id)) {
       if(solid) {
         const rgb=solid.map((c,k)=>linear(c)*factor[k]);
         if(paintColors.size<16||paintColors.has(rgb.join())) tint=rgb;
       }
       if(!tint) warnings.add(slot+' 多色顶点或超过 16 种漆色，裸露处也随底色着色');
     }
-    const key=JSON.stringify([slot,tint]);
+    const key=JSON.stringify([slot,id,tint]);
     if(mats.has(key))return mats.get(key);
     const pbr={baseColorFactor:[...(tint?[1,1,1]:factor),1],roughnessFactor:info.roughness,metallicFactor:info.metallic};
     const entry={name:slot,pbrMetallicRoughness:pbr};
@@ -162,14 +177,15 @@ function assemble(path,views) {
   }
 
   function mesh({id:instanceKey,mesh:name,material:slot}) {
-    const finish=Object.hasOwn(finishes,slot)?finishes[slot]:
-      (Object.hasOwn(forgeSurfaces,slot)||slot==='lamp'||slot==='windowLight'?slot:'base');
+    const override=overrides.size?overrides.get(finishPath(pack.zone?.id,instanceKey)):undefined;
+    const finish=override??(Object.hasOwn(finishes,slot)?finishes[slot]:
+      (Object.hasOwn(forgeSurfaces,slot)||slot==='lamp'||slot==='windowLight'?slot:'base'));
     const id=Object.hasOwn(forgeSurfaces,finish)?finish:null;
+    if(!id&&finish!=='base')warnings.add(slot+' 的 '+finish+' 不含在静态 GLB 中，保留原材质');
     const wear=id?resolveWeathering(views.weathering,slot):0;
     const offset=typeof wear==='number'?[0,0]:finishOffset(id,instanceKey);
-    const key=JSON.stringify([name,slot,offset]);
+    const key=JSON.stringify([name,slot,id,offset]);
     if(meshes.has(key))return meshes.get(key);
-    if(!id&&finish!=='base')warnings.add(slot+' 的 '+finish+' 不含在静态 GLB 中，保留原材质');
     const surface=id?forgeSurfaces[id]:null, geoKey=JSON.stringify([name,surface?.meters]);
     if(!primitives.has(geoKey)) {
       check(Object.hasOwn(pack.meshes,name),'缺少网格 '+name);

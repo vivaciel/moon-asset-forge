@@ -5,7 +5,8 @@ import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 import { existsSync,mkdtempSync,readFileSync,rmSync,writeFileSync } from 'node:fs';
-import { forgeSurfaces } from '../inspector/pbr.mjs';
+import { inflateSync } from 'node:zlib';
+import { forgeSurfaces,makeSurfaceMaps } from '../inspector/pbr.mjs';
 import { finishDefaults,finishOffset } from '../inspector/finish_options.mjs';
 const tmp=mkdtempSync(join(tmpdir(),'forge-glb-'));
 const path=name=>join(tmp,name), read=f=>JSON.parse(readFileSync(path(f)));
@@ -81,6 +82,61 @@ function weatheredCopies(pack) {
   }
 }
 
+function metalCopies(pack) {
+  // Same prototype, slot and colour. Only the exact target may change.
+  const instances=['左','右','中','右侧','底','顶'].map((part,i)=>({...pack.instances[1],
+    parent:null,id:'板/'+part,position:[i*.25,0,0]}));
+  const materials={default:{...pack.materials.default,baseColor:[1,0,1]}};
+  const finishes={default:'sheetMetal'};
+  const finishPaths={'板/左':'oxidizedSteel','板/右':'paintedMetal','板/中':'base',
+    '板/底':'chippedPaint','板/顶':'paintedMetal','板':'base'};
+  save('brick/metal.json',{...pack,instances,materials});
+  save('views.json',{finishes,finishPaths});
+  const {doc}=build('brick/metal.json','metal.glb');
+  const prim=doc.nodes.map(n=>doc.meshes[n.mesh].primitives[0]);
+  assert.deepEqual(prim.map(p=>doc.materials[p.material].extras?.forgeSurface),
+    ['oxidizedSteel','paintedMetal',undefined,'sheetMetal','chippedPaint','paintedMetal']);
+  assert.equal(doc.nodes[1].mesh,doc.nodes[5].mesh);
+  assert.equal(prim[1].attributes.POSITION,prim[4].attributes.POSITION);
+  assert.equal(prim[1].attributes.COLOR_0,undefined);
+  assert.equal(prim[2].attributes.TEXCOORD_0,undefined);
+  assert.deepEqual(doc.materials[prim[2].material].pbrMetallicRoughness.baseColorFactor,[1,0,1,1]);
+  assert.equal(doc.textures.length,12);
+
+  const zone={id:'港',position:[10,0,0],rotation:[0,0,0,1],scale:[1,1,1]};
+  const wear={age:.72,spots:1};
+  save('brick/metal.json',{...pack,instances,materials,zone});
+  save('views.json',{finishes,finishPaths:{...finishPaths,'港/板/左':'paintedMetal','城/板/中':'base'},
+    weathering:{slots:{default:wear,paintedMetal:{spots:0}}},facadeVariation:.5});
+  const scoped=build('brick/metal.json','zone.glb');
+  assert.match(scoped.report.warnings.join(),/facadeVariation/);
+  const missed=scoped.report.warnings.filter(s=>s.includes('finishPaths'));
+  assert.equal(missed.length,1);
+  assert.match(missed[0],/7 条/);
+  const [paint,sheet]=scoped.doc.materials;
+  assert.equal(paint.extras.forgeSurface,'paintedMetal');
+  assert.equal(sheet.extras.forgeSurface,'sheetMetal');
+  assert.equal(scoped.doc.materials.length,2);
+  assert(scoped.doc.nodes.slice(2).every(n=>scoped.doc.meshes[n.mesh].primitives[0].material===1));
+
+  // Decode the single, unfiltered IDAT from binary.mjs. Green is zero on
+  // the authored coat, unchanged on bare metal, and alpha is opaque on both.
+  function decode(texture) {
+    const png=scoped.png(texture);
+    const rows=inflateSync(png.subarray(41,41+png.readUInt32BE(33)));
+    return rows.filter((_,i)=>i%(256*4+1)!==0);
+  }
+  const {color,orm}=makeSurfaceMaps('paintedMetal',256,wear);
+  assert(decode(paint.pbrMetallicRoughness.metallicRoughnessTexture).equals(orm));
+  const baked=decode(paint.pbrMetallicRoughness.baseColorTexture);
+  for(const coverage of [0,255]) {
+    const alpha=color.findIndex((v,i)=>i%4===3&&v===coverage);
+    assert(alpha>=0);
+    assert.equal(baked[alpha],255);
+    assert.equal(baked[alpha-2],coverage?0:color[alpha-2]);
+  }
+}
+
 try {
   const forge=(...args)=>execFileSync('_build/native/debug/build/cmd/forge/forge.exe',args,{cwd});
   forge('pack','examples/weave.json',path('brick'));
@@ -114,6 +170,7 @@ try {
   const uv=wet.vec(surface.TEXCOORD_0,wet.doc.accessors[surface.TEXCOORD_0].count*2);
   assert(Math.abs(Math.max(...uv)-Math.min(...uv)-.24/forgeSurfaces.wetConcrete.meters)<1e-6);
   build('brick/pack.json','wet.glb',/EEXIST/);
+  save('views.json',{finishes:{default:'wetConcrete'},finishPaths:{},facadeVariation:0});
   build('brick/pack.json','copy.glb');
   assert.deepEqual(readFileSync(path('wet.glb')),readFileSync(path('copy.glb')));
   assert.deepEqual(read('brick/pack.json'),original);
@@ -133,13 +190,26 @@ try {
     build('brick/pack.json','bad.glb',/weathering/);
     assert(!existsSync(path('bad.glb')));
   }
+  for(const finishPaths of [null,[],{' ':'steel'},{a:'lamp'},{a:'toString'},{a:12}]) {
+    save('views.json',{finishPaths});
+    build('brick/pack.json','bad.glb',/finishPaths/);
+    assert(!existsSync(path('bad.glb')));
+  }
+  save('views.json',{facadeVariation:2});
+  build('brick/pack.json','bad.glb',/facadeVariation/);
   weatheredCopies(original);
+  metalCopies(original);
   forge('pack','examples/luggage.json',path('case'),'worlds/lacquer.json');
   save('views.json',{finishes:{paint:'chippedPaint',gold:'steel',jade:'lamp',hide:'base'}});
   const cases=build('case/pack.json','case.glb');
   assert.equal(cases.doc.materials.filter(m=>m.name==='paint').length,2);
   assert.equal(cases.report.textures,7);
   assert.match(cases.report.warnings.join(),/lamp/);
+  const lamp=read('case/pack.json').instances.find(row=>row.material==='jade');
+  save('views.json',{...read('views.json'),finishPaths:{[lamp.id]:'paintedMetal'}});
+  const protectedCase=build('case/pack.json','protected.glb');
+  assert.match(protectedCase.report.warnings.join(),/finishPaths/);
+  assert.deepEqual(readFileSync(path('case.glb')),readFileSync(path('protected.glb')));
   for(const [change,error] of [
     [row=>row.external='forest/pine',/外部资源/],
     [row=>row.parent=row.id,/循环/],
@@ -153,5 +223,5 @@ try {
     build('brick/bad.json','bad.glb',error);
     assert(!existsSync(path('bad.glb')));
   }
-  console.log('OK GLB: transforms, reuse, linear colours, metres, paint, weathering, UV phases, replay and failures');
+  console.log('OK GLB: transforms, reuse, linear colours, metres, paint, metals, exact paths, weathering, UV phases, replay and failures');
 } finally {rmSync(tmp,{recursive:true,force:true});}

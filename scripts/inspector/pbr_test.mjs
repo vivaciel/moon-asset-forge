@@ -41,9 +41,10 @@ for(const [id,info] of Object.entries(forgeSurfaces)){
     assert.ok(Math.abs(n-127.5)<.87&&normal[k+2]>127);
     assert.equal(normal[k+3],255);
     assert.equal(orm[k+3],255);
-    if(id!=='chippedPaint')assert.equal(color[k+3],255);
-    if(id==='steel')assert.ok(orm[k+2]>190);
-    else assert.equal(orm[k+2],0);
+    if(id!=='chippedPaint'&&id!=='paintedMetal')assert.equal(color[k+3],255);
+    if(id==='steel'||id==='sheetMetal')assert.ok(orm[k+2]>190);
+    else if(id==='paintedMetal')assert.ok(Math.abs(orm[k+2]-.975*(255-color[k+3]))<=1);
+    else if(id!=='oxidizedSteel')assert.equal(orm[k+2],0);
   }
   // A 3x sample grid contains the exact centres of the smaller one.
   const low=makeSurfaceMaps(id,64),high=makeSurfaceMaps(id,192);
@@ -130,13 +131,20 @@ for(const [id,baseline] of Object.entries(tiles)){
   for(let k=0;k<4*area;k+=4){
     finish+=fresh.color[k]!==aged.color[k];
     local+=fresh.color[k]!==spotted.color[k];
-    if(id==='chippedPaint'){
+    if(id==='chippedPaint'||id==='paintedMetal'){
       assert.equal(fresh.color[k+3],255);
       assert.equal(aged.color[k+3],255);
       assert.equal(spotted.color[k+3],both.color[k+3]);
       assert.ok(sample.color[k+3]>=both.color[k+3]);
       const bare=sample.color[k+3]<128;
       paintArea+=bare;
+      if(id==='paintedMetal'){
+        assert.equal(aged.orm[k+2],0);
+        if(sample.color[k+3]===0){
+          assert.ok(sample.orm[k+2]>220);
+          assert.ok(sample.color[k+2]>sample.color[k]);
+        }
+      }
       edges+=bare!==(sample.color[(k+1024)%(4*area)+3]<128);
       edges+=bare!==(sample.color[k-k%1024+(k+4)%1024+3]<128);
     }
@@ -144,5 +152,31 @@ for(const [id,baseline] of Object.entries(tiles)){
   assert.ok(finish>.5*area&&local>.05*area,id+' responds to both controls');
   // Clustered flaking has less boundary per exposed area than the old flecks.
   if(id==='chippedPaint')assert.ok(paintArea>.03*area&&paintArea<.12*area&&edges<.6*paintArea);
+  if(id==='paintedMetal')assert.ok(paintArea>.01*area&&paintArea<.08*area);
 }
 console.log('Legacy bytes, independent age and spots, seams, flakes, reflections and pane masks OK');
+
+for(const id of ['sheetMetal','paintedMetal','oxidizedSteel']){
+  for(const age of [0,.7,1])assert.deepEqual(makeSurfaceMaps(id,64,age),
+    makeSurfaceMaps(id,64,{age,spots:.35}));
+}
+const sheet=makeSurfaceMaps('sheetMetal',256,tune);
+const zinc=makeSurfaceMaps('steel',256,tune);
+const oxide=makeSurfaceMaps('oxidizedSteel',256,tune);
+let along=0,across=0,nx=0,ny=0,softness=0,rust=0,metal=0;
+for(let k=0;k<4*area;k+=4){
+  const rough=sheet.orm[k+1];
+  along+=Math.abs(rough-sheet.orm[k-k%1024+(k+4)%1024+1]);
+  across+=Math.abs(rough-sheet.orm[(k+1024)%(4*area)+1]);
+  nx+=Math.abs(sheet.normal[k]-127.5);
+  ny+=Math.abs(sheet.normal[k+1]-127.5);
+  softness+=rough-zinc.orm[k+1];
+  if(oxide.orm[k+2]<20){
+    rust++;
+    assert.ok(oxide.color[k]>oxide.color[k+2]+50&&oxide.orm[k+1]>160);
+  }
+  if(oxide.orm[k+2]>190)metal++;
+}
+assert.ok(across>4*along&&ny>1.8*nx&&softness>15*area);
+assert.ok(rust>.1*area&&metal>.35*area);
+console.log('Directional sheet, enamel coverage and exposed metal/oxide OK');

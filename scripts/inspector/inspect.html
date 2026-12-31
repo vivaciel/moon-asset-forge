@@ -56,6 +56,14 @@ body:has(#prints details[open]) #tip{display:none}
 #finish-editor select{background:#354550;color:white;border:1px solid #ffffff18;border-radius:7px;font:inherit;padding:6px;min-width:0;flex:1}
 #finish-editor input{accent-color:#ffce84;min-width:45px;flex:1;margin:0;cursor:pointer;height:22px}
 #finish-editor output{min-width:34px;text-align:right;font-size:13px}
+#tip.measuring>:not(#measure):not(#item){display:none}
+#tip.measuring:has(#finish-editor){width:auto}
+#measurement:not(:empty){white-space:pre-line;color:#cae6ee;margin:6px 0;max-width:290px}
+#finish-review{margin-top:9px;border-block:1px solid #cce3e926;padding:6px 0}
+#finish-review summary{cursor:pointer;color:#ffdf9f}
+#finish-review .finish-help{margin:6px 0;color:#bccfd8}
+#finish-list{max-height:148px;overflow:auto;overscroll-behavior:contain}
+#tip #finish-list button{color:#fff;width:100%;text-align:left;padding:5px 6px;overflow:hidden;text-overflow:ellipsis}
 #finish-editor .pinned output{color:#ffdb95}
 #finish-info{color:#bcd0da;margin:8px 0 12px;font-size:12px}
 #tip .finish-row button{padding:7px 9px;color:white;background:#ffffff12;border-radius:7px}
@@ -66,7 +74,7 @@ body:has(#prints details[open]) #tip{display:none}
 @media(max-height:530px){#tip:has(#finish-editor:not([hidden])){max-height:calc(100dvh - 24px);z-index:2}}
 </style>
 <aside><h1 id="title">MoonAssetForge</h1><div id="count">正在载入本地资源…</div><div id="metrics" hidden></div><div id="missing"></div></aside>
-<div id="tip" hidden><strong id="item"></strong><div id="desc"></div><button id="copy">复制精修模板</button><button id="copyShape" hidden>复制同形资产</button></div>
+<div id="tip" hidden><strong id="item"></strong><div id="desc"></div><button id="measure">与另一件比较</button><div id="measurement" role="status"></div><button id="copy">复制精修模板</button><button id="copyShape" hidden>复制同形资产</button></div>
 <div id="hint">拖动旋转 · 滚轮缩放 · 右键平移 · 点选部件 · H 隐藏界面</div>
 <nav></nav>
 <script type="application/json" id="data">/* PAYLOAD */</script>
