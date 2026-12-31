@@ -259,12 +259,63 @@ def check(d):
     layers["land"]=dict(protect=["lights/mark0"])
     layers["moves"]=[dict(id="lights/mark1",offset=[0,0,0.1])]
     layers["edits"]=[dict(id="edges/mark1",asset="stone",params=dict(color=[1,2,3]))]
+    layers["spaces"].extend([dict(id="west",width=3,depth=2,scale=2),
+                             dict(id="east",width=4,depth=6,position=[6,0,4],yaw=90),
+                             dict(id="diagonal",width=2,depth=2,yaw=45)])
     save(d/"layers.json",layers)
     atlas("index","layers.json","layers")
     for status,expected in [("edited",{"edges/mark1"}),("protected",{"lights/mark0","edges/mark0"}),
                             ("corrected",{"lights/mark1","edges/mark1"})]:
         r=atlas("query","layers","--status",status)
         assert r["read"]["zonesRead"]==1 and {h["id"] for h in r["hits"]}==expected
+    places=atlas("overview","layers","--region","--limit","1")
+    assert not places["read"]["zonesRead"] and places["regions"]["nextOffset"]==1
+    assert places["regions"]["total"]==2 and places["regions"]["hits"][0]["id"]=="west"
+    west=atlas("overview","layers","--region","west")
+    assert west["roots"]==atlas(*west["next"])["total"]==4
+    assert west["edits"]==1 and west["protectedRoots"]==2 and west["read"]["zonesRead"]==2
+    assert west["sharedBatches"]["examples"]==["edges","lights"]
+    edge=west["batches"]["hits"][0]
+    assert edge["outsideRoots"]==2 and edge["follow"]=="lights" and edge["override"]=="scene[1].override"
+    assert edge["assets"]["examples"]==[dict(id="stone",roots=2)]
+    atlas("edit","layers","painted","--region","west","--id","lights/mark1","--params",'{"color":[131,100,150]}')
+    edited=atlas("overview","painted","--region","west","--offset","1")
+    assert edited["edits"]==2 and edited["batches"]["hits"][0]["id"]=="lights"
+    assert atlas("overview","painted","--region","east")["edits"]==0
+    save(d/"places.json",dict(regions=[dict(id="west",rect=[0,0,3,4]),dict(id="harbor",space="east",style="白墙")]))
+    update=atlas("update","layers","layers.json","named","--notes","places.json")
+    assert update["work"]["layoutsRebuilt"]==0
+    assert atlas("overview","named","--region","west")["roots"]==2
+    harbor=atlas("overview","named","--region","harbor")
+    assert harbor["details"]["style"]=="白墙" and harbor["details"]["rect"]["examples"]==[6,0,12,4]
+    assert atlas("overview","named","--region")["regions"]["total"]==2
+    atlas("overview","named","--region","east",error="unknown region")
+    atlas("overview","named","--region","--limit","101",error="limit")
+    for key in ("road","diagonal","missing"):
+        save(d/"invalid.json",dict(regions=[dict(id="bad",space=key)]))
+        atlas("index","layers.json","bad","--notes","invalid.json",error="axis-aligned")
+    print("OK  named rectangular spaces, annotations, paging, shared batches, followers and live draft counts")
+    # Start from the public search output. Two art districts share one load
+    # zone, so a zone-level diff alone could miss damage to the other style.
+    cli("search","街区规划","--out","city.json")
+    save(d/"styles.json",dict(regions=[dict(id="旧街",purpose="住宅",style="暖色低层楼")]))
+    city=atlas("index","city.json","city","--notes","styles.json")
+    assert city["zones"]==1 and city["roots"]==20
+    old=atlas("overview","city","--region","旧街")
+    assert old["details"]["style"]=="暖色低层楼" and old["roots"]==16
+    target=old["batches"]["hits"][0]
+    assert target["id"]=="街屋" and target["space"]=="旧街" and not target["outsideRoots"]
+    revised=read(d/"city.json")
+    batch=next(b for b in revised["scene"] if b["id"]==target["id"])
+    batch.setdefault("override",{})["color"]=[154,112,84]
+    save(d/"new-city.json",revised)
+    update=atlas("update","city","new-city.json","new-city","--batch",target["id"])
+    assert update["ok"] and not update["forecast"]["missed"]["total"]
+    diff=atlas("diff","city","new-city","--batch",target["id"])
+    assert not diff["placement"]["changed"] and diff["changes"]["colorFields"]["total"]==16
+    river=list(Atlas(d/"city").query(region="江湾"))
+    assert len(river)==4 and river==list(Atlas(d/"new-city").query(region="江湾"))
+    print("OK  search to district style change, 16 updated facades, 4 untouched waterfront roots")
     data=large_source()
     data["land"]=dict(terrain="hills",step=4,blocks=[[500,240,524,272]],gap=.4,
                       roads=[dict(id="westEast",points=[[6,258],[1018,258]],width=6)])

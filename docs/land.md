@@ -74,6 +74,22 @@ d=$(mktemp -d)
 - 单独用 `--point X Z` 查世界地面高度、落点三角面坡度 `grade`、两面最大坡度 `maxCellGrade` 与地格覆盖 `obstacle`。坡度为升高量与水平距离之比。格界取正方向一侧，最外缘取末格，对角线取格内 X 比例不小于 Z 比例的一面。道路交叉时显示最后铺的路。
 - MoonBit 用 `project.query_land(input, {"near":[16,7,10],"batch":"west","skipped":true,"limit":2}, book)`，单查用 `{"id":"avenue/gate"}` 或 `{"point":[16,14]}`。仍全局采样与选路，查候选还会计算全局避让。只为当页构造候选 JSON，未跑分区或精修回放。128 区实测完整候选 7,411,634 字节，查一个被路阻挡的主槽 720 字节。
 
+## 在已有物件旁找空位
+
+要在第一栋房旁边隔两米再放一栋，用 `land PLAN --space '{"beside":"homes/a","gap":2}'`。把 `homes/a` 换成已落位的主槽键。工具从主件、预留和跟随层的实际占地取尺寸，包含旋转、缩放、移动和成功的退让。在前面的树池示例里也能这样查。
+
+```sh
+"$forge" land "$d/source.json" --space '{"beside":"avenue/gate"}'
+"$forge" land "$d/source.json" --space '{"beside":"avenue/gate","size":[0.5,0.5],"gap":0.5}'
+```
+
+第一条按相同占地向世界 `-X`、`+X`、`-Z`、`+Z` 各试一次。示例中只有 `+Z` 可用。看 `fits` 和 `blockedBy` 选一侧。间距 `gap` 从占地边缘量起，对其他障碍也生效，默认沿用 `land.gap`，不能小于它。
+
+- 省略 `size` 时，`positionKind` 是 `anchor`。沿用同款主件、预留与跟随关系，保留 `referencePose` 的旋转、缩放及原批次的 `absolute` 设置。可用项的 `slotPosition` 是贴地前的世界锚点，可写入没有额外变换的槽位。示例为 `[16,0,15.29]`。使用额外变换的批次时，先转换到它的局部坐标。
+- 给出 `size:[宽,深]` 时，`positionKind` 是 `center`。试放的是新矩形，单位为米，锚点在底面中心。两种情况下 `point` 都是矩形中心的 XZ，`position` 是预期世界落点。贴地锚点越出地形时 Y 为 `null`。
+
+`beside` 只和 `size`、`gap` 搭配。四个候选独立检查，不会修改源计划。采用后仍需跑 `world-plan` 核对分区、先后次序、已有编辑和新槽位的实际占地。
+
 ## 只接管想改的部分
 
 以下命令接着用前面的临时目录。让工具先算一版，把一个地形顶点抬高半米，给道路换一条折线，再让脚本额外留出一个空位。也可只复制展开结果中的 `terrain` 或某一条路到源计划，保持其他步骤自动求值。

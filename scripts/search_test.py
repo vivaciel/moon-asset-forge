@@ -87,6 +87,14 @@ def planting(folder):
     def search(text, *flags):
         return json.loads(run("search", text, *flags, cwd=folder))
 
+    city = search("地图规划", "--out", "city.json")
+    for word in ("区域设计", "富人区", "穷人区", "建筑风格"):
+        assert search(word)["example"] == read(folder / city["saved"])
+    command, _, space, request = search("隔壁")["hits"][0]["next"]
+    result = json.loads(run(command, city["saved"], space, request, cwd=folder))
+    assert [r["direction"] for r in result["results"] if r["fits"]] == ["+X", "+Z"]
+    print("OK  named districts and four-way clearance straight from search")
+
     page = search("铺满草地")
     saved = search("自动铺草", "--out", "grass.json")
     assert read(folder / saved["saved"]) == page["example"]

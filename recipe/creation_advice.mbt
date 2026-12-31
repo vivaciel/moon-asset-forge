@@ -123,6 +123,83 @@ fn creation_advice(
     }
   }
   match word {
+    "街区规划"
+    | "地图规划"
+    | "区域设计"
+    | "建筑风格"
+    | "富人区"
+    | "穷人区"
+    | "建筑分区"
+    | "区域规划"
+    | "分区风格"
+    | "小区规划"
+    | "摆房子"
+    | "街区"
+    | "区域管理" =>
+      if book.contains("forge/field@1") && book.contains("forge/block@1") {
+        // Authored spaces, independent of the loading grid. Each batch can
+        // swap its prototype or density without re-authoring the others.
+        fn block(name : String, size : Json, color : Json) -> Json {
+          {
+            "id": name,
+            "source": "forge/block@1",
+            "params": { "size": size, "color": color },
+          }
+        }
+        fn place(name : String, parcel : String, n : Int32) -> Json {
+          {
+            "id": name,
+            "asset": name,
+            "space": parcel,
+            "rule": "forge/field@1",
+            "params": {
+              "rows": n,
+              "columns": n,
+              "turn": 0,
+              "jitter": 0,
+              "density": 1,
+              "minScale": 1,
+              "maxScale": 1,
+            },
+          }
+        }
+        examples["街区规划"] = {
+          "format": 1,
+          "seed": 320,
+          "zones": { "width": 96, "depth": 48, "rows": 1, "columns": 1 },
+          "land": {
+            "gap": 1,
+            "roads": [
+              { "id": "中央路", "points": [[48, 3], [48, 45]], "width": 4 },
+            ],
+          },
+          "spaces": [
+            { "id": "江湾", "width": 44, "depth": 48 },
+            { "id": "旧街", "position": [52, 0, 0], "width": 44, "depth": 48 },
+          ],
+          "assets": [
+            block("临江楼", [14, 32, 12], [156, 184, 201]),
+            block("街屋", [7, 11, 8], [185, 150, 123]),
+          ],
+          "scene": [
+            place("临江楼", "江湾", 2),
+            place("街屋", "旧街", 4),
+          ],
+        }
+        offer(
+          "街区规划",
+          "先在 spaces 命名地块，分批定楼型、疏密与外观。搜隔壁找空位，单栋用 moves 或 edits。用 Atlas 按区查风格，见 docs/atlas.md。",
+          ["world-plan", "草稿.json", "NEW"],
+        )
+      }
+    "隔壁" | "邻居" | "找空位" | "旁边放房子" | "楼间距" =>
+      offer(
+        "land.space",
+        "按现有主件占地向四边试位，gap 是净距（米）。指定 size 可试另一栋。只查不移动。起稿搜街区规划。",
+        [
+          "land", "PLAN", "--space", "{\"beside\":\"临江楼/r0c0\",\"gap\":2,\"size\":[4, 5]}",
+        ],
+      )
     "land.grass"
     | "草坪"
     | "铺草"
@@ -823,12 +900,14 @@ fn creation_advice(
       Some(String(id)) if examples.contains(id) => {
         out["example"] = examples[id]
         provide["草稿.json"] = "搜索时加 --out 草稿.json 就能保存 example"
-        provide["NEW"] = if id == "land.grass" {
+        provide["NEW"] = if id == "land.grass" || id == "街区规划" {
           "新目录。导出模型用 world-build NEW/world.json 模型目录 r0c0"
         } else {
           "新目录。改稿把 --preview 换成 --compare 旧目录"
         }
       }
+      Some(String("land.space")) =>
+        provide["PLAN"] = "原计划。将临江楼/r0c0 换成要参照的主槽键"
       Some(String("成组")) => {
         provide["@草稿.json"] = "带 @ 的源配方路径"
         provide["NEW.json"] = "新的组合配方"

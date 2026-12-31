@@ -50,16 +50,43 @@ def touches(a,b):
     return min(w,h)>=-1e-8 and max(w,h)>1e-8
 
 
-def annotations(doc, batches):
+def region_bounds(spaces):
+    # A rectangular Forge space starts at its local (0,0). A diagonal
+    # footprint cannot be represented by the Atlas rectangle predicate.
+    for s in spaces:
+        if (s.get("width",0)<=0 or s.get("depth",0)<=0 or s.get("yaw",0)%90
+                or s.get("pitch",0)%360 or s.get("roll",0)%360):
+            continue
+        x,_,z=s.get("position",[0,0,0])
+        dx,dz=s["width"]*s.get("scale",1),s["depth"]*s.get("scale",1)
+        for _ in range(int(s.get("yaw",0)%360)//90):
+            dx,dz=dz,-dx
+        yield s["id"],[min(x,x+dx),min(z,z+dz),max(x,x+dx),max(z,z+dz)]
+
+
+def annotations(doc, batches, spaces=()):
     if not isinstance(doc,dict) or set(doc)-{"purpose","status","regions","batches","issues"}:
         raise ValueError("notes: expected purpose, status, regions, batches or issues")
     regions={}
+    available=dict(region_bounds(spaces))
+    named=set()
     for region in doc.get("regions",[]):
-        name,rect=region["id"],region["rect"]
-        if (not isinstance(name,str) or not name or name in regions or len(rect)!=4 or
-                not all(math.isfinite(n) for n in rect) or rect[0]>=rect[2] or rect[1]>=rect[3]):
+        name=region["id"]
+        if "rect" not in region:
+            key=region.get("space",name)
+            if not isinstance(key,str) or key not in available:
+                raise ValueError(f"region {name}: expected an axis-aligned rectangular space {key} or explicit rect")
+            region=dict(region,space=key,rect=available[key])
+            named.add(key)
+        rect=region["rect"]
+        if (not isinstance(name,str) or not name or name in regions or not isinstance(rect,list) or len(rect)!=4 or
+                not all(type(n) in (int,float) and math.isfinite(n) for n in rect) or
+                rect[0]>=rect[2] or rect[1]>=rect[3]):
             raise ValueError("expected unique region and increasing finite rect")
         regions[name]=dict(region,purpose=region.get("purpose"),status=region.get("status"))
+    for name,rect in available.items():
+        if name not in regions and name not in named:
+            regions[name]=dict(id=name,space=name,rect=rect,purpose=None,status=None)
     for name,meta in doc.get("batches",{}).items():
         if name not in batches or not isinstance(meta,dict):
             raise ValueError("unknown batch or invalid notes: "+name)
@@ -154,12 +181,12 @@ def compile_index(base,source,notes,previous=None,work=None,reader=None):
     if topology["format"]!=1:
         raise ValueError("unsupported snapshot topology")
     zones,roads,batches=(topology[k] for k in ("zones","roads","batches"))
-    regions=annotations(notes,batches)
+    regions=annotations(notes,batches,plan.get("spaces",[]))
     for zone in zones.values():
         zone.update(count=0,batches=[])
     for name,batch in batches.items():
         meta=notes.get("batches",{}).get(name,{})
-        batch.update(purpose=meta.get("purpose"),status=meta.get("status"),tags=meta.get("tags",[]),
+        batch.update(purpose=meta.get("purpose"),status=meta.get("status"),tags=meta.get("tags",[]),style=meta.get("style"),
                      zones=[],count=0,edits=[])
     edits=defaultdict(list)
     for e in plan.get("edits",[]):
@@ -197,6 +224,8 @@ def compile_index(base,source,notes,previous=None,work=None,reader=None):
     tests=0
     by_batch=defaultdict(set)
     for name,region in regions.items():
+        occupied=set()
+        region["roots"]=0
         for zone in region["zones"]:
             for r in roots[zone].values():
                 tests+=1
@@ -205,8 +234,13 @@ def compile_index(base,source,notes,previous=None,work=None,reader=None):
                 x,_,z=r["world"]["position"]
                 if inside(region["rect"],x,z):
                     by_batch[r["batch"]].add(name)
-    for call in plan["scene"]:
+                    occupied.add(zone)
+                    region["roots"]+=1
+        # Local colour edits leave root positions and owners unchanged.
+        region["occupiedZones"]=sorted(occupied)
+    for i,call in enumerate(plan["scene"]):
         batch=batches[call["id"]]
+        batch.update(sceneIndex=i,space=call.get("space"),overrideFields=sorted(call.get("override",{})))
         batch["regions"]=sorted(by_batch[call["id"]])
         batch["units"]=[r["asset"] for r in call.get("mix",[call])]
     cache=base/"atlas"
@@ -317,8 +351,9 @@ class Atlas(Reads):
         if status and "statusZones" in catalog:
             selected.intersection_update(catalog["statusZones"].get(status,[]))
         if region:
-            rect=catalog["regions"][region]["rect"]
-            selected.intersection_update(catalog["regions"][region]["zones"])
+            area=catalog["regions"][region]
+            rect=area["rect"]
+            selected.intersection_update(area.get("occupiedZones",area["zones"]))
         if near:
             x,z,r=near
             if r<0 or not all(map(math.isfinite,near)):
@@ -587,6 +622,49 @@ def pack(index,dest,old=None):
         return dict(result,**brief({k:report[k] for k in ("rebuilt","reused","removed")}))
 
 
+def region_overview(index,name,offset,limit):
+    catalog=index.get("catalog")
+    areas=catalog["regions"]
+    if not name:
+        # The directory answers "which district?" without loading a layout.
+        items=(dict(id=k,style=r.get("style"),purpose=r.get("purpose"),status=r.get("status"),
+                    roots=r.get("roots")) for k,r in areas.items())
+        return dict(regions=page(items,offset,limit))
+    if name not in areas:
+        raise ValueError("unknown region "+name+", list with overview INDEX --region")
+    # Draft edits live in the individual shards. Reuse the exact same
+    # membership predicate and updated rows as query, even on older indices.
+    assets=defaultdict(Counter)
+    edits,protected=Counter(),Counter()
+    for row in index.query(region=name):
+        key=row["batch"]
+        assets[key][row["asset"]]+=1
+        edits[key]+=len(row["edits"])
+        protected[key]+=int(row["protected"])
+    shared=[]
+    rows=[]
+    for key in sorted(assets):
+        batch=catalog["batches"][key]
+        counts=assets[key]
+        count=sum(counts.values())
+        outside=batch["count"]-count
+        if outside:
+            shared.append(key)
+        places=[k for k in batch.get("regions",[]) if k!=name]
+        item=dict(id=key,roots=count,outsideRoots=outside,
+                  edits=edits[key],protectedRoots=protected[key],follow=batch["follow"],
+                  space=batch.get("space"),style=batch.get("style"),rule=batch["rule"])
+        item.update(brief(dict(assets=[dict(id=k,roots=n) for k,n in counts.most_common()],
+                               otherRegions=places,overrideFields=batch.get("overrideFields",[]))))
+        if "sceneIndex" in batch:
+            item["override"]=f'scene[{batch["sceneIndex"]}].override'
+        rows.append(item)
+    return dict(region=name,details=brief(areas[name]),roots=sum(row["roots"] for row in rows),
+                edits=sum(edits.values()),protectedRoots=sum(protected.values()),
+                batches=page(rows,offset,limit),**brief(dict(sharedBatches=shared)),
+                plan=str(index.base/"plan.json"),next=["query",str(index.base),"--region",name])
+
+
 def overview(index,args):
     result=index.get("overview").copy()
     if isinstance(result["issues"],list):
@@ -594,6 +672,8 @@ def overview(index,args):
     for kind in ("region","zone","road","batch"):
         key=getattr(args,kind)
         if key is not None:
+            if kind=="region":
+                return region_overview(index,key,args.offset,args.limit)
             catalog=index.get("catalog")
             row=catalog["batches" if kind=="batch" else kind+"s"][key]
             result={kind:key,"details":brief(row)}
@@ -604,7 +684,7 @@ def overview(index,args):
                 result["zoneScope"]="road bounding rectangle"
                 result["contactsScope"]="touching paved cells, navigation unknown"
             return result
-    result["next"]="query INDEX --near X Z R | overview INDEX --region ID | impact INDEX --road ID"
+    result["next"]="query INDEX --near X Z R | overview INDEX --region [ID] | impact INDEX --road ID"
     if result.get("draftRounds"):
         result["next"]="diff ANCESTOR INDEX --local | verify INDEX FULL"
     return result
@@ -840,7 +920,8 @@ def main():
         sub.add_argument("folder",type=Path)
         if op=="overview":
             group=sub.add_mutually_exclusive_group()
-            for key in ("region","batch","road","zone"):
+            group.add_argument("--region",nargs="?",const="",help="list regions, or inspect batches in a given region")
+            for key in ("batch","road","zone"):
                 group.add_argument("--"+key)
         if op in ("impact","diff","update"):
             group=sub.add_mutually_exclusive_group(required=op=="impact")
@@ -869,12 +950,14 @@ def main():
             group=sub.add_mutually_exclusive_group()
             group.add_argument("--id")
             group.add_argument("--under")
-        if op=="query":
+        if op in ("query","overview"):
             sub.add_argument("--offset",type=int,default=0)
             sub.add_argument("--limit",type=int,default=3)
         if op=="check":
             sub.add_argument("--config",type=Path)
     a=p.parse_args()
+    if a.cmd in ("query","overview") and (not 1<=a.limit<=100 or a.offset<0):
+        raise ValueError("expected limit 1..100 and nonnegative offset")
     start=time.perf_counter()
     if a.cmd=="index":
         with staging(a.dest) as base:
@@ -893,8 +976,6 @@ def main():
         elif a.cmd=="overview":
             result=overview(index,a)
         elif a.cmd=="query":
-            if not 1<=a.limit<=100 or a.offset<0:
-                raise ValueError("expected limit 1..100 and nonnegative offset")
             result=page(hits(index,filters),a.offset,a.limit)
         elif a.cmd=="verify":
             result=verify(index,a.dest)
