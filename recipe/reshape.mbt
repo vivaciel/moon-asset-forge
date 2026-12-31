@@ -46,7 +46,8 @@ pub fn Scene::reshape(
       .all(k => {
         if mounted {
           [
-            "at", "orient", "offset", "lift", "pin", "yaw", "pitch", "roll", "scale",
+            "at", "face", "orient", "offset", "lift", "pin", "yaw", "pitch", "roll",
+            "scale",
           ].contains(k)
         } else {
           ["position", "yaw", "pitch", "roll", "scale", "fit"].contains(k)

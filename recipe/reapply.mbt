@@ -67,6 +67,9 @@ pub fn reapply_parts(
     if back_of(raw) is Some(front) {
       link["back"] = Json::string(front)
     }
+    if part.contains("mount") && part.get("face") is Some(face) {
+      link["face"] = face
+    }
     for k in ["source", "asset", "ref", "mount", "at", "path"] {
       if fields.get(k) is Some(String(_) as v) {
         link[k] = v
@@ -272,8 +275,8 @@ fn Scene::replay_issue(
         let guide = a.get_or_default("guide", "").stringify()
         for
           field in [
-            "guide", "at", "hostSeed", "hostPose", "pin", "offset", "lift", "orient",
-            "adjust", "asset", "source", "align", "batch", "fit",
+            "guide", "face", "at", "hostSeed", "hostPose", "pin", "offset", "lift",
+            "orient", "adjust", "asset", "source", "align", "batch", "fit",
           ] {
           if a.get(field) != b.get(field) {
             return "挂点 " +

@@ -457,7 +457,7 @@ pub fn recipe_source(input : Json) -> Json raise {
     // lift and stations can also be shape fields. Only take them as
     // placement options when the author explicitly chose a host.
     if fields.contains("mount") {
-      for key in ["mount", "orient", "offset", "lift", "stations"] {
+      for key in ["mount", "face", "orient", "offset", "lift", "stations"] {
         if fields.get(key) is Some(v) {
           call[key] = v
           fields.remove(key)
@@ -705,7 +705,7 @@ fn Scene::edit_drawing(
       )
     }
     if item.contains("mount") &&
-      ["at", "orient", "offset", "lift", "pin"].contains(key) {
+      ["at", "face", "orient", "offset", "lift", "pin"].contains(key) {
       part[key] = value
     } else if nested.contains(key) {
       nested[key] = value

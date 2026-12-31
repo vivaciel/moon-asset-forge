@@ -422,11 +422,12 @@ fn creation_advice(
       draw(
         "弯管",
         "forge/sweep@1",
-        "path 画中心线，diameter 是管外径，bend 是弯头中心线半径，单位为米。去掉 bend 留折角。两端可接 弯管.start 和 弯管.end。",
+        "path 画中心线，diameter 是管外径，bend 是弯头中心线半径，单位为米。smoothNormals 平滑管壁反光，去掉 bend 留折角。两端可接 弯管.start 和 弯管.end。",
         {
           "path": [[0, 0], [0, 0.4], [2, 0.4], [2, 0]],
           "diameter": 0.14,
           "bend": 0.18,
+          "smoothNormals": true,
           "color": "#AAB6BE",
         },
       )
@@ -585,6 +586,28 @@ fn creation_advice(
               "pin": "top",
               "stations": { "count": 7, "from": 0.06, "to": 0.94 },
               "color": "#ED994A",
+            },
+          },
+        )
+      }
+    "贴面排布" | "面板细节" | "近景细节" =>
+      if book.contains("forge/block@1") {
+        drawing(
+          "贴面排布",
+          "face 选盒体的 front、back、left、right、top 或 bottom。饰片 size 填 [面宽,凸起,面高]，count 填 [列,行]。只贴一片把 stations 换成 \"at\":[0.5,0.5]。",
+          {
+            "壳": { "size": [1.6, 1.2, 1.2], "color": "#394859" },
+            "饰片": {
+              "size": [0.24, 0.04, 0.22],
+              "mount": "壳",
+              "face": "front",
+              "orient": "surface",
+              "stations": {
+                "count": [4, 3],
+                "from": [0.125, 0.2],
+                "to": [0.875, 0.8],
+              },
+              "color": "#9DB3C0",
             },
           },
         )

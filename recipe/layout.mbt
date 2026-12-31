@@ -91,7 +91,7 @@ fn read_child(
     item,
     path,
     if raw.contains("mount") {
-      "id asset mount at stations offset lift pin orient yaw pitch roll scale override seed"
+      "id asset mount face at stations offset lift pin orient yaw pitch roll scale override seed"
     } else if has_rule {
       common + " rule params width depth space reserve mix"
     } else if has_slots {

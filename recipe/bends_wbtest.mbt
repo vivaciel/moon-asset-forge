@@ -144,6 +144,12 @@ test "pipe and duct search examples build and a project of the same name still w
     let input = result["example"]
     let scene = build(input, book)
     assert_true(scene.mesh().faces.length() > 0)
+    if word != "风道" {
+      assert_eq(
+        scene.siblings["弯管"].config.get("smoothNormals"),
+        Some(true),
+      )
+    }
     if word == "风道" {
       let parts = params(obj(input, "doc", ""), "parts", "doc")
       parts["风箱"] = {

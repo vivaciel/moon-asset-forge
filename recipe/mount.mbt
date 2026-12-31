@@ -5,13 +5,14 @@ priv enum MountAt {
 }
 
 ///|
-fn read_mount_at(value : Json, path : String) -> MountAt raise {
+fn read_mount_at(value : Json, path : String, face : Bool) -> MountAt raise {
   match value {
     Array([u, v]) =>
       UV(
         @forge.number(u, path + "[0]", 0, 1),
         @forge.number(v, path + "[1]", 0, 1),
       )
+    _ if face => raise @forge.Invalid(path + ": 指定 face 时请用 [u,v]")
     Array(_) => raise @forge.Invalid(path + ": expected [u,v]")
     _ => Along(@forge.number(value, path, 0, 1))
   }
@@ -147,8 +148,9 @@ fn MountPoints::point(
 
 ///|
 fn read_mount_points(m : Obj, path : String) -> MountPoints raise {
+  let face = m.contains("face")
   guard m.get("stations") is Some(spec) else {
-    let at = read_mount_at(value(m, "at"), path + ".at")
+    let at = read_mount_at(value(m, "at"), path + ".at", face)
     return Single(at, read_mount_adjust(m, path, at is UV(_, _)))
   }
   let field = path + ".stations"
@@ -176,7 +178,7 @@ fn read_mount_points(m : Obj, path : String) -> MountPoints raise {
         raise @forge.Invalid(loc + ".key: duplicate station " + key)
       }
       names[key] = true
-      let at = read_mount_at(value(item, "at"), loc + ".at")
+      let at = read_mount_at(value(item, "at"), loc + ".at", face)
       if i > 0 && (at is UV(_, _)) != (out[0].1 is UV(_, _)) {
         raise @forge.Invalid(loc + ".at: cannot mix path and surface stations")
       }
@@ -212,6 +214,11 @@ fn read_mount_points(m : Obj, path : String) -> MountPoints raise {
     }
     return Grid(u, v, read_mount_adjust(m, path, true))
   }
+  if face {
+    raise @forge.Invalid(
+      field + ".count: 指定 face 时请用 [列数,行数]",
+    )
+  }
   Uniform(
     read_mount_axis(
       count,
@@ -226,6 +233,7 @@ fn read_mount_points(m : Obj, path : String) -> MountPoints raise {
 ///|
 priv struct Mount {
   guide : String
+  face : String?
   points : MountPoints
   pin_top : Bool
 }
@@ -236,11 +244,47 @@ fn read_mount(m : Obj, path : String) -> Mount raise {
   if guide.contains("/") || guide == identifier(m, path) {
     raise @forge.Invalid(path + ".mount: expected a different sibling")
   }
+  let face = match m.get("face") {
+    None => None
+    Some(String("front" | "back" | "left" | "right" | "top" | "bottom" as name)) =>
+      Some(name)
+    _ =>
+      raise @forge.Invalid(
+        path + ".face: 请用 front、back、left、right、top 或 bottom",
+      )
+  }
   let points = read_mount_points(m, path)
   if m.contains("pin") && m.get("pin") != Some("top") {
     raise @forge.Invalid(path + ".pin: expected top or omit for anchor")
   }
-  { guide, points, pin_top: m.contains("pin"), }
+  { guide, face, points, pin_top: m.contains("pin"), }
+}
+
+///|
+/// Use the same bottom-centred anchor as face contacts. The two tangents
+/// span the declared face, so dv × du is its outward normal.
+fn mount_box_face(n : Node, face : String) -> @forge.Surface raise {
+  guard n.bounds.size is Some(s) else {
+    raise @forge.Invalid(
+      n.id + ": face 需要宿主声明完整的盒状占地 size",
+    )
+  }
+  let center = contact_point(n.bounds, face, n.id).0
+  let x = @forge.vec(s.x, 0, 0)
+  let z = @forge.vec(0, 0, s.z)
+  let down = @forge.vec(0, -s.y, 0)
+  let (du, dv) = match face {
+    "front" => (x, down)
+    "back" => (x.times(-1), down)
+    "left" => (z, down)
+    "right" => (z.times(-1), down)
+    "top" => (x, z)
+    _ => (x, z.times(-1))
+  }
+  @forge.Surface::new(
+    (u, v) => center.plus(du.times(u - 0.5)).plus(dv.times(v - 0.5)),
+    tangents=(_, _) => (du, dv),
+  )
 }
 
 ///|
@@ -274,7 +318,10 @@ fn Scene::mount_host(
     Some(n) => n.id + "/" + mount.guide
   }
   if self.siblings.get(key) is Some(n) {
-    let surface = self.node_surface(n)
+    let surface = match mount.face {
+      Some(face) => Some(mount_box_face(n, face))
+      None => self.node_surface(n)
+    }
     if surface is Some(_) &&
       parent is Some(group) &&
       !fits_replacement(n.pose, n, group.bounds) {
@@ -347,6 +394,9 @@ fn Scene::mount_pose(
   }
   if self.batches.get(id) is Some(batch) {
     binding["batch"] = Json::string(batch)
+  }
+  if mount.face is Some(face) {
+    binding["face"] = Json::string(face)
   }
   if mount.pin_top {
     binding["pin"] = "top"

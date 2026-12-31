@@ -445,6 +445,25 @@ fn turn_section(
 }
 
 ///|
+/// diameter expands into a regular 32-gon. Test the actual scaled profiles
+/// so a frozen recipe works too. Radial normals are wrong on a taper.
+fn pipe_profile(scaled : Array[Array[@forge.Vec]]) -> Bool {
+  let ring = scaled[0]
+  if ring.length() != 32 || scaled.any(a => a != ring) {
+    return false
+  }
+  let r2 = sweep_dot(ring[0], ring[0])
+  let step = sweep_dot(ring[0], ring[1])
+  for i, q in ring {
+    if (sweep_dot(q, q) - r2).abs() > r2 * 1.0e-9 ||
+      (sweep_dot(q, ring[(i + 1) % ring.length()]) - step).abs() > r2 * 1.0e-9 {
+      return false
+    }
+  }
+  true
+}
+
+///|
 fn sweep_guide(p : @forge.Params, auto_up~ : Bool = false) -> Sweep raise {
   let shapes = sections(p["profiles"], "profiles")
   let levels = stations(p["stations"], "stations")
@@ -469,6 +488,18 @@ fn sweep_guide(p : @forge.Params, auto_up~ : Bool = false) -> Sweep raise {
   let samples = sampled_path(p, levels, n)
   let last = samples.length() - 1
   let looped = samples[0].0 == samples[last].0
+  if p.get("smoothNormals") is Some(True) {
+    guard pipe_profile(scaled) else {
+      raise @forge.Invalid(
+        "smoothNormals 仅支持等径圆管，请用 diameter 或关闭该选项",
+      )
+    }
+    if !looped && edges.contains("face") {
+      raise @forge.Invalid(
+        "smoothNormals 请为管壁另取 bands 名称，face 留给端盖",
+      )
+    }
+  }
   if looped && scaled[0] != scaled[scaled.length() - 1] {
     raise @forge.Invalid(
       "stations[0] 与 stations[\{levels.length() - 1}] 的缩放后截面不一致，闭合路径的首尾线宽和形状必须相同",
@@ -575,6 +606,50 @@ fn sweep_guide(p : @forge.Params, auto_up~ : Bool = false) -> Sweep raise {
 }
 
 ///|
+fn Sweep::on_band(self : Sweep, j : Int32, key : String) -> Bool {
+  let n = self.edges.length()
+  self.edges[j] == key || self.edges[(j + n - 1) % n] == key
+}
+
+///|
+/// Build the lookup only when the packer requests a normal. The callback
+/// gets a local position, not a vertex index. Keep each bend's own frame
+/// even where the guide passes close to another span.
+fn Sweep::pipe_shading(
+  self : Sweep,
+  region : String,
+) -> (@forge.Vec) -> @forge.Vec raise {
+  let normals : Map[(Double, Double, Double), @forge.Vec] = Map([])
+  fn shade(point : @forge.Vec) -> @forge.Vec raise {
+    if normals.is_empty() {
+      for frame in self.frames {
+        for j, q in frame.section() {
+          if !self.on_band(j, region) {
+            continue
+          }
+          let p = frame.point(q).plus(self.origin.times(-1))
+          let key = (p.x, p.y, p.z)
+          let radial = frame.u.times(q.x).plus(frame.v.times(q.y)).unit()
+          if normals.get(key) is Some(old) &&
+            sweep_dot(old, radial) < 1 - 1.0e-9 {
+            normals.clear()
+            raise @forge.Invalid(
+              "smoothNormals 管壁顶点重叠，请检查路径或关闭该选项",
+            )
+          }
+          normals[key] = radial
+        }
+      }
+    }
+    guard normals.get((point.x, point.y, point.z)) is Some(n) else {
+      raise @forge.Invalid("smoothNormals 需要管壁上的网格顶点")
+    }
+    n
+  }
+  shade
+}
+
+///|
 fn Sweep::mesh(
   self : Sweep,
   color : @forge.Vec,
@@ -593,10 +668,7 @@ fn Sweep::mesh(
       first
     } else {
       Array::makei(n, j => {
-        if !cap &&
-          region is Some(key) &&
-          self.edges[j] != key &&
-          self.edges[(j + n - 1) % n] != key {
+        if !cap && region is Some(key) && !self.on_band(j, key) {
           -1
         } else {
           mesh.vertex(
@@ -643,12 +715,19 @@ fn sweep_band(c : @forge.Call, p : @forge.Params) -> @forge.Part raise {
   }
   let g = sweep_guide(p)
   let color = @forge.color(p, "color")
+  let normal = if p.get("smoothNormals") is Some(True) &&
+    (g.looped || region != "face") {
+    Some(g.pipe_shading(region))
+  } else {
+    None
+  }
   fn socket(i : Int32) -> @forge.Transform {
     @forge.transform(g.frames[i].p.plus(g.origin.times(-1)))
   }
   c
   .part(
     g.bounds,
+    normal?,
     sockets={ "start": socket(0), "end": socket(g.frames.length() - 1) },
     draw=() => g.mesh(color, Some(region)),
     guide=fraction => g.frame(fraction),
@@ -663,8 +742,9 @@ fn swept(c : @forge.Call, p : @forge.Params) -> @forge.Part raise {
     let args = p.copy()
     args["region"] = Json::string(key)
     let child = c.make(key, "forge/sweep-band@1", args~)
-    for field, expected in args {
-      if field != "color" && child.config.get(field) != Some(expected) {
+    // A child patch can also introduce an optional field the parent omitted.
+    for field, actual in child.config {
+      if field != "color" && args.get(field) != Some(actual) {
         raise @forge.Invalid(
           child.path +
           ": edit " +
@@ -715,6 +795,11 @@ fn sweep_entry() -> @forge.Entry {
         Flag,
         false,
         "三次贝塞尔链需 3n+1 个控制点，steps 至少 2",
+      ),
+      "smoothNormals": @forge.field(
+        Flag,
+        null,
+        "等径圆管侧壁使用连续法线，端盖保留硬边。省略或 false 保留分面",
       ),
       "steps": @forge.field(
         Count(1, 256),

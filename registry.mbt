@@ -190,9 +190,9 @@ pub fn Entry::resolve(
   let result : Params = Map([])
   for key, v in self.fields {
     if !override_only {
-      // A count without a numeric default is optional. Keep it absent
-      // during replay, but still validate every explicitly supplied value.
-      if !(v.kind is Count(_, _) && v.fallback is Null) {
+      // Optional counts and flags stay absent during replay. Explicit
+      // values, including null, still pass through validation below.
+      if !(v.fallback is Null && (v.kind is Count(_, _) || v.kind is Flag)) {
         result[key] = v.fallback
       }
     }
