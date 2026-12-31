@@ -293,7 +293,7 @@ out/viewer/bin/python scripts/preview.py out/scene.obj
 
 - **同一套命令**　打包脚本编译现有 MoonBit CLI 的 JS 目标。检索和建模仍调用原来的 `Project`、`discover_short` 和 `build`。只有打包版提供 GitHub 数据读取与 Node 静帧。原生版和普通 MoonBit 构建保持原有本地数据边界。
 - **数据**　目录覆盖 project、examples 下一级及 forge.index.json 登记的配方、scenes、shelf、styles 和 art。包内存检索字段和依赖关系，另带 `styles/` 下不超过 512 字节的参数卡，含兼容六版树的秋色卡。三种基础光影仍随 CLI 分发。文字浏览与检索不联网。看缩略图或选用版本化 ID、场景和画风时，按需获取该文件及使用的依赖。远端数据以 JSON 文件为单位，文件内部可能含多个素材。不会拉取整个仓库、执行下载的代码或发送配方和关键词。
-- **浏览**　空目录只解压脚本，运行 `node forge.mjs search` 与 `node forge.mjs search 随便看看`，应无缓存目录。再运行 `node forge.mjs search 自然植被 --preview`，只取松树所在的 `examples/vegetation.json`。确认 `preview` 指向的 PNG 有三格，顺序见 `leftToRight`。断网重跑应得到同图。另取空目录首次离线看图只出内置树和草，松树注明 `skipped`。
+- **浏览**　空目录只解压脚本，运行 `node forge.mjs search` 与 `node forge.mjs search 随便看看`，应无缓存目录。再运行 `node forge.mjs search 自然植被 --preview`，首次离线也能看到树、草地和岩石。确认 `preview` 指向的 PNG 有三格，顺序见 `leftToRight`。用 `node forge.mjs search 铺满草地 --out 草坪.json --preview` 验证能直接保存计划并生成静帧。
 - **复用**　同名本地文件和同命名空间同版本的本地定义优先。首次取用需要允许访问 `raw.githubusercontent.com`。缓存放在当前工作目录下的 `.forge-cache/`，按 SHA-256 校验，损坏时会报错。设 `FORGE_OFFLINE=1` 可以禁用下载。跨目录传稿可带上缓存，或先用 `freeze` 展开引用。画风、灯光、机位随 `preview.json` 保存，用 `--like` 或 `--compare` 可离线沿用。
 - **边界**　自动取用面向首次搜索、起稿、拼入、构建、定位、换色和收录件复用。复杂世界、多区工作流和交互预览请用完整项目。Node 静帧读取 Forge 带顶点色的三角形 OBJ，每模型上限 128 MiB、50 万顶点、100 万三角形。采用与原生版相同的正交取景和配色规则，采样、纹理和浮点末位有差异。只有从配方直接出图才报告遮挡，已有 OBJ 不猜实例 ID。
 - **更新**　数据锁定在 [GitHub 提交 881d66c](https://github.com/vivaciel/moon-asset-forge/tree/881d66ccd01c0d6785fb671f166f388a394f9980)。更新目录时先核对目标提交的资源和实际可下载内容，再同步调整 `scripts/portable/build.py` 的版本和摘要。测试脚本用本地文件模拟下载并检查请求清单、校验、断网及本地覆盖。发布前还应在空目录实际取用一套配方与画风。

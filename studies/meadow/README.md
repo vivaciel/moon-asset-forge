@@ -1,6 +1,6 @@
 # 日光林缘
 
-想拿一份能改的树、草地或岩石，直接在本地打出的轻量版里运行 `node forge.mjs search 自然植被 --preview`。看中树就用 `node forge.mjs search 树 --out 树.json --preview`。配方留着改形，OBJ 带顶点色。
+想拿一份能改的树、草地或岩石，[下载轻量版](../../README.md)后运行 `node forge.mjs search 自然植被 --preview`。看中树就用 `node forge.mjs search 树 --out 树.json --preview`。配方留着改形，OBJ 带顶点色。
 
 | 搜索 | 默认生成器 | 可以直接改的资产参数 |
 | --- | --- | --- |

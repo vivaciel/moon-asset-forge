@@ -2,7 +2,7 @@
 
 给 **Coding Agent 和游戏开发者** 用的 MoonBit 三维建造库与命令行工具。用 JSON 写下部件、摆放规则和种子，生成带顶点色的 OBJ 与可查询的实例布局。从几笔轮廓起形，也可以复用一棵树铺出林地，再按 ID 单独修改。粗模有了就能[在同一机位试画风](#用同一份模型试画风)，把对照图发给人选。
 
-**[下载轻量试用包 ZIP](https://github.com/vivaciel/moon-asset-forge/releases/download/portable-20261231-4/MoonAssetForge-portable.zip)** · [只下载 forge.mjs](https://github.com/vivaciel/moon-asset-forge/releases/download/portable-20261231-4/forge.mjs) · [发布说明与校验值](https://github.com/vivaciel/moon-asset-forge/releases/tag/portable-20261231-4)
+**[下载轻量试用包 ZIP](https://github.com/vivaciel/moon-asset-forge/releases/download/portable-20261231-5/MoonAssetForge-portable.zip)** · [只下载 forge.mjs](https://github.com/vivaciel/moon-asset-forge/releases/download/portable-20261231-5/forge.mjs) · [发布说明与校验值](https://github.com/vivaciel/moon-asset-forge/releases/tag/portable-20261231-5)
 
 轻量版只需 Node.js 22 或更新版本。在 `forge.mjs` 所在目录用 `node forge.mjs search` 随手逛逛。也可以直接描述场景，选感兴趣的一项继续。
 
@@ -14,7 +14,7 @@ node forge.mjs build 窗 试色 --compare 窗 --art mini@1
 
 打开 `试色/preview.png`，左边原稿，右边彩绘微缩。选中右图后，改稿时加 `--like 试色` 沿用机位和画法。七张新画风卡随 GitHub 轻量版和 main 提供，Mooncakes 稳定版仍为 [0.2.2](https://github.com/vivaciel/moon-asset-forge/releases/tag/v0.2.2)。
 
-本地从源码打出的轻量包可用 `node forge.mjs search 自然植被 --preview` 离线挑树、草地和岩石。搜 [`铺满草地`](docs/land.md#只画草地范围) 或 `沿路种树`，加 `--out 草稿.json --preview` 看图。交互稿换材质也保留风动和远近细节。[复制同形资产，单独换细节、材质或画风](studies/meadow/README.md#只借一层)。
+下载轻量包后，用 `node forge.mjs search 自然植被 --preview` 离线挑树、草地和岩石。搜 [`铺满草地`](docs/land.md#只画草地范围) 或 `沿路种树`，加 `--out 草稿.json --preview` 看图。在完整项目的交互稿里，树草换材质也保留风动和远近细节。[复制同形资产，单独换细节、材质或画风](studies/meadow/README.md#只借一层)。
 
 内置造型可离线使用，素材和画风按需下载。共用轮廓搜 `包边`，正反面搜 `双面`，重生成后搜 `保留精修`。[轻量包用法](scripts/portable/README.md) · [本地打包与验证](#验证)
 
