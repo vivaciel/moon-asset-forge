@@ -4,6 +4,7 @@ test "foliage, grass and boulders: seeded shape, stable footprint and independen
   for
     (id, paint) in [
       ("forge/tree@1.2.0", "crownColor"),
+      ("forge/tree@1.3.0", "crownColor"),
       ("forge/grass@1.1.0", "color"),
       ("forge/rock@1", "color"),
     ] {
@@ -74,6 +75,35 @@ test "foliage, grass and boulders: seeded shape, stable footprint and independen
       err => raise err
     }
     assert_true(rejected)
+  }
+}
+
+///|
+test "canopy upgrade keeps the planting contract and trims the close mesh" {
+  let book = @library.catalog()
+  let old = @forge.lookup(book, "forge/tree@1.2.0", "tree")
+  let next = @forge.lookup(book, "forge/tree@1.3.0", "tree")
+  guard old.algorithm is Generator(before, legacy) else {
+    raise @forge.Invalid("old tree")
+  }
+  guard next.algorithm is Generator(after, layered) else {
+    raise @forge.Invalid("new tree")
+  }
+  let params : @forge.Params = {
+    "height": 5,
+    "radius": 3.05,
+    "taper": 0.23,
+    "detail": 0.94,
+  }
+  let a = old.resolve(params, "old")
+  let b = next.resolve(params, "new")
+  assert_eq(before(a).anchor, after(b).anchor)
+  assert_eq(before(a).radius, after(b).radius)
+  assert_eq(before(a).cylinder_height, after(b).cylinder_height)
+  for seed in [27, 811, 5221] {
+    assert_true(
+      layered(b, seed).faces.length() < legacy(a, seed).faces.length(),
+    )
   }
 }
 

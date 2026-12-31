@@ -186,7 +186,7 @@ function portableHost({revision, entries}) {
       const {kind,next,id} = hit;
       const profile = kind === 'art' || kind === 'render';
       const flags = profile ? ['--' + kind + '=' + next[2]] : [];
-      if (id==='forge/tree@1.2.0') flags.push('--eye','0.22','0.11','1');
+      if (id==='forge/tree@1.2.0'||id==='forge/tree@1.3.0') flags.push('--eye','0.22','0.11','1');
       if (id==='forge/grass@1.1.0') flags.push('--eye','0.4','0.28','1');
       const request = profile ? ['build','-', '--'+kind, next[2]] :
         kind === 'scene' ? ['show','@'+next[2]] :

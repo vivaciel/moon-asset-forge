@@ -624,7 +624,7 @@ fn export_scene(
       }) &&
       scene.asset_table() is [Object(a)] {
       match a.get("source") {
-        Some("forge/tree@1.2.0") =>
+        Some("forge/tree@1.2.0" | "forge/tree@1.3.0") =>
           request.flags.append(["--eye", "0.22", "0.11", "1"])
         Some("forge/grass@1.1.0") =>
           request.flags.append(["--eye", "0.4", "0.28", "1"])

@@ -28,13 +28,13 @@ def discovery(d):
     for keyword in entry["provide"]["关键词"].replace(" 或 ", "、").split("、"):
         assert search(keyword, cwd=d)["hits"], keyword
     trees = first("树", "林地", cwd=d)
-    assert trees[-1] == "forge/tree@1.2.0"
+    assert trees[-1] == "forge/tree@1.3.0"
     save(d / "trees.json", call(*trees, cwd=d))
     assert call("build", "trees.json", "trees", cwd=d)["instances"] == 6
     saved = first("forge/tree@1.0.0 林地", cwd=d)
     save(d / "saved.json", call(*saved, cwd=d))
     assert call("build", "saved.json", "saved", cwd=d)["instances"] == 41
-    assert first("树", "种子") == ["show", "forge/tree@1.2.0", "--example"]
+    assert first("树", "种子") == ["show", "forge/tree@1.3.0", "--example"]
     assert first("沿路 等距") == ["show", "studio/along@1", "--example"]
     assert first("给树林换个颜色") == ["style", "autumn@1"]
     assert first("海蓝坐垫 餐椅") == ["shelf", "sea-seat@1"]

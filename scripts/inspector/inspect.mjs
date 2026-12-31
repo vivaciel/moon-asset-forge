@@ -31,7 +31,7 @@ const matrix = row => new T.Matrix4().compose(v(...row.position),new T.Quaternio
 // </forge:init>
 const prototypes = new Map(), buckets = new Map(), materials = new Map(), unresolved = new Map();
 // <forge:batches>
-const nature=new Map([['forge/tree@1.2.0','canopy'],['forge/grass@1.1.0','grass'],
+const nature=new Map([['forge/tree@1.2.0','canopy'],['forge/tree@1.3.0','foliage'],['forge/grass@1.1.0','grass'],
   ['forge/rock@1','rock']]);
 if(daylight) nature.set('forge/terrain@1','ground');
 const bounds = new T.Box3();
@@ -69,8 +69,68 @@ for(const pack of packs){
   }
 }
 const srgb = ([r,g,b])=>new T.Color().setRGB(r,g,b,T.SRGBColorSpace);
+// Find connected surfaces after welding the pack's split normals. For the
+// 1.3 generator only: branches have <=24 positions, a leaf pair has 6,
+// each crown has >=42. The one larger stem reaches the root. Shape and
+// colour are independent, so the same pass works for autumn and stylised trees.
+function crownAnchors(joins,indices,height){
+  const parent=Int32Array.from({length:height.count},(_,i)=>i);
+  function root(i){
+    while(parent[i]!==i){parent[i]=parent[parent[i]];i=parent[i]}
+    return i;
+  }
+  for(const ids of joins.values())for(const i of ids)parent[i]=ids[0];
+  for(let i=0;i<indices.length;i+=3){
+    const a=root(indices[i]);
+    parent[root(indices[i+1])]=a;
+    parent[root(indices[i+2])]=a;
+  }
+  const sizes=new Int32Array(height.count);
+  const rooted=new Set();
+  for(const [i] of joins.values()){
+    sizes[root(i)]++;
+    if(height.getX(i)<.25)rooted.add(root(i));
+  }
+  const anchors=[];
+  for(const ids of joins.values()){
+    const i=ids[0],count=sizes[root(i)];
+    if(count>=42&&!rooted.has(root(i)))anchors.push(i);
+    else if(count!==6)for(const j of ids)height.setX(j,0);
+  }
+  return anchors;
+}
+// Little edge strokes follow the smooth canopy vertices. All four corners
+// start at their anchor, so picking and shadow maps still use the real tree.
+function leafEdges(mesh,anchors){
+  const parts=mesh.attributes;
+  const start=parts.position.count;
+  const radius=Math.min(...mesh.boundingBox.getSize(v()).toArray())*.046;
+  const corners=new Float32Array((start+4*anchors.length)*3);
+  const faces=Array.from(mesh.index.array);
+  for(const [key,attr] of Object.entries(parts)){
+    const width=attr.itemSize;
+    const data=new Float32Array((start+4*anchors.length)*width);
+    data.set(attr.array);
+    let offset=start*width;
+    for(const id of anchors){
+      for(let i=0;i<4;i++){
+        data.set(attr.array.subarray(id*width,(id+1)*width),offset);
+        offset+=width;
+      }
+    }
+    mesh.setAttribute(key,new T.BufferAttribute(data,width));
+  }
+  for(let i=0;i<anchors.length;i++){
+    const j=start+4*i;
+    corners.set([-1,-1,radius,1,-1,radius,1,1,radius,-1,1,radius],3*j);
+    faces.push(j,j+1,j+2,j,j+2,j+3);
+  }
+  mesh.userData.solidCount=mesh.index.count;
+  mesh.setIndex(faces);
+  mesh.setAttribute('brush',new T.BufferAttribute(corners,3));
+}
 function geometry(key,kind){
-  const variant=['ground','canopy','rock'].includes(kind) ? kind+'/'+key : key;
+  const variant=['ground','canopy','foliage','rock'].includes(kind) ? kind+'/'+key : key;
   if(prototypes.has(variant))return prototypes.get(variant);
   const {positions,normals,colors,indices}=sources[key];
   const m = new T.BufferGeometry();
@@ -85,19 +145,22 @@ function geometry(key,kind){
   m.computeBoundingBox();
   // Flat-shaded pack triangles duplicate shared corners. Rejoin their
   // normals for the leafy masses, and blend colour at turf/path boundaries.
+  let anchors;
   if(variant!==key){
     const joins=new Map(), xyz=m.attributes.position;
-    const leaves=kind==='canopy', stone=kind==='rock';
+    const leaves=kind==='canopy'||kind==='foliage', stone=kind==='rock';
     const height=new T.BufferAttribute(new Float32Array(xyz.count),1);
     for(let i=0;i<xyz.count;i++){
       height.setX(i,xyz.getY(i)/Math.max(.0001,m.boundingBox.max.y));
-      if(leaves && height.getX(i)<.36)continue;
+      if(kind==='canopy' && height.getX(i)<.36)continue;
       const at=xyz.getX(i)+','+xyz.getY(i)+','+xyz.getZ(i);
       if(!joins.has(at))joins.set(at,[]);
       joins.get(at).push(i);
     }
+    if(kind==='foliage')anchors=crownAnchors(joins,indices,height);
     const avg=v(),temp=v(),values=leaves||stone?m.attributes.normal:rgb;
     for(const ids of joins.values()){
+      if(kind==='foliage'&&height.getX(ids[0])===0)continue;
       if(ids.length<2)continue;
       avg.set(0,0,0);
       for(const i of ids)avg.add(temp.fromBufferAttribute(values,i));
@@ -111,12 +174,17 @@ function geometry(key,kind){
   }
   m.setAttribute('color',rgb);
   m.setIndex(indices);
+  if(anchors)leafEdges(m,anchors);
   prototypes.set(variant,m);
   return m;
 }
 // Optional material finishes. The caller selects by material key, not asset or scene.
 function finish(material, kind){
   const effects={
+    foliage:`float rise=smoothstep(.36,.49,localY);
+        normal=normalize(mix(normal,viewMatrix[1].xyz,.22*rise));
+        float mark=n2(vec2((p.x+.57*p.z)*15.,p.y*2.7)+.35*fibers);
+        diffuseColor.rgb*=mix(.91+.22*mark,1.,rise);`,
     canopy:`float stripe=n2(vec2((p.x+p.z*.62)*26.,p.y*2.9)+fibers*.89);
         vec3 q=vec3(p.x-.28*p.y,p.y+.32*p.x,p.z+.25*p.y);
         float leaf=n3(q*vec3(29.,46.,32.)+fibers*.68);
@@ -157,8 +225,8 @@ function finish(material, kind){
   if(!Object.hasOwn(effects,kind))return;
   material.customProgramCacheKey=()=>kind;
   material.onBeforeCompile=shader=>{
-    const y=kind==='canopy'?'crownY':'position.y';
-    shader.vertexShader=(kind==='canopy'?'attribute float crownY;':'')+'varying vec3 atScene; varying float localY;\n'+shader.vertexShader.replace(
+    const y=kind==='canopy'||kind==='foliage'?'crownY':'position.y';
+    shader.vertexShader=(y==='crownY'?'attribute float crownY;':'')+'varying vec3 atScene; varying float localY;\n'+shader.vertexShader.replace(
       '#include <project_vertex>',
       '#include <project_vertex>\nlocalY='+y+'; atScene=(modelMatrix*instanceMatrix*vec4(transformed,1.)).xyz;');
     shader.fragmentShader=`
@@ -188,6 +256,51 @@ function finish(material, kind){
         ${effects[kind]}
       }
     `);
+    if(kind==='foliage'){
+      shader.vertexShader='attribute vec3 brush;varying vec2 sprig;\n'+shader.vertexShader.replace(
+        '#include <project_vertex>',`
+        #include <project_vertex>
+        sprig=brush.xy;
+        if(brush.z>0.){
+          float span=brush.z*length((modelViewMatrix*instanceMatrix)[1].xyz);
+          float facing=abs(dot(normalize(transformedNormal),normalize(mvPosition.xyz)));
+          mvPosition.xy+=sprig*span*vec2(1.,.84)*(1.-.53*smoothstep(.31,.88,facing));
+          mvPosition.z+=span*.065;
+          gl_Position=projectionMatrix*mvPosition;
+        }`);
+      shader.fragmentShader='#define INK_COVER smoothstep(.36,.49,localY)\nvarying vec2 sprig;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
+        #include <color_fragment>
+        float edgePaint=0.;
+        if(dot(sprig,sprig)>0.){
+          vec2 brushUV=sprig*vec2(8.,10.)+atScene.xy*37.+atScene.z*17.;
+          brushUV.x+=(rand2(atScene.xz+atScene.y)*1.46-.73)*brushUV.y;
+          edgePaint=n2(brushUV);
+          float density=.57*edgePaint+.43*n2(brushUV*.41);
+          if(length(sprig)>.38+.64*density||density<.06+.68*length(sprig))discard;
+          diffuseColor.rgb*=.91+.22*edgePaint;
+        }`);
+      // Keep the shadow side quiet. Let each fold catch a broad band of
+      // light; finer marks only break that band where sunlight reaches it.
+      shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
+        #if NUM_DIR_LIGHTS > 0
+        {
+          float crown=smoothstep(.36,.49,localY);
+          float exposure=dot(normal,directionalLights[0].direction);
+          vec3 patchPos=atScene*vec3(7.5,9.,7.5);
+          float patchLight=n3(patchPos);
+          float leaves=edgePaint>0.?edgePaint:n3(patchPos*vec3(4.25,5.25,4.25));
+          float band=smoothstep(-.12,.95,exposure+(patchLight-.5)*.34+(leaves-.5)*.50);
+          float raised=smoothstep(.45,.59,leaves)*smoothstep(.18,.65,patchLight);
+          float direct=dot(reflectedLight.directDiffuse,vec3(1.))/max(.001,dot(diffuseColor.rgb,vec3(1.)));
+          band*=.41+.59*smoothstep(0.,.38,direct);
+          vec3 shade=diffuseColor.rgb*vec3(.49,.605,.89);
+          vec3 sunlit=diffuseColor.rgb*vec3(2.02,1.25,1.02)*(1.+.34*raised);
+          outgoingLight=mix(outgoingLight,mix(shade,sunlit,band),.80*crown);
+        }
+        #endif
+        #include <opaque_fragment>
+      `);
+    }
   };
 }
 
@@ -402,6 +515,9 @@ function view(i){
 presets.forEach((mode,i)=>button(mode.name,()=>view(i)));
 button('线框',b=>{
   for(const m of materials.values())m.wireframe=!m.wireframe;
+  for(const geo of prototypes.values())if(geo.userData.solidCount){
+    geo.setDrawRange(0,b.getAttribute('aria-pressed')==='true'?Infinity:geo.userData.solidCount);
+  }
   prints?.refresh();
   b.setAttribute('aria-pressed',b.getAttribute('aria-pressed')!=='true');
   schedule();

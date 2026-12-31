@@ -62,7 +62,7 @@ test "short search does not invent a material from an adjective or a wrong versi
     seed["hits"] is Array([Object(hit)]) else {
     fail("missing generator")
   }
-  assert_eq(hit["next"], ["show", "forge/tree@1.2.0", "--example"])
+  assert_eq(hit["next"], ["show", "forge/tree@1.3.0", "--example"])
   guard p.discover_short("森林", book, terms~, with_asset="forge/tree@1.1.0")
     is Object(forest) &&
     forest["hits"] is Array([Object(first)]) else {

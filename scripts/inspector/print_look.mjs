@@ -165,9 +165,13 @@ export function createPrintLook(T, sceneBounds=null) {
       Object.assign(shader.uniforms,u);
       shader.fragmentShader=(keep?'#define INK_KEEP\n':'')+declarations+palette+surface+shader.fragmentShader
         .replace(color,keep ? color : color+'\nif(inkArt) diffuseColor.rgb=printBlock(diffuseColor.rgb);')
-        // A spare alpha value on the opaque HDR target marks protected
-        // fragments for the depth blur. The final pass is fully opaque.
-        .replace(output,shade+'\n'+output+(keep?'\nif(inkDefocus>0.)gl_FragColor.a=2.;':''))
+        // On the opaque HDR target, alpha below 1 marks foliage and 2
+        // protects against blur. The final pass stays fully opaque.
+        .replace(output,shade+'\n'+output+`
+          #ifdef INK_COVER
+            gl_FragColor.a=1.-.8*INK_COVER;
+          #endif
+        `+(keep?'\nif(inkDefocus>0.)gl_FragColor.a=2.;':''))
         .replace('#include <fog_fragment>','if(!inkStyled){\n#include <fog_fragment>\n}');
     };
     copies.set(key,copy);
@@ -332,8 +336,9 @@ export function createPrintLook(T, sceneBounds=null) {
             vec4 sampleColor=texture2D(printImage,st);
             color=toPaper(sampleColor.rgb);
             keep=sampleColor.a>1.5;
+            float canopy=clamp((1.-sampleColor.a)*1.25,0.,1.);
             float pixel=max(.000001,z*texel.y*2.*inkInv[1][1]);
-            if(inkContact>0.)color*=1.-inkContact*contact(st,texel,pos,normal,pixel);
+            if(inkContact>0.)color*=1.-inkContact*(1.-.84*canopy)*contact(st,texel,pos,normal,pixel);
             if(inkLine>0.||inkRelief>0.){
               float edge=0.,rim=0.;
               for(int i=0;i<4;i++){
@@ -345,6 +350,8 @@ export function createPrintLook(T, sceneBounds=null) {
                 float gap=max(front,back);
                 float crease=abs(front+back);
                 float mark=smoothstep(.85,3.,crease)*smoothstep(.2,3.6,gap);
+                // Ink the silhouette, not the depth step of every little leaf.
+                mark*=1.-.95*canopy*(1.-smoothstep(86.,156.,gap));
                 edge=max(edge,mark);
                 if(inkRelief>0.){
                   // UV y points up, unlike image rows in the OBJ viewer.
