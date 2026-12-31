@@ -1,0 +1,418 @@
+///|
+/// Shape and colour are independent. Keep all construction in a unit cylinder,
+/// fit it once at the end, including the outermost sprays and roots.
+priv struct Crown {
+  at : @forge.Vec
+  span : Double
+  rise : Double
+  slant : Double
+  twist : Double
+}
+
+///|
+fn saturate(x : Double) -> Double {
+  x.clamp(min=0.0, max=1.0)
+}
+
+///|
+fn toned(c : @forge.Vec, r : Double, g : Double, b : Double) -> @forge.Vec {
+  @forge.vec(
+    (c.x * r).clamp(min=0.0, max=255.0),
+    (c.y * g).clamp(min=0.0, max=255.0),
+    (c.z * b).clamp(min=0.0, max=255.0),
+  )
+}
+
+///|
+/// Follow a bent centre line, with a flared base and continuous bark stripes.
+fn limb(
+  m : @forge.Mesh,
+  points : Array[(@forge.Vec, Double)],
+  sides : Int32,
+  bark : @forge.Vec,
+  seed : Int32,
+) -> Unit raise {
+  let start = m.vertices.length()
+  let mut side = @forge.vec(1, 0, 0)
+  for k, item in points {
+    let (p, r) = item
+    let along = points[(k + 1).min(points.length() - 1)].0
+      .plus(points[(k - 1).max(0)].0.times(-1))
+      .unit()
+    if k == 0 && along.x.abs() > 0.88 {
+      side = @forge.vec(0, 0, 1)
+    }
+    let across = sweep_cross(along, side).unit()
+    side = sweep_cross(across, along)
+    for j in 0..<sides {
+      let a = TAU * j.to_double() / sides.to_double()
+      let stripe = @forge.sample(seed, "bark/\{j}")
+      let d = side.times(@math.cos(a)).plus(across.times(@math.sin(a)))
+      let q = p.plus(d.times(r * (0.896 + 0.158 * stripe)))
+      let v = (0.68 + 0.56 * stripe) * (1 - 0.47 * saturate((p.y - 0.32) * 3.5))
+      let i = m.vertices.length()
+      m.vertex(@forge.vec(q.x, q.y.max(0), q.z), toned(bark, v, v, v))
+      if k > 0 {
+        let next = if j == sides - 1 { i - j } else { i + 1 }
+        m.quad(i - sides, next - sides, next, i)
+      }
+    }
+  }
+  let last = m.vertices.length() - sides
+  for j in 2..<sides {
+    m.faces.push((start, start + j, start + j - 1))
+    m.faces.push((last, last + j - 1, last + j))
+  }
+}
+
+///|
+fn crown_form(seed : Int32, narrow : Double, jitter : Double) -> Array[Crown] {
+  let out = []
+  let turn = TAU * @forge.sample(seed, "lean")
+  let lean = 0.06 + 0.22 * @forge.sample(seed, "sway")
+  for ring in 0..<3 {
+    let n = [7, 5, 3][ring]
+    let drift = (ring.to_double() - 0.48) * lean
+    let width = 1.0 - narrow * ring.to_double() * 0.29
+    for j in 0..<n {
+      let s = @forge.derive_seed(seed, "crown/\{ring}/\{j}")
+      let a = turn +
+        TAU * (j.to_double() + 0.37 * @forge.sample(s, "angle")) / n.to_double() +
+        ring.to_double() * 1.06
+      let d = [0.594, 0.4, 0.253][ring] *
+        width *
+        (0.77 + 0.38 * @forge.sample(s, "reach"))
+      let size = 0.81 + 0.38 * @forge.sample(s, "size")
+      let span = [0.48, 0.46, 0.397][ring] * size * width
+      let rise = [0.158, 0.175, 0.164][ring] * size
+      let y = [0.605, 0.725, 0.825][ring] +
+        jitter * (@forge.sample(s, "height") - 0.5) * 1.59
+      out.push({
+        at: @forge.vec(
+          d * @math.cos(a) + drift * @math.cos(turn),
+          y,
+          d * @math.sin(a) + drift * @math.sin(turn),
+        ),
+        span,
+        rise,
+        slant: 0.18 + 0.25 * @forge.sample(s, "slant"),
+        twist: a + 1.19 * @forge.sample(s, "twist") - 0.59,
+      })
+    }
+  }
+  out
+}
+
+///|
+/// Larger volumes carry the light. Flecks in the shade have lower contrast.
+fn foliage_paint(
+  leaf : @forge.Vec,
+  y : Double,
+  up : Double,
+  fleck : Double,
+) -> @forge.Vec {
+  let t = saturate(0.4 + (y - 0.685) * 1.31 + up * 0.31)
+  let warm = saturate((leaf.x - leaf.y * 0.86) / 80)
+  let v = 1.0 + (fleck - 0.5) * (0.09 + 0.32 * t)
+  toned(
+    leaf,
+    (0.38 + 0.38 * warm + (1.19 - 0.84 * warm) * t) * v,
+    (0.60 + 0.67 * t) * v,
+    (0.86 - 0.15 * warm + 0.17 * t) * v,
+  )
+}
+
+///|
+fn Crown::point(
+  self : Crown,
+  normal : @forge.Vec,
+  scale : Double,
+) -> @forge.Vec {
+  // The exposed shoulder reaches out, while the top grows back over
+  // the supporting limb. Distort the cluster before planting the sprays.
+  let dx = @math.cos(self.twist)
+  let dz = @math.sin(self.twist)
+  let out = normal.x * dx + normal.z * dz
+  let cross = normal.x * dz - normal.z * dx
+  let fold = @math.sin(5.2 * cross + self.twist + 2.9 * normal.y)
+  let lean = self.slant * (0.76 * normal.y + 0.19 * out + 0.21 * fold)
+  let radius = self.span * (1.03 + 0.11 * fold)
+  self.at.plus(
+    @forge.vec(
+      (normal.x - lean * dx) * radius,
+      (normal.y - out * 0.14 + fold * 0.138) * self.rise,
+      (normal.z - lean * dz) * radius,
+    ).times(scale),
+  )
+}
+
+///|
+fn leaf_mass(
+  m : @forge.Mesh,
+  mass : Crown,
+  leaf : @forge.Vec,
+  seed : Int32,
+  detail : Double,
+) -> Unit {
+  let cols = 7 + (detail * 6).to_int()
+  let rows = 4 + (detail * 4).to_int()
+  let start = m.vertices.length()
+  for j in 0..<=rows {
+    let b = 3.141592653589793 * (j.to_double() / rows.to_double() - 0.5)
+    let up = @math.sin(b)
+    let pole = j == 0 || j == rows
+    let len = if pole { 1 } else { cols }
+    for i in 0..<len {
+      let a = TAU *
+        (i.to_double() + 0.43 * (j % 2).to_double()) /
+        cols.to_double()
+      let n = @forge.vec(
+        @math.cos(b) * @math.cos(a),
+        up,
+        @math.cos(b) * @math.sin(a),
+      )
+      let noise = @forge.sample(seed, "lobe/\{j}/\{i}")
+      let p = mass.point(n, 0.85 + 0.138 * noise)
+      m.vertex(p, foliage_paint(leaf, p.y, up, noise))
+    }
+  }
+  let end = m.vertices.length() - 1
+  for i in 0..<cols {
+    let k = (i + 1) % cols
+    m.faces.push((start, start + 1 + i, start + 1 + k))
+    m.faces.push((end, end - cols + k, end - cols + i))
+    for j in 0..<(rows - 2) {
+      let a = start + 1 + j * cols
+      m.quad(a + i, a + cols + i, a + cols + k, a + k)
+    }
+  }
+}
+
+///|
+/// Small irregular fans interrupt the outline in every view. Keep their
+/// normals close to the supporting mass instead of lighting each leaf at random.
+fn sprays(
+  m : @forge.Mesh,
+  crowns : Array[Crown],
+  index : Int32,
+  first_face : Int32,
+  leaf : @forge.Vec,
+  seed : Int32,
+  detail : Double,
+) -> Unit raise {
+  let mass = crowns[index]
+  let face_count = m.faces.length() - first_face
+  let area = mass.span * (mass.span + mass.rise * 2)
+  let count = (detail * (0.34 + 0.66 * detail) * 1020 * area).to_int()
+  for i in 0..<count {
+    let s = @forge.derive_seed(seed, "bud/\{i}")
+    // Anchor the spray on an actual triangle, including on the silhouette.
+    let (a, b, c) = m.faces[first_face + i * 37 % face_count]
+    let t = @forge.sample(s, "row").sqrt()
+    let p = mix_point(
+      m.vertices[a],
+      mix_point(m.vertices[b], m.vertices[c], @forge.sample(s, "spin")),
+      t,
+    )
+    let delta = p.plus(mass.at.times(-1))
+    let n = @forge.vec(delta.x, delta.y * mass.span / mass.rise, delta.z).unit()
+    let up = n.y
+    let mut buried = false
+    for j, other in crowns {
+      if j == index {
+        continue
+      }
+      let d = p.plus(other.at.times(-1))
+      if (d.x * d.x + d.z * d.z) / (other.span * other.span) +
+        d.y * d.y / (other.rise * other.rise) <
+        0.76 {
+        buried = true
+        break
+      }
+    }
+    if buried {
+      continue
+    }
+    let u = sweep_cross(
+      n,
+      if up.abs() < 0.9 {
+        @forge.vec(0, 1, 0)
+      } else {
+        @forge.vec(1, 0, 0)
+      },
+    ).unit()
+    let v = sweep_cross(n, u).unit()
+    let angle = TAU * @forge.sample(s, "roll")
+    let size = mass.span *
+      (0.062 + 0.095 * @forge.sample(s, "size")) *
+      (1.34 - 0.54 * detail)
+    let origin = p.plus(n.times(-0.003 * mass.span))
+    let first = m.vertices.length()
+    let tint = @forge.sample(s, "tint")
+    m.vertex(origin, foliage_paint(leaf, origin.y, up, tint * 0.7))
+    // One continuous, serrated spray. Rows alternate long tips and short notches.
+    for j in 0..<7 {
+      let f = angle + j.to_double() * 0.65
+      let radius = size * (if j % 2 == 0 { 0.92 } else { 0.62 })
+      let d = u.times(@math.cos(f)).plus(v.times(@math.sin(f))).times(radius)
+      let out = radius * 0.53
+      let q = p.plus(
+        @forge.vec(d.x + n.x * out, (d.y + n.y * out) * 0.48, d.z + n.z * out),
+      )
+      m.vertex(
+        q,
+        foliage_paint(leaf, q.y, up, tint + 0.18 * (j % 2).to_double() + 0.08),
+      )
+      if j > 0 {
+        m.faces.push((first, first + j, first + j + 1))
+      }
+    }
+  }
+}
+
+///|
+fn canopy(p : @forge.Params, seed : Int32) -> @forge.Mesh raise {
+  let m = @forge.Mesh::new()
+  let bark = @forge.color(p, "trunkColor")
+  let leaf = @forge.color(p, "crownColor")
+  let detail = @forge.num(p, "detail")
+  let crowns = crown_form(
+    seed,
+    @forge.num(p, "taper"),
+    @forge.num(p, "crownJitter"),
+  )
+  let dx = (@forge.sample(seed, "dx") - 0.5) * 0.16
+  let dz = (@forge.sample(seed, "dz") - 0.5) * 0.16
+  let low = @forge.vec(dx * 0.54, 0.09, dz * 0.54)
+  let fork = @forge.vec(dx, 0.215, dz)
+  let top = @forge.vec(dx * 0.32, 0.51, dz * 0.32)
+  limb(
+    m,
+    [
+      (@forge.vec(0, 0, 0), 0.15),
+      (low, 0.091),
+      (fork, 0.077),
+      (top, 0.053),
+      (crowns[13].at, 0.012),
+    ],
+    10,
+    bark,
+    seed,
+  )
+  for i in 0..<6 {
+    let a = i.to_double() * TAU / 6
+    let s = @forge.derive_seed(seed, "root/\{i}")
+    let d = @forge.vec(@math.cos(a), 0, @math.sin(a))
+    limb(
+      m,
+      [
+        (low, 0.057),
+        (d.times(0.12).plus(@forge.vec(0, 0.034, 0)), 0.041),
+        (
+          d
+          .times(0.22 + @forge.sample(s, "tip") * 0.1)
+          .plus(@forge.vec(0, 0.006, 0)),
+          0.005,
+        ),
+      ],
+      5,
+      bark,
+      s,
+    )
+  }
+  for i, crown in crowns {
+    let s = @forge.derive_seed(seed, "arm/\{i}")
+    // Pair adjacent outer crowns on a common scaffold, and let the
+    // higher branches split off farther up the leader.
+    let parent = if i < 7 { i - i % 2 } else { i }
+    let fork_seed = @forge.derive_seed(seed, "fork/\{parent}")
+    let start = mix_point(
+      fork,
+      top,
+      (if i < 7 { 0.0 } else { 0.55 }) +
+      0.33 * @forge.sample(fork_seed, "level"),
+    )
+    let elbow = mix_point(start, crowns[parent].at, 0.36).plus(
+      @forge.vec(
+        0.07 * @math.cos(parent.to_double()),
+        -0.043,
+        0.06 * @math.sin(parent.to_double()),
+      ),
+    )
+    let joint = mix_point(elbow, crown.at, 0.53).plus(
+      @forge.vec(
+        0.047 * @math.cos(i.to_double()),
+        -0.051 * @forge.sample(s, "droop"),
+        0.08 * @math.sin(i.to_double()),
+      ),
+    )
+    let branch = [(elbow, 0.029), (joint, 0.018), (crown.at, 0.006)]
+    if i == parent {
+      limb(m, [(start, 0.044)] + branch, 6, bark, s)
+    } else {
+      limb(m, branch, 5, bark, s)
+    }
+    if detail > 0.16 {
+      let tip = crown.at.plus(
+        @forge.vec(-0.45 * crown.span, 0, 0.3 * crown.span),
+      )
+      limb(m, [(joint, 0.019), (tip, 0.005)], 4, bark, s)
+    }
+    let first = m.faces.length()
+    leaf_mass(m, crown, leaf, s, detail)
+    sprays(m, crowns, i, first, leaf, s, detail)
+  }
+  let mut reach = 0.0
+  let mut high = 0.0
+  for v in m.vertices {
+    reach = reach.max(v.x * v.x + v.z * v.z)
+    high = high.max(v.y)
+  }
+  let scale = @forge.num(p, "radius") / reach.sqrt()
+  let height = @forge.num(p, "height") / high
+  m.map_vertices((v, c) => {
+    (@forge.vec(v.x * scale, v.y * height, v.z * scale), c)
+  })
+}
+
+///|
+fn natural_detail() -> @forge.Field {
+  @forge.field(
+    Numeric(0, 1),
+    0.58,
+    "细节量，近看可取 1，铺远景用 0。占地不变。",
+    appearance=true,
+  )
+}
+
+///|
+fn register_canopy(
+  book : @forge.Catalog,
+  old : @forge.Entry,
+  original : Map[String, @forge.Field],
+) -> Unit raise {
+  let fields = original.copy()
+  fields["radius"] = @forge.field(
+    Numeric(0.05, 10),
+    1.17,
+    "最大冠半径（米）",
+  )
+  fields["crownJitter"] = @forge.field(
+    Numeric(0, 0.1),
+    0.08,
+    "各叶团的高度起伏占树高的比例",
+    appearance=true,
+  )
+  fields["detail"] = natural_detail()
+  @forge.register(book, {
+    ..old,
+    id: "forge/tree@1.2.0",
+    purpose: "树，按种子长出分枝和叶簇。收窄树冠用 taper，转秋色改 crownColor。",
+    tags: [
+      "树", "树木", "tree", "树冠", "阔叶树", "叶簇", "种子", "随机树",
+      "随机",
+    ],
+    fields,
+    algorithm: Generator(p => tree_bounds(p), (p, s) => canopy(p, s)),
+  })
+}

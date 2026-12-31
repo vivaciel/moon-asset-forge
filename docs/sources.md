@@ -23,6 +23,8 @@ CI 引用 actions/checkout@v4 与 actions/setup-python@v5，在运行器上安�
 
 ## 设计参考和独立验证
 
+- [Anime Meadow](https://github.com/andrewtdiz/anime-meadow) 的树冠受光与叶簇、弯曲草叶和岩块削面提供了设计参考。本项目用 MoonBit 生成可导出的网格，以已有检查器补充表面明暗，没有引入对方的源码、纹理或运行时依赖。见[林缘对照](../studies/meadow/README.md)。
+
 - [创作流程](creation.md#为什么保留现有架构)列出 SceneCraft 的场景复用实验、OpenUSD 的分层覆盖、Unreal 的分层生成。它们用于比较工作方式。
 - [细节设计](detail.md)记录 Blender 的曲线转网格、点上实例与烘焙、Unreal 的层级细节等设计参考。[交换边界](design.md)记录 Unity、Unreal、Godot 与 Three.js 的格式资料。没有据此声称已接入这些引擎。
 - 数据核验分别走 [Python 标准库读 OBJ](../scripts/acceptance.py)、[Trimesh 读网格](../scripts/preview.py)和[实包观察](observation.md)。[Three.js 拾取对照](creation-review.md)属于历史实验。这些依赖、资料与实测结果和项目原创的生成算法分开列示。

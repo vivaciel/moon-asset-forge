@@ -614,6 +614,23 @@ fn export_scene(
     report["layout"] = Json::string(path)
   }
   if preview is Some(request) {
+    // Isolated plants read from the side. Never replace an explicit camera,
+    // a saved view, or the framing of an assembled scene.
+    if scene.count() == 1 &&
+      !request.flags.any(flag => {
+        flag == "--eye" ||
+        flag.has_prefix("--like=") ||
+        flag.has_prefix("--compare=")
+      }) &&
+      scene.asset_table() is [Object(a)] {
+      match a.get("source") {
+        Some("forge/tree@1.2.0") =>
+          request.flags.append(["--eye", "0.22", "0.11", "1"])
+        Some("forge/grass@1.1.0") =>
+          request.flags.append(["--eye", "0.4", "0.28", "1"])
+        _ => ()
+      }
+    }
     request.render(dir + "/scene.obj", dir, report, source=file, face_ranges?)
     if report.contains("refine") {
       report["refine"] = ["build", file, "NEW", "--compare", dir]

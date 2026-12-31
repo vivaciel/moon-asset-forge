@@ -58,9 +58,13 @@ def catalog():
             info = metadata(doc)
         entries.append(dict(path=key, name=path.stem, size=len(data),
                             sha256=hashlib.sha256(data).hexdigest(), info=info))
+        # Tiny parameter patches ship with the generators they target. Large
+        # style cards, visual looks and examples stay lazy and revision-pinned.
+        if key.startswith("styles/") and len(data) <= 512:
+            entries[-1]["inline"] = data.decode("utf-8")
     # Fail a release build if the working tree has drifted from its pinned data.
-    stamp = hashlib.sha256(json.dumps([(e["path"], e["sha256"]) for e in entries]).encode()).hexdigest()
-    if stamp != "29241f851d29295de34eade410862adf6489cce4dec4e575b35f117b0f25faff":
+    stamp = hashlib.sha256(json.dumps([(e["path"], e["sha256"]) for e in entries if "inline" not in e]).encode()).hexdigest()
+    if stamp != "71a7acfb06b948c1b4f3aba9c051c6b29092459aae243a4bb6ca2905932e665c":
         raise ValueError(f"Re-pin the GitHub revision and its catalog digest together ({stamp})")
     return dict(revision=REVISION, entries=entries)
 

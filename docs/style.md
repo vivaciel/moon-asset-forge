@@ -43,7 +43,7 @@ mkdir -p out
 }
 ```
 
-`format`、`id`、`purpose` 和 1 至 128 条 `layers` 必填。可附 `tags` 和最小输入文件名 `example`。每层按应用完 `refine` 和原精修后的真实对象筛选，多个条件须同时满足。`source` 对应 `find --id` 的实际算法版本，可用于任何一层。
+`format`、`id`、`purpose` 和 1 至 128 条 `layers` 必填。可附 `tags` 和最小输入文件名 `example`。每层按应用完 `refine` 和原精修后的真实对象筛选，多个条件须同时满足。`source` 对应 `find --id` 的实际算法版本，可用于任何一层。单个字符串只匹配指定版本。像 [秋色卡](../styles/autumn@1.json) 这样列出多个精确 ID 时，匹配其中任意一个即可。空列表和非字符串成员会被拒绝。
 
 | 从低到高 | 选择方式 |
 | --- | --- |

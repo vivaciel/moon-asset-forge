@@ -161,7 +161,7 @@ fn register_models(book : @forge.Catalog) -> Unit raise {
       tile(p, shoulder=bias * @forge.num(p, "archVariation"))
     }),
   })
-  @forge.register(book, {
+  let blade : @forge.Entry = {
     id: "forge/grass@1.0.0",
     purpose: "五片双面草叶",
     tags: ["草", "grass", "草地"],
@@ -183,8 +183,12 @@ fn register_models(book : @forge.Catalog) -> Unit raise {
       },
       (p, s) => grass(p, s),
     ),
-  })
-  @forge.register(book, {
+  }
+  // 短搜索按同族登记顺序推荐。旧配方仍精确解析原始 ID。
+  register_meadow(book, blade)
+  register_rock(book)
+  @forge.register(book, blade)
+  let old_tree : @forge.Entry = {
     id: "forge/tree@1.0.0",
     purpose: "低多边形树，可调收冠比例",
     tags: ["树", "tree"],
@@ -211,8 +215,7 @@ fn register_models(book : @forge.Catalog) -> Unit raise {
       ),
     },
     algorithm: Generator(p => tree_bounds(p), (p, seed) => tree(p, seed)),
-  })
-  let old_tree = @forge.lookup(book, "forge/tree@1.0.0", "library")
+  }
   let tree_fields = old_tree.fields.copy()
   tree_fields["crownJitter"] = @forge.field(
     Numeric(0, 0.1),
@@ -220,6 +223,8 @@ fn register_models(book : @forge.Catalog) -> Unit raise {
     "两层冠缘各点按种子上下起伏，最大位移占树高的比例，0 保持水平",
     appearance=true,
   )
+  register_canopy(book, old_tree, tree_fields)
+  @forge.register(book, old_tree)
   @forge.register(book, {
     ..old_tree,
     id: "forge/tree@1.1.0",

@@ -49,7 +49,11 @@ def bundle(inputs, options, engine, *, branches=None):
                 raise ValueError(f"{row['id']}: missing mesh")
         if branches is not None:
             targets.extend(branch_rows(data))
-        packs.append(dict(zone=data.get('zone'), nodes=data['instances'], materials=data['materials']))
+        # Preserve exact generator versions for optional surface shading. No
+        # guessing from IDs, colours or the names the author gave their assets.
+        sources = {a["id"]: a["source"] for a in data.get("assets", []) if a.get("source")}
+        packs.append(dict(zone=data.get('zone'), nodes=data['instances'],
+                          materials=data['materials'], sources=sources))
     if branches is not None:
         apply_branches(targets, meshes, branches)
         used = {row.get("mesh") for pack in packs for row in pack["nodes"]}

@@ -82,8 +82,9 @@ pub fn creator_terms() -> @recipe.SearchTerms {
     // unambiguous object names can stand in for a compiled asset ID.
     // Assets authored in project files use their own names and tags.
     units: [
-      "砖", "树", "瓦", "草", "草地", "灯具", "航标", "房屋", "摊位",
-      "箱子", "旋钮", "小院", "白盒", "木板", "柱", "球", "环", "棋子",
+      "砖", "树", "瓦", "草", "草地", "岩石", "石头", "山石", "灯具",
+      "航标", "房屋", "摊位", "箱子", "旋钮", "小院", "白盒", "木板",
+      "柱", "球", "环", "棋子",
     ],
     placements: [
       "砌墙", "铺地", "铺瓦", "屋顶", "环形", "圆环", "林地", "散布",
@@ -138,7 +139,7 @@ pub fn creator_topics() -> Map[String, Map[String, Array[String]]] {
         "咖啡馆", "桌子", "椅子", "灯具", "咖啡杯", "箱子", "餐椅",
       ],
       "自然植被": [
-        "树", "松树", "草地", "树 种子", "行道树", "松树 换色",
+        "树", "草地", "岩石", "松树", "行道树", "松树 换色",
       ],
       "机械装饰": ["星盘", "旋钮", "黄铜", "卫星", "灯", "机械"],
     },

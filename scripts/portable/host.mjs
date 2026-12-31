@@ -24,6 +24,7 @@ function portableHost({revision, entries}) {
         throw Error(entry.path + ' 校验失败，请检查来源或移走损坏的 ' + path);
       return JSON.parse(data);
     };
+    if (entry.inline !== undefined) return check(Buffer.from(entry.inline));
     const dir = stat(cache);
     if (dir && !dir.isDirectory()) throw Error(cache + ' 需要真实目录');
     const file = stat(path);
@@ -185,6 +186,8 @@ function portableHost({revision, entries}) {
       const {kind,next,id} = hit;
       const profile = kind === 'art' || kind === 'render';
       const flags = profile ? ['--' + kind + '=' + next[2]] : [];
+      if (id==='forge/tree@1.2.0') flags.push('--eye','0.22','0.11','1');
+      if (id==='forge/grass@1.1.0') flags.push('--eye','0.4','0.28','1');
       const request = profile ? ['build','-', '--'+kind, next[2]] :
         kind === 'scene' ? ['show','@'+next[2]] :
         kind === 'kept' ? ['place',id,'-'] :

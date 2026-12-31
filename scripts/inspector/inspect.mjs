@@ -8,6 +8,7 @@ const [packs, sources, options, [core, rendererModule, orbitModule]] = JSON.pars
 const model=options.model===true;
 id('data').remove();
 // <forge:init>
+const daylight=options.sky==='daylight';
 const moduleURL = code => URL.createObjectURL(new Blob([code], {type:'text/javascript'}));
 const threeURL = moduleURL(rendererModule.replaceAll('./three.core.min.js', moduleURL(core)));
 const T = await import(threeURL);
@@ -30,6 +31,9 @@ const matrix = row => new T.Matrix4().compose(v(...row.position),new T.Quaternio
 // </forge:init>
 const prototypes = new Map(), buckets = new Map(), materials = new Map(), unresolved = new Map();
 // <forge:batches>
+const nature=new Map([['forge/tree@1.2.0','canopy'],['forge/grass@1.1.0','grass'],
+  ['forge/rock@1','rock']]);
+if(daylight) nature.set('forge/terrain@1','ground');
 const bounds = new T.Box3();
 let n = 0, drawn = 0;
 for(const pack of packs){
@@ -55,16 +59,19 @@ for(const pack of packs){
     const zone=pack.zone?.id;
     const info=pack.materials[row.material];
     if(!info) throw Error('材质缺失 '+row.material);
-    const matKey=JSON.stringify([row.material,info]);
+    const kind=options.finishes?.[row.material] ??
+      (row.material==='default' ? nature.get(pack.sources?.[row.asset]) : undefined);
+    const matKey=JSON.stringify([row.material,info,kind]);
     const key=row.mesh+'|'+matKey+(row.protectInk?'|keep':'');
-    if(!buckets.has(key))buckets.set(key,{matKey,info,rows:[]});
+    if(!buckets.has(key))buckets.set(key,{matKey,info,kind,rows:[]});
     buckets.get(key).rows.push({pose,row,zone});
     drawn++;
   }
 }
 const srgb = ([r,g,b])=>new T.Color().setRGB(r,g,b,T.SRGBColorSpace);
-function geometry(key){
-  if(prototypes.has(key))return prototypes.get(key);
+function geometry(key,kind){
+  const variant=['ground','canopy','rock'].includes(kind) ? kind+'/'+key : key;
+  if(prototypes.has(variant))return prototypes.get(variant);
   const {positions,normals,colors,indices}=sources[key];
   const m = new T.BufferGeometry();
   m.setAttribute('position',new T.Float32BufferAttribute(positions,3));
@@ -75,15 +82,66 @@ function geometry(key){
     color.fromBufferAttribute(rgb,i).convertSRGBToLinear();
     rgb.setXYZ(i,color.r,color.g,color.b);
   }
+  m.computeBoundingBox();
+  // Flat-shaded pack triangles duplicate shared corners. Rejoin their
+  // normals for the leafy masses, and blend colour at turf/path boundaries.
+  if(variant!==key){
+    const joins=new Map(), xyz=m.attributes.position;
+    const leaves=kind==='canopy', stone=kind==='rock';
+    const height=new T.BufferAttribute(new Float32Array(xyz.count),1);
+    for(let i=0;i<xyz.count;i++){
+      height.setX(i,xyz.getY(i)/Math.max(.0001,m.boundingBox.max.y));
+      if(leaves && height.getX(i)<.36)continue;
+      const at=xyz.getX(i)+','+xyz.getY(i)+','+xyz.getZ(i);
+      if(!joins.has(at))joins.set(at,[]);
+      joins.get(at).push(i);
+    }
+    const avg=v(),temp=v(),values=leaves||stone?m.attributes.normal:rgb;
+    for(const ids of joins.values()){
+      if(ids.length<2)continue;
+      avg.set(0,0,0);
+      for(const i of ids)avg.add(temp.fromBufferAttribute(values,i));
+      if(leaves||stone)avg.normalize();else avg.multiplyScalar(1/ids.length);
+      for(const i of ids){
+        const dir=stone ? temp.fromBufferAttribute(values,i).lerp(avg,.56).normalize() : avg;
+        values.setXYZ(i,dir.x,dir.y,dir.z);
+      }
+    }
+    if(leaves)m.setAttribute('crownY',height);
+  }
   m.setAttribute('color',rgb);
   m.setIndex(indices);
-  m.computeBoundingBox();
-  prototypes.set(key,m);
+  prototypes.set(variant,m);
   return m;
 }
 // Optional material finishes. The caller selects by material key, not asset or scene.
 function finish(material, kind){
   const effects={
+    canopy:`float stripe=n2(vec2((p.x+p.z*.62)*26.,p.y*2.9)+fibers*.89);
+        vec3 q=vec3(p.x-.28*p.y,p.y+.32*p.x,p.z+.25*p.y);
+        float leaf=n3(q*vec3(29.,46.,32.)+fibers*.68);
+        float tuft=n3(p*9.+.46*leaf);
+        float fleck=smoothstep(.43,.55,.47*leaf+.28*tuft+.25*fibers);
+        float blade=smoothstep(.36,.49,localY);
+        float edge=1.-abs(dot(normal,normalize(vViewPosition)));
+        if(blade>.5 && .61*leaf+.39*grain<.26*edge+.085)discard;
+        vec3 mottled=mix(vec3(.57,.76,.86),vec3(1.46,1.28,1.14),fleck);
+        mottled+=vec3(.58,.46,.27)*step(.65,leaf)*smoothstep(.38,.65,tuft);
+        diffuseColor.rgb*=mix(vec3(.65+.74*stripe+.11*fibers),mottled,blade);
+        normal=normalize(mix(normal,viewMatrix[1].xyz,.27*blade));`,
+    grass:`normal=normalize(mix(normal,viewMatrix[1].xyz,.77));
+        diffuseColor.rgb*=vec3(.88+.17*fibers,1.,1.16);`,
+    rock:`float bed=p.y+.14*p.x-.08*p.z+.09*n3(p*2.4)+.024*n3(p*8.);
+        float strata=.5+.5*sin(47.*bed);
+        float chips=step(.66,n3(p*38.))*step(.47,strata);
+        float moss=smoothstep(.02,.09,diffuseColor.g-diffuseColor.r);
+        diffuseColor.rgb*=.82+.16*fibers+.16*grain+.08*strata
+            -.17*step(.96,strata)+.16*chips+moss*(n3(p*19.)-.57)*.59;`,
+    ground:`float pigment=n2(p.xz*2.+grain*.31);
+        float tile=n2(p.xz*vec2(8.,23.)+pigment);
+        float stroke=step(.56,tile+.16*(grain-.5));
+        diffuseColor.rgb*=mix(vec3(.61,.79,.89),vec3(1.12,1.06,1.05),pigment)+.13*stroke+.08*(grain-.5);
+        diffuseColor.rgb+=vec3(.105,.092,.057)*step(.77,tile)*step(.5,grain);`,
     glaze:'diffuseColor.rgb *= .92+.11*fibers; roughnessFactor=.36;',
     wood:'float vein=sin(85.*p.y+39.*p.x+3.5*fibers+3.*n2(p.xz*2.)); diffuseColor.rgb*=.87+.19*fibers+.065*vein;',
     leaf:'diffuseColor.rgb*=.83+.23*fibers+.11*step(.48,n2(p.xy*10.+p.z));',
@@ -99,11 +157,12 @@ function finish(material, kind){
   if(!Object.hasOwn(effects,kind))return;
   material.customProgramCacheKey=()=>kind;
   material.onBeforeCompile=shader=>{
-    shader.vertexShader='varying vec3 atScene;\n'+shader.vertexShader.replace(
+    const y=kind==='canopy'?'crownY':'position.y';
+    shader.vertexShader=(kind==='canopy'?'attribute float crownY;':'')+'varying vec3 atScene; varying float localY;\n'+shader.vertexShader.replace(
       '#include <project_vertex>',
-      '#include <project_vertex>\natScene=(modelMatrix*instanceMatrix*vec4(transformed,1.)).xyz;');
+      '#include <project_vertex>\nlocalY='+y+'; atScene=(modelMatrix*instanceMatrix*vec4(transformed,1.)).xyz;');
     shader.fragmentShader=`
-      varying vec3 atScene;
+      varying vec3 atScene; varying float localY;
       float rand2(vec2 uv){
         vec3 p=fract(vec3(uv.xyx)*vec3(.1031,.103,.0973));
         p+=dot(p,p.yzx+33.33);
@@ -114,6 +173,10 @@ function finish(material, kind){
         f=f*f*(3.-2.*f);
         return mix(mix(rand2(i),rand2(i+vec2(1,0)),f.x),
                    mix(rand2(i+vec2(0,1)),rand2(i+vec2(1)),f.x),f.y);
+      }
+      float n3(vec3 p){
+        vec2 uv=p.xy+floor(p.z)*vec2(31.,17.);
+        return mix(n2(uv),n2(uv+vec2(31.,17.)),smoothstep(0.,1.,fract(p.z)));
       }
     `+shader.fragmentShader.replace('#include <normal_fragment_maps>',`
       #include <normal_fragment_maps>
@@ -129,15 +192,15 @@ function finish(material, kind){
 }
 
 const renderables=[], point=v();
-for(const {rows,matKey,info} of buckets.values()){
+for(const {rows,matKey,info,kind} of buckets.values()){
   const {mesh} = rows[0].row;
   if(!materials.has(matKey)){
     const material=new T.MeshStandardMaterial({vertexColors:true,color:srgb(info.baseColor),
       roughness:info.roughness,metalness:info.metallic,side:T.FrontSide});
-    finish(material,options.finishes?.[rows[0].row.material]);
+    finish(material,kind);
     materials.set(matKey,material);
   }
-  const geo=geometry(mesh);
+  const geo=geometry(mesh,kind);
   const batch=new T.InstancedMesh(geo,materials.get(matKey),rows.length);
   batch.userData.items=rows;
   batch.castShadow=batch.receiveShadow=true;
@@ -162,10 +225,11 @@ camera.far=model ? span*24 : Math.max(120,span*6);
 camera.near=model ? span*.001 : Math.max(.027,span*.0007);
 orbit.minDistance=model ? span*.025 : .25;
 orbit.maxDistance=span*(model ? 18 : 3);
-const hemi=new T.HemisphereLight(0xc6e9ff,0xffd5b5,1.62);
-const sun=new T.DirectionalLight(0xffdfad,2.93);
+const hemi=daylight ? new T.HemisphereLight(0xb3e3ff,0xc3cee7,1.39)
+  : new T.HemisphereLight(0xc6e9ff,0xffd5b5,1.62);
+const sun=new T.DirectionalLight(daylight?0xffedc0:0xffdfad,daylight?3.48:2.93);
 world.add(hemi,sun,sun.target);
-sun.position.copy(center).addScaledVector(v(-.78,.79,.62),span);
+sun.position.copy(center).addScaledVector(daylight?v(-1.04,1.1,.09):v(-.78,.79,.62),span);
 sun.target.position.copy(center);
 sun.castShadow=true;
 sun.shadow.mapSize.set(3072,3072);
@@ -175,24 +239,37 @@ sun.shadow.camera.updateProjectionMatrix();
 sun.shadow.normalBias=span*.00023;
 sun.shadow.bias=-.000047;
 gl.shadowMap.needsUpdate=true;
-const sky=new T.Color(0xffe9cd);
+const sky=new T.Color(daylight?0xb2dbf1:0xffe9cd);
 world.background=sky;
 const dome=new T.Mesh(new T.SphereGeometry(1,32,18),new T.ShaderMaterial({
   side:T.BackSide,depthWrite:false,
   vertexShader:'varying vec3 aim; void main(){aim=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
   fragmentShader:`
     varying vec3 aim;
+    float puff(vec2 p){
+      vec2 i=floor(p),f=fract(p);
+      f=f*f*(3.-2.*f);
+      vec4 h=fract(sin(dot(i,vec2(51.,217.))+vec4(0.,51.,217.,268.))*2341.);
+      return mix(mix(h.x,h.y,f.x),mix(h.z,h.w,f.x),f.y);
+    }
     void main(){
       vec3 dir=normalize(aim);float h=smoothstep(-.14,.44,dir.y);
       vec3 col=mix(vec3(1.,.86,.69),vec3(.23,.64,.94),pow(h,.64));
       col+=.28*pow(max(0.,dot(dir,normalize(vec3(-.9,.4,-.25)))),8.);
+      if(${daylight}){
+        col=mix(vec3(.73,.9,1.),vec3(.058,.35,.77),smoothstep(-.08,.46,dir.y));
+        vec2 p=dir.xz/max(.035,.026+dir.y)*2.7;
+        float clouds=.58*puff(p)+.25*puff(p*2.3)+.12*puff(p*5.9)+.05*puff(p*19.);
+        float cover=smoothstep(.645,.75,clouds)*smoothstep(.04,.16,dir.y);
+        col=mix(col,vec3(1.14,1.09,1.02),cover);
+      }
       gl_FragColor=vec4(col,1.);
     }`
 }));
 dome.renderOrder=-1;
 dome.scale.setScalar(camera.far*.83);
 world.add(dome);
-if(options.fog!==false) world.fog=new T.FogExp2(sky, .48/span);
+if(options.fog!==false) world.fog=daylight ? new T.Fog(sky,span*.225,span*.78) : new T.FogExp2(sky,.48/span);
 // Post-process only screen color and scene depth. All surfaces come from the pack.
 const target=new T.WebGLRenderTarget(10,10,{type:T.HalfFloatType,samples:4,depthTexture:new T.DepthTexture(10,10)});
 const post=new T.Scene(), ortho=new T.OrthographicCamera(-1,1,1,-1,0,1);

@@ -275,7 +275,27 @@ def neighbors(d, world):
     print("OK  new 0.30 m overlap blocked, existing and deliberate overlap, touching boundary, rotation")
 
 
+def tree_versions(d):
+    sources = ["forge/tree@1.0.0", "forge/tree@1.1.0", "forge/tree@1.2.0"]
+    assert set(call("style", "autumn@1")["requires"]["sources"]) == set(sources)
+    draft = dict(format=1, seed=7,
+                 assets=[dict(id=f"t{i}",source=k) for i,k in enumerate(sources + ["forge/rock@1"])],
+                 scene=[dict(id=f"n{i}",asset=f"t{i}",position=[i*4,0,0]) for i in range(4)])
+    src, selector = d/"mixed.json", d/"selector.json"
+    save(src,draft)
+    result = call("style",src,"autumn@1",d/"mixed")
+    assert set(read(Path(result["report"]))["changed"]) == {"n0","n1","n2"}
+    save(selector, card(dict(source=sources[0],params=dict(crownColor=[81,55,44]))))
+    exact = call("style",src,selector,d/"exact")
+    assert read(Path(exact["report"]))["changed"] == ["n0"]
+    for invalid in [[], [True], [sources[0], ""]]:
+        save(selector, card(dict(source=invalid,params=dict(crownColor=[1,2,3]))))
+        run("style",src,selector,d/"invalid-group",error="exact source IDs")
+    print("OK  autumn changes three tree versions, single-version card stays exact, rock unchanged")
+
+
 def run_checks(d):
+    tree_versions(d)
     example(d)
     world, base = fixture(d)
     world_checks(d, world, base)

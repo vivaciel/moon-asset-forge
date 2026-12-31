@@ -33,14 +33,18 @@ def catalog(folder):
     expectations = {
         "海蓝坐垫": {"sea-seat@1"}, "沿路": {"studio/along@1"},
         "成团": {"forge/cluster@1", "studio/survey@1"},
-        "草地": {"forge/grass@1.0.0"}, "散布": {"forge/scatter@1.0.0"},
-        "随机": {"forge/scatter@1.0.0"},
+        "草地": {"forge/grass@1.0.0", "forge/grass@1.1.0"}, "散布": {"forge/scatter@1.0.0"},
+        "随机": {"forge/tree@1.2.0", "forge/scatter@1.0.0"}, "石头": {"forge/rock@1"},
         "双砖": {"paths:pair@1", "weave:pair@1"},
     }
     for word, ids in expectations.items():
         answer = query(word)
-        assert ids <= {r["id"] for r in answer["hits"]}
-        for h in answer["hits"]:
+        results = list(answer["hits"])
+        while answer["nextOffset"] is not None:
+            answer = query(word, answer["nextOffset"])
+            results.extend(answer["hits"])
+        assert ids <= {r["id"] for r in results}, word
+        for h in results:
             assert h["source"] and h["purpose"]
             sample = json.loads(run(*h["next"]))
             if h["kind"] == "kept":

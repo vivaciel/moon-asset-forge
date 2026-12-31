@@ -112,10 +112,22 @@ fn style_card(input : Json) -> StyleCard raise {
     let layer = obj(
       row, path, "zone source slot under asset id keep params material rule args",
     )
-    for
-      key in [
-        "zone", "source", "slot", "under", "asset", "id", "material", "rule",
-      ] {
+    if layer.contains("source") {
+      match layer["source"] {
+        Array(keys) => {
+          if keys.is_empty() {
+            raise @forge.Invalid(path + ".source: expected exact source IDs")
+          }
+          for key in keys {
+            guard key is String(name) && name != "" else {
+              raise @forge.Invalid(path + ".source: expected exact source IDs")
+            }
+          }
+        }
+        _ => ignore(str(layer, "source", path))
+      }
+    }
+    for key in ["zone", "slot", "under", "asset", "id", "material", "rule"] {
       if layer.contains(key) {
         ignore(str(layer, key, path))
       }
@@ -200,8 +212,15 @@ fn StyleRules::dependencies(
   let sources : Obj = Map([])
   for layer in card.layers {
     let m = layer.selector
-    if m.get("source") is Some(String(key)) {
-      sources[key] = code_location(book, key)
+    match m.get("source") {
+      Some(String(key)) => sources[key] = code_location(book, key)
+      Some(Array(keys)) =>
+        for item in keys {
+          if item is String(key) {
+            sources[key] = code_location(book, key)
+          }
+        }
+      _ => ()
     }
     if m.get("rule") is Some(String(id)) {
       let rule = self.lookup(id, layer.path)
@@ -250,7 +269,10 @@ fn StyleLayer::matches(self : StyleLayer, node : StyleTarget) -> Bool {
   matches("id", node.id) &&
   matches("zone", node.zone.unwrap_or("")) &&
   matches("asset", node.asset) &&
-  matches("source", node.source) &&
+  (match m.get("source") {
+    Some(Array(keys)) => keys.contains(Json::string(node.source))
+    _ => matches("source", node.source)
+  }) &&
   matches("slot", node.slot.unwrap_or(""))
 }
 

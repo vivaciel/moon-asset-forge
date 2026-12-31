@@ -6,9 +6,12 @@
 node forge.mjs search
 node forge.mjs search "白墙黛瓦之间挂着布匹，路旁有松树，三渲二"
 node forge.mjs search 随便看看 --preview
+node forge.mjs search 自然植被 --preview
 node forge.mjs search 自由起形 --out 灯.json --preview
 node forge.mjs search 画风 古风 --preview
 ```
+
+搜 `自然植被` 可离线看树、草地和岩石。挑中一项，用 `node forge.mjs search 树 --out 树.json --preview` 拿可改的草稿。换种子变形，远景可把资产的 `params.detail` 调低。
 
 整句搜不到时，`suggestions` 里分开列出资产、做法、画风和渲染。挑有用的 `next` 即可。搜 `布匹`、`沿线排列` 或 `曲面采样`，加 `--out 草稿.json` 可直接改例子。
 

@@ -87,8 +87,8 @@ globalThis.fetch = async (url, options) => {
     assert '随便看看' in run()['library'] and index['next'] == ['search','随便看看']
     assert len(index['工具']) == len(index['资产']) == 4
     assert index['工具']['从零起形'] == ['自由起形', '剪影', '弯线']
-    assert index['资产']['自然植被'] == ['树', '松树', '草地']
-    assert run('search','自然植被')['more'] == ['树 种子', '行道树', '松树 换色']
+    assert index['资产']['自然植被'] == ['树', '草地', '岩石']
+    assert run('search','自然植被')['more'] == ['松树', '行道树', '松树 换色']
     assert {h['section'] for h in run(*index['next'])['hits']} in (
         {'工具','资产','画风'}, {'工具','资产','渲染'})
     scoped = run('search','资产','随便看看')['hits']
@@ -123,13 +123,14 @@ globalThis.fetch = async (url, options) => {
         assert page['leftToRight'] == [h['id'] for h in page['hits'] if 'skipped' not in h]
         png(gallery/page['preview'], (404*count-4,300))
         return page
-    partial = sheet('自然植被',2,offline=True)
-    assert '离线缺少' in partial['hits'][1]['skipped']
+    plants = sheet('自然植被',3,offline=True)
+    assert plants['leftToRight'] == ['forge/tree@1.2.0','forge/grass@1.1.0','forge/rock@1']
+    partial = sheet('机械装饰',1,offline=True)
+    assert '离线缺少' in partial['hits'][0]['skipped']
     assert run('search','画风','--preview',cwd=gallery,offline=True)['preview'] is None
     requests()
-    plants = sheet('自然植被',3)
-    requests('examples/vegetation.json')
-    assert sheet('自然植被',3,offline=True) == plants
+    assert sheet('自然植被',3) == plants
+    requests()
     sheet('画风',3)
     requests('art/cel@1.json','art/dusk@1.json','art/mini@1.json')
     sheet('从零起形',3)
@@ -215,7 +216,7 @@ globalThis.fetch = async (url, options) => {
     png(work/'草稿/preview.png', (1200,900))
     assert read('草稿.json') == run('search','自由起形')['example']
     run('search','树','林地','--out','林.json','--preview')
-    assert run('check','林.json')['instances'] == 41
+    assert run('check','林.json')['instances'] == 6
     run('search','剪影','--out','林.json','--preview',error='already exists')
     run('show','vegetation:pine@1',offline=True,error='离线缺少')
     assert not (work/'.forge-cache').exists()
@@ -264,8 +265,8 @@ globalThis.fetch = async (url, options) => {
     run('search','咖啡馆','--out','店.json','--preview')
     requests('scenes/cafe@1.json','examples/cafe.json','project/cafe.json')
     run('place','sea-seat@1','-','椅子')
-    run('style','林.json','autumn@1','换色')
-    requests('shelf/sea-seat@1.json','styles/autumn@1.json')
+    assert run('style','林.json','autumn@1','换色',offline=True)['changed'] == 6
+    requests('shelf/sea-seat@1.json')
     run('show','paths:panel@1','--out','路.json')
     requests('project/paths.json','examples/weave.json')
     assert run('check','路.json',offline=True)['instances'] == 19
