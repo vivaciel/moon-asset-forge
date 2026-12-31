@@ -1,5 +1,7 @@
 # 给已有模型试写实材质
 
+[先看列车、屋顶和展柜](../studies/real/README.md) · [查材质名](#从一开始就知道用什么材料) · [调门窗与内灯](glazing.md)
+
 在完整源码版中，用已有的 `pack` 生成可离线打开的三维稿。在项目根运行，需要 Python 3、[Three.js r174 归档](look.md#打开交互稿) 和支持 WebGL 2 的浏览器。归档默认放在 `out/review/three-0.174.0.tgz`，也可用 `--three` 指定。请使用新输出目录。
 
 ```sh

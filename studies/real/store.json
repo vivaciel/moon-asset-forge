@@ -1,0 +1,11 @@
+{
+  "lighting": "dusk",
+  "views": [
+    {"name":"橱窗","eye":[1.65,1.52,3.65],"target":[0,1.28,0],"fov":41,"near":0.04},
+    {"name":"侧看","eye":[-2.96,1.9,2.26],"target":[0,1.3,0],"near":0.05,"fov":42},
+    {"name":"前排","eye":[0.2,0.84,1.72],"target":[-0.24,1.31,-0.03],"near":0.05,"fov":60}
+  ],
+  "fixedViews": true,
+  "weathering": {"age":0.15,"spots":0.12,"slots":{"clearGlass":{"transmission":0.8},"lightStrip":{"power":0.78},"sheetMetal":{"gloss":0.48,"age":0.13,"detail":0.12}}},
+  "name": "橱窗 · 玻璃与内灯"
+}

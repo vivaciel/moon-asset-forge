@@ -1,5 +1,13 @@
 # 验收记录
 
+## 写实与画风
+
+2026-12-31，GitHub main 源码版。在 macOS 上用 Moon 0.1.20261218、Node 24.24.0 和 Chrome 159 验证。[写实场景复现](../studies/real/README.md) · [画风图册](looks/README.md)
+
+- 独立目录运行 `sh scripts/verify.sh` 和 `sh scripts/verify.sh images` 通过。native 和默认测试各 148 项。缩短检索提示后再跑两端测试、搜索、指引、端到端和轻量包解压回归。
+- 江湾 9112 个实例，8995 个可绘制。网页里换时段、调透光和灯带、撤销并保存，另查[展品跟随和遮挡边界](glazing.md#实测范围)。江湾和橱窗的静态 GLB 用 glTF Validator 分别检查，均为 0 错误、0 警告。
+- 三维预览依赖本地浏览器和 Three.js。GitHub 上的 `portable-20261231-5` 用于静帧，另在空目录用其 `forge.mjs` 实测了首页的灯和左右试色图。
+
 ## 0.2.2 复验与安装
 
 2026-12-31，macOS 26.6 arm64，moon 0.1.20261218，Node.js 24.24.0，Python 3.9.6。使用独立目录，运行 [CI 同款入口](../.github/workflows/ci.yml)。图像依赖版本见[重建首页图片](#重建首页图片)。
@@ -91,7 +99,7 @@ cmp out/base/layout.json out/no-python/layout.json
 
 ## 重建首页图片
 
-此步骤可选。先用 README 导出两版 OBJ，在仓库根执行。已在新虚拟环境从发行包安装。图像层 CI 用 setup-python 安装到当前运行器，调用同一个 images 入口。
+本节重建小院对照图。江湾和其他画风分别见[场景](../studies/real/README.md)与[图册](looks/README.md)。先用 README 导出两版 OBJ，在仓库根执行。已在新虚拟环境从发行包安装。图像层 CI 用 setup-python 安装到当前运行器，调用同一个 images 入口。
 
 ```sh
 python3 -m venv out/viewer
@@ -178,7 +186,7 @@ out/viewer/bin/python scripts/preview.py out/seed/trees/scene.obj --compare out/
 
 # 历史验收记录
 
-以下按当时版本保留。11、18、43、46 等数量、README 脚本数和当时未跑的 CI 都是阶段快照。当前结果见[本页开头](#当前可复现版本)。
+以下按当时版本保留。11、18、43、46 等数量、README 脚本数和当时未跑的 CI 都是阶段快照。当前结果见[本页开头](#写实与画风)。
 
 ## 2026-12-25 玩家视角与实例归因
 
@@ -289,6 +297,8 @@ out/viewer/bin/python scripts/preview.py out/scene.obj
 
 ## 轻量包
 
+维护者在源码根运行 `python3 scripts/portable/build.py`，输出 `out/portable/MoonAssetForge-portable.zip`。用 `python3 -B scripts/portable/test.py` 复验解压后的 CLI。
+
 使用者只需从 ZIP 中解压 `forge.mjs` 并用 Node 执行。无需运行源码构建、安装 npm 包或准备 Python。保留压缩包中的许可文件。短示例见[包内说明](../scripts/portable/README.md)。
 
 - **同一套命令**　打包脚本编译现有 MoonBit CLI 的 JS 目标。检索和建模仍调用原来的 `Project`、`discover_short` 和 `build`。只有打包版提供 GitHub 数据读取与 Node 静帧。原生版和普通 MoonBit 构建保持原有本地数据边界。
@@ -296,4 +306,4 @@ out/viewer/bin/python scripts/preview.py out/scene.obj
 - **浏览**　空目录只解压脚本，运行 `node forge.mjs search` 与 `node forge.mjs search 随便看看`，应无缓存目录。再运行 `node forge.mjs search 自然植被 --preview`，首次离线也能看到树、草地和岩石。确认 `preview` 指向的 PNG 有三格，顺序见 `leftToRight`。用 `node forge.mjs search 铺满草地 --out 草坪.json --preview` 验证能直接保存计划并生成静帧。
 - **复用**　同名本地文件和同命名空间同版本的本地定义优先。首次取用需要允许访问 `raw.githubusercontent.com`。缓存放在当前工作目录下的 `.forge-cache/`，按 SHA-256 校验，损坏时会报错。设 `FORGE_OFFLINE=1` 可以禁用下载。跨目录传稿可带上缓存，或先用 `freeze` 展开引用。画风、灯光、机位随 `preview.json` 保存，用 `--like` 或 `--compare` 可离线沿用。
 - **边界**　自动取用面向首次搜索、起稿、拼入、构建、定位、换色和收录件复用。复杂世界、多区工作流和交互预览请用完整项目。Node 静帧读取 Forge 带顶点色的三角形 OBJ，每模型上限 128 MiB、50 万顶点、100 万三角形。采用与原生版相同的正交取景和配色规则，采样、纹理和浮点末位有差异。只有从配方直接出图才报告遮挡，已有 OBJ 不猜实例 ID。
-- **更新**　数据锁定在 [GitHub 提交 881d66c](https://github.com/vivaciel/moon-asset-forge/tree/881d66ccd01c0d6785fb671f166f388a394f9980)。更新目录时先核对目标提交的资源和实际可下载内容，再同步调整 `scripts/portable/build.py` 的版本和摘要。测试脚本用本地文件模拟下载并检查请求清单、校验、断网及本地覆盖。发布前还应在空目录实际取用一套配方与画风。
+- **更新**　从当前 main 构建的脚本把远程数据锁在 [721845e](https://github.com/vivaciel/moon-asset-forge/tree/721845edf8923a79836f2e92e7b45735bea70f55)，含橱窗示例。已发布的轻量包 `portable-20261231-5` 仍使用 [881d66c](https://github.com/vivaciel/moon-asset-forge/tree/881d66ccd01c0d6785fb671f166f388a394f9980)。更新目录时先核对目标提交的资源和实际可下载内容，再同步调整 `scripts/portable/build.py` 的版本和摘要。测试脚本用本地文件模拟下载并检查请求清单、校验、断网及本地覆盖。发布前还应在空目录实际取用一套配方与画风。

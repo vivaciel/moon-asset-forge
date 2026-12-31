@@ -8,7 +8,7 @@ forge="$PWD/_build/native/debug/build/cmd/forge/forge.exe"
 mkdir -p out
 ```
 
-正文的 `forge` 表示上述可执行文件，代码块用 `"$forge"` 调用。跳到 [咖啡馆](#先看一间店再看一个区) · [单件精修](#只取一件模型) · [分区建造](#按区建造与精修) · [查找与冻结](#找到并复用已有能力) · [MoonBit 库](#从-moonbit-调用)。
+正文的 `forge` 表示上述可执行文件，代码块用 `"$forge"` 调用。跳到 [画风图册](looks/README.md) · [写实场景](../studies/real/README.md) · [咖啡馆](#先看一间店再看一个区) · [单件精修](#只取一件模型) · [分区建造](#按区建造与精修) · [查找与冻结](#找到并复用已有能力) · [MoonBit 库](#从-moonbit-调用)。
 
 ## 用种子改变形状
 
