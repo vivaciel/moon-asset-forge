@@ -41,7 +41,8 @@ const tweaks=[
   ['wood','树干明暗',.5,1.8],['rim','叶缘疏密',0,1.5],
   ['sunspots','树下透光',0,1.45],['grassLight','草地光影',0,1.1]
 ];
-const tuning={};
+const surfaceCodes={base:0,cel:1,felt:2,enamel:3,ink:4,metal:5,shallows:6};
+const tuning={crownFinish:{value:0},trunkFinish:{value:0}};
 for(const [key,,min,max] of tweaks){
   const value=options.vegetation?.[key];
   tuning[key]={value:Number.isFinite(value)?T.MathUtils.clamp(value,min,max):1};
@@ -75,10 +76,13 @@ for(const pack of packs){
     const kind=options.finishes?.[row.material] ??
       (row.material==='default' ? nature.get(source) : undefined);
     const staggered=kind==='grove'&&source===tieredTree;
-    const matKey=JSON.stringify([row.material,info,kind,staggered]);
+    // The card may suggest a finish only for an unbound default tree.
+    const layers=staggered && !!options.prints && !row.protectInk &&
+      row.material==='default' && options.finishes?.default===undefined;
+    const matKey=JSON.stringify([row.material,info,kind,staggered,layers]);
     const key=row.mesh+'|'+matKey+(row.protectInk?'|keep':'');
-    if(!buckets.has(key))buckets.set(key,{matKey,info,kind,staggered,rows:[]});
-    buckets.get(key).rows.push({pose,row,zone});
+    if(!buckets.has(key))buckets.set(key,{matKey,info,kind,staggered,layers,rows:[]});
+    buckets.get(key).rows.push({pose,row,zone,source});
     drawn++;
   }
 }
@@ -127,7 +131,7 @@ function grassRoots(m,groups){
   }
   m.setAttribute('blade',base);
 }
-function crownAnchors(groups,height,xyz,masses,staggered){
+function crownAnchors(groups,height,xyz,masses,staggered,oval){
   const anchors=[],pt=v();
   for(const group of groups){
     // Low boughs carry foliage below the old height cutoff. Only the
@@ -139,12 +143,24 @@ function crownAnchors(groups,height,xyz,masses,staggered){
         anchors.push(i);
         if(masses)box.expandByPoint(pt.fromBufferAttribute(xyz,i));
       }
-      if(masses)masses.push({center:box.getCenter(v()),size:box.getSize(v()).multiplyScalar(.5)});
+      if(masses){
+        const center=box.getCenter(v()),size=box.getSize(v()).multiplyScalar(.5);
+        masses.push({center,size});
+        // Each lobe gets its own curved coordinates, independent of pose,
+        // tessellation and RGB. W distinguishes small physical sprays.
+        if(oval)for(const ids of group)for(const j of ids){
+          pt.fromBufferAttribute(xyz,j).sub(center).divide(size);
+          oval.setXYZW(j,pt.x,pt.y,pt.z,(masses.length*.618034)%1);
+        }
+      }
     }
     if(!mass&&group.length!==6){
       for(const ids of group)for(const j of ids)height.setX(j,0);
     }else if(staggered){
-      for(const ids of group)for(const j of ids)height.setX(j,1);
+      for(const ids of group)for(const j of ids){
+        height.setX(j,1);
+        if(oval&&group.length===6)oval.setW(j,2);
+      }
     }
   }
   return anchors;
@@ -235,7 +251,9 @@ function geometry(key,kind,staggered){
       joins.get(at).push(i);
     }
     const masses=grove?[]:null;
-    if(kind==='foliage'||grove)anchors=crownAnchors(surfaces(joins,indices,height),height,xyz,masses,staggered);
+    const oval=staggered&&options.prints ? new T.BufferAttribute(new Float32Array(xyz.count*4),4) : null;
+    if(oval)m.setAttribute('oval',oval);
+    if(kind==='foliage'||grove)anchors=crownAnchors(surfaces(joins,indices,height),height,xyz,masses,staggered,oval);
     if(kind==='meadow')grassRoots(m,surfaces(joins,indices,height));
     const avg=v(),temp=v(),values=leaves||stone?m.attributes.normal:rgb;
     if(kind!=='meadow')for(const ids of joins.values()){
@@ -272,7 +290,199 @@ const noise2=`
       }
 `;
 // Optional material finishes. The caller selects by material key, not asset or scene.
-function finish(material, kind){
+// The same small surface shaders work on material slots and on a tree's
+// two masks. Run after the optional print lighting, before fog/output.
+// Nothing here changes the pack, the number of draw calls or the camera.
+function coat(shader,tree,id){
+  if(tree){
+    shader.vertexShader='uniform float crownFinish; attribute vec4 oval; varying vec4 lobe; varying vec3 formNormal,localPoint;\n'+
+      shader.vertexShader.replace('#include <project_vertex>',`
+        #include <project_vertex>
+        lobe=oval;
+        formNormal=normalMatrix*mat3(instanceMatrix)*(oval.xyz*vec3(.84,1.15,.97));
+        localPoint=position;
+      `);
+    shader.fragmentShader='uniform float crownFinish,trunkFinish; varying vec4 lobe; varying vec3 formNormal,localPoint;\n'+shader.fragmentShader;
+  }
+  shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
+    #include <opaque_fragment>
+    #if NUM_DIR_LIGHTS > 0
+    {
+      ${tree?`
+      const bool tree=true;
+      bool leafy=localY>.49;
+      float choice=leafy?crownFinish:trunkFinish;
+      vec2 dabUV=sprig;
+      vec3 form=lobe.xyz;
+      float tint=lobe.w;
+      vec3 q=localPoint;
+      if(tint>1.5&&(choice==2.||choice==3.))discard;
+      `:`
+      const bool tree=false, leafy=false;
+      const float choice=${id}.,tint=0.;
+      vec2 dabUV=vec2(0.);
+      vec3 form=vec3(0.),formNormal=normal;
+      vec3 q=atScene;
+      `}
+      if(choice>0.){
+        vec3 paint=sRGBTransferOETF(vec4(vColor.rgb*diffuse,1.)).rgb;
+        float direct=dot(reflectedLight.directDiffuse,vec3(1.))/max(.001,dot(diffuseColor.rgb,vec3(1.))*(1.-metalnessFactor));
+        vec3 n=normalize(normal),v=normalize(vViewPosition);
+        if(tree&&choice==3.&&leafy&&tint<1.5){
+          vec3 roundN=normalize(formNormal);
+          n=normalize(mix(n,roundN,.75));
+        }
+        vec3 wn=(vec4(n,0.)*viewMatrix).xyz;
+        float facing=clamp(dot(n,v),0.,1.);
+        float angle=dot(n,directionalLights[0].direction);
+        float sun=smoothstep(.01,.52,direct);
+        float high=smoothstep(1.65,4.9,q.y);
+        float clump=n3(q*vec3(2.7,3.7,2.7));
+        float tuft=n3(q*vec3(9.,13.,9.));
+        float vein=n3(q*vec3(22.,2.,22.)+.48*clump);
+        vec3 abc=abs(wn);
+        vec2 paper=abc.z>max(abc.x,abc.y)?q.xy:(abc.x>abc.y?q.zy:q.xz);
+        float lightK=.44*angle+.26*wn.y+.3*sun+.28*(clump-.5)+.17*(tuft-.5);
+        vec3 dye=paint;
+        if(choice==1.||choice==4.){
+          vec2 cell=paper*vec2(10.,16.)+clump*1.2+.81*vec2(tuft,n3(q*6.+4.23));
+          if(tint>1.5||dot(dabUV,dabUV)>0.)cell+=dabUV;
+          vec2 i=floor(cell);
+          float k=rand2(i),m=rand2(i+4.9);
+          vec2 d=fract(cell)-.5+.26*(vec2(k,m)-.5);
+          float r=(k-.5)*1.8;
+          d=mat2(cos(r),sin(r),-sin(r),cos(r))*d;
+          d.y+=d.x*d.x*.63;
+          float dd=abs(d.x)*1.3+2.6*abs(d.y);
+          float dab=1.-smoothstep(.40,.57,dd);
+          float barkK=angle*.55+.25*sun+.18*wn.y+.23*(vein-.5);
+          if(choice==1.){
+            if(leafy){
+              float a=lightK+.14*(high-.4)+.17*(k-.56)*dab;
+              dye=mix(vec3(.075,.23,.283),vec3(.105,.36,.35),smoothstep(-.59,-.27,a));
+              dye=mix(dye,vec3(.10,.53,.38),smoothstep(-.10,-.067,a));
+              dye=mix(dye,vec3(.37,.72,.31),smoothstep(.21,.24,a));
+              dye=mix(dye,vec3(.71,.87,.35),smoothstep(.61,.65,a));
+              dye+=vec3(.23,.17,.055)*dab*step(.5,k)*smoothstep(.37,.64,clump)*smoothstep(.14,.4,a);
+              dye+=vec3(.13,.12,.05)*pow(1.-facing,4.)*sun;
+            }else{
+              dye=mix(vec3(.175,.15,.23),vec3(.36,.245,.25),smoothstep(-.33,-.21,barkK));
+              dye=mix(dye,vec3(.63,.37,.26),smoothstep(.14,.19,barkK));
+              dye=mix(dye,vec3(.89,.64,.35),smoothstep(.46,.49,barkK));
+              dye*=.96+.09*vein;
+              float shadow=1.-smoothstep(.015,.15,direct);
+              dye=mix(dye,vec3(.144,.119,.196)+.17*dye,shadow*(.26+.38*smoothstep(.3,2.8,q.y)));
+              vec3 fleck=q-vec3(-.73,1.,.22)*q.y;
+              float glimmer=n3(fleck*7.)+.36*n3(fleck*16.);
+              dye+=vec3(.38,.28,.108)*smoothstep(.93,.98,glimmer)*max(angle,0.);
+              dye=mix(dye,vec3(.08,.29,.238),.72*(1.-smoothstep(.05,.37,q.y-.49*(vein-.42))));
+            }
+          }else{
+            if(leafy){
+              float wet=clamp(.43-.16*lightK-.11*high+.29*(clump-.5)+.19*(tuft-.5)+.19*(tint-.5),0.,1.);
+              dye=mix(vec3(1.,.988,.89),vec3(.025,.265,.258),wet*1.28);
+              float drop=smoothstep(.32,.64,clump)*smoothstep(.18,.48,wet);
+              dye=mix(dye,vec3(.055,.22,.20),dab*step(.26,k)*drop*.42);
+              dye=mix(dye,vec3(.92,.90,.76),dab*step(.39,m)*smoothstep(.35,.64,1.-clump)*.53);
+              dye=mix(dye,vec3(.76,.21,.08),dab*step(.90,m)*smoothstep(.61,.74,clump)*.98);
+              if(tint>1.5)dye*=.8;
+            }else{
+              float ink=clamp(.54+.46*vein-.47*barkK+.01*tuft,.1,1.);
+              dye=mix(vec3(.94,.85,.67),vec3(.08,.10,.12),ink);
+            }
+          }
+          // Preserve the author's autumn / flowering trees, including a
+          // single recoloured instance. Don't infer geometry from the paint.
+          if(leafy){
+            float custom=1.-smoothstep(.015,.105,paint.g-max(paint.r,paint.b));
+            vec3 shifted=paint*(.61+.88*max(dye.r,max(dye.g,dye.b)))+dye*.16;
+            dye=mix(dye,shifted,custom*(choice==4.?.26:.93));
+          }
+        }else if(choice==2.){
+          vec3 f=q.yzx+.37*q;
+          float fuzz=n3(f*vec3(174.,55.,150.))*.53+.47*n3(f*vec3(42.,192.,129.));
+          float fur=pow(1.-facing,2.)*(.38+.86*fuzz);
+          vec3 felt=leafy?mix(vec3(.27,.61,.58),vec3(.98,.84,.44),.5*tint+.5*high):vec3(.70,.38,.26);
+          if(!tree)felt=paint;
+          else if(leafy)felt=mix(felt,paint,.14+.77*(1.-smoothstep(.01,.11,paint.g-max(paint.r,paint.b))));
+          float exposed=clamp(.49+.35*angle+.18*wn.y+.14*sun+.08*(clump-.5),0.,1.);
+          dye=felt*mix(vec3(.42,.53,.65),vec3(1.14,1.10,.98),exposed);
+          dye+=.205*(fuzz-.5)+.044*(tuft-.5);
+          if(leafy){
+            float tuft2=n3((q+dabUV.x*vec3(.18))*vec3(38.,47.,39.));
+            dye+=.13*(tuft2-.5);
+          }
+          dye=mix(dye,vec3(1.,.94,.78),fur*.61);
+        }else if(choice==6.){
+          // A broken sky reflection on a horizontal surface. Use the real
+          // projected light, no reflection camera, external maps or clock.
+          vec2 uv=q.xz;
+          float flow=n2(uv*.56+2.6);
+          vec2 waves=mat2(.8,-.6,.6,.8)*uv;
+          waves+=vec2(.26,.23)*n2(uv*2.6)+vec2(.3,1.)*flow;
+          float ripple=n2(waves*vec2(2.6,9.2))*.67+.33*n2(uv*12.+1.2);
+          float shelf=smoothstep(.23,.90,flow+.09*(ripple-.5));
+          vec3 sea=paint*mix(vec3(.26,.60,.79),vec3(.82,1.15,1.12),shelf);
+          vec3 sky=vec3(.32,.71,.81)+.10*(ripple-.5);
+          float crest=smoothstep(.74,.84,ripple)*smoothstep(.26,.53,flow);
+          dye=mix(sea,sky,.045+.59*pow(1.-facing,3.));
+          dye+=vec3(.064,.071,.081)*(smoothstep(.60,.66,ripple)-.38);
+          dye=mix(dye,vec3(.93,.99,1.),crest*.98);
+          dye*=mix(vec3(.52,.72,.89),vec3(1.),sun);
+          if(wn.y>.94)gl_FragColor.a=-.12-ripple;
+        }else{
+          vec3 R=(vec4(reflect(-v,n),0.)*viewMatrix).xyz;
+          float gloss=pow(1.-facing,3.);
+          float strip=smoothstep(.791,.812,R.y)-smoothstep(.831,.853,R.y);
+          float flash=dot(R,normalize(vec3(-.48,.68,.59)));
+          float glint=smoothstep(.955,.964,flash);
+          if(!tree){
+            float blur=roughnessFactor;
+            float key=smoothstep(.96-.35*blur,.976-.18*blur,flash);
+            float shine=smoothstep(.1,.6,R.y)-smoothstep(.6,.79+.12*blur,R.y);
+            vec3 sky=mix(vec3(.20,.13,.18),vec3(.64,.82,1.),smoothstep(-.21,.22,R.y));
+            if(choice==5.){
+              vec3 reflection=sky+.61*shine+.85*strip*(1.-blur)+key*.85;
+              dye=paint*reflection+.1*gloss+.13*key;
+            }else{
+              dye=paint*(.6+.22*angle+.24*sun)+.25*sky*gloss+.37*key+.24*strip;
+            }
+          }else if(leafy){
+            dye=mix(vec3(.052,.044,.185),vec3(.024,.29,.48),clamp(.38+.36*lightK+.39*high,0.,1.));
+            dye+=vec3(.01,.26,.21)*smoothstep(.22,.88,R.y)*(.48+.51*tint);
+            dye+=vec3(.21,.46,.57)*gloss;
+            dye+=vec3(.22,.29,.32)*strip*smoothstep(-.52,.25,-R.x);
+            dye+=vec3(.6,.67,.61)*glint;
+            dye+=vec3(.095,.077,.23)*smoothstep(.57,.88,-R.y);
+            float curve=form.y+.43-.11*cos(5.8*form.x+2.*form.z+tint*6.2);
+            float df=max(.005,fwidth(curve));
+            float wire=1.-smoothstep(.009,min(.085,.014+df),abs(curve));
+            vec3 gold=mix(vec3(.88,.48,.116),vec3(1.,.964,.63),.5+.5*sin(R.x*9.+R.y*6.2));
+            vec3 cf=6.*q;
+            vec3 b=floor(cf);
+            float g=rand2(b.xy+11.*b.z);
+            vec3 u=abs(fract(cf)-.5);
+            float piece=smoothstep(.69,.79,g)*(1.-smoothstep(.11,.18,length(u)));
+            float star=pow(u.x,.52)+pow(.62*u.y,.52)+pow(u.z,.52);
+            piece=max(piece,(1.-smoothstep(.49,.63,star))*step(.925,g));
+            dye=mix(dye,gold,max(wire,piece));
+          }else{
+            float b=.446+.30*R.x+.183*R.y+.09*clump;
+            dye=mix(vec3(.33,.125,.068),vec3(.97,.58,.17),smoothstep(.18,.55,b));
+            dye+=vec3(.32,.34,.32)*smoothstep(.64,.77,b)+.21*strip+.22*gloss;
+          }
+        }
+        if(tree&&!leafy)dye*=sqrt(wood);
+        if(tree&&leafy)gl_FragColor.a=0.;
+        vec3 coating=sRGBTransferEOTF(vec4(clamp(dye,0.,1.),1.)).rgb;
+        gl_FragColor.rgb=mix(gl_FragColor.rgb,coating,tree?.93:.84);
+      }
+    }
+    #endif
+  `);
+}
+
+function finish(material, kind, layers){
   const grove=kind==='grove';
   const effects={
     grove:`float rise=smoothstep(.30,.42,localY);
@@ -326,9 +536,15 @@ function finish(material, kind){
         diffuseColor.rgb+=vec3(.34,.5,.46)*glint;
         diffuseColor.rgb+=vec3(.015,.08,.1)*pow(1.-max(0.,dot(normalize(vViewPosition),normal)),3.);`
   };
-  if(!Object.hasOwn(effects,kind))return;
-  material.customProgramCacheKey=()=>kind;
+  const finishID=['felt','enamel','metal','shallows'].includes(kind)?surfaceCodes[kind]:0;
+  if(!Object.hasOwn(effects,kind)&&!finishID)return;
+  // Don't pay for the extra varyings or change the original shader until
+  // a card or a manual choice actually requests a second surface.
+  const enabled=()=>layers&&!material.wireframe&&(tuning.crownFinish.value||tuning.trunkFinish.value);
+  material.userData.layered=layers;
+  material.customProgramCacheKey=()=>kind+(enabled()?'/layers':'');
   material.onBeforeCompile=shader=>{
+    const coated=enabled();
     Object.assign(shader.uniforms,tuning);
     const y=grove||kind==='canopy'||kind==='foliage'?'crownY':kind==='meadow'?'blade.w':'position.y';
     shader.vertexShader=(y==='crownY'?'attribute float crownY;':'')+'varying vec3 atScene; varying float localY;\n'+shader.vertexShader.replace(
@@ -357,7 +573,7 @@ function finish(material, kind){
         vec2 uv2=vec2(p.x+.72*p.z,p.y+.58*p.z);
         float grain=n2(uv2*107.);
         float fibers=.64*n2(uv2*6.)+.36*n2(uv2*32.);
-        ${effects[kind]}
+        ${effects[kind]??''}
         ${kind==='meadow'||kind==='ground'&&fieldLight?`
         // Soft cloud light crosses blades and the soil in world space.
         vec2 cloudUV=mat2(.28,.12,-.09,.41)*p.xz;
@@ -392,7 +608,7 @@ function finish(material, kind){
         #include <project_vertex>
         sprig=brush.xy;
         if(brush.z>0.){
-          float span=brush.z*${grove?'rim*':''}length((modelViewMatrix*instanceMatrix)[1].xyz);
+          float span=brush.z*${coated?'(crownFinish==2.?.32:crownFinish==3.?0.:1.)*':''}${grove?'rim*':''}length((modelViewMatrix*instanceMatrix)[1].xyz);
           float facing=abs(dot(normalize(transformedNormal),normalize(mvPosition.xyz)));
           mvPosition.xy+=sprig*span*vec2(1.,.84)*(1.-.53*smoothstep(.31,.88,facing));
           mvPosition.z+=span*.065;
@@ -439,6 +655,7 @@ function finish(material, kind){
         ${grove?`if(gl_FragColor.a==1.)gl_FragColor.a=1.-.92*smoothstep(.34,.48,localY);`:''}
       `);
     }
+    if(coated||finishID)coat(shader,coated,finishID);
   };
 }
 
@@ -459,14 +676,22 @@ leafDepth.onBeforeCompile=shader=>{
     if(lightPoint.z>.25 && .55*n2(p*3.2)+.30*n2(p*9.)+.15*n2(p*16.)>1.-.355*sunspots)discard;
   `);
 };
+const layeredDepth=leafDepth.clone();
+layeredDepth.onBeforeCompile=shader=>{
+  leafDepth.onBeforeCompile(shader);
+  shader.uniforms.crownFinish=tuning.crownFinish;
+  shader.vertexShader='uniform float crownFinish; attribute vec4 oval;\n'+shader.vertexShader.replace(
+    '#include <project_vertex>',`#include <project_vertex>
+    if(oval.w>1.5&&(crownFinish==2.||crownFinish==3.))gl_Position=vec4(2.,2.,2.,1.);`);
+};
 const renderables=[], point=v();
-for(const {rows,matKey,info,kind,staggered} of buckets.values()){
+for(const {rows,matKey,info,kind,staggered,layers} of buckets.values()){
   const {mesh} = rows[0].row;
   if(!materials.has(matKey)){
     const material=new T.MeshStandardMaterial({vertexColors:true,color:srgb(info.baseColor),
       roughness:info.roughness,metalness:info.metallic,side:T.FrontSide});
     material.userData.nature=kind;
-    finish(material,kind);
+    finish(material,kind,layers);
     materials.set(matKey,material);
   }
   const geo=geometry(mesh,kind,staggered);
@@ -474,7 +699,7 @@ for(const {rows,matKey,info,kind,staggered} of buckets.values()){
   batch.userData.items=rows;
   batch.receiveShadow=true;
   batch.castShadow=true;
-  if(kind==='grove')batch.customDepthMaterial=leafDepth;
+  if(kind==='grove')batch.customDepthMaterial=layers?layeredDepth:leafDepth;
   for(let i=0;i<rows.length;i++){
     batch.setMatrixAt(i,rows[i].pose);
     if(model){
@@ -548,11 +773,48 @@ const uniforms={pixels:{value:target.texture},depthTex:{value:target.depthTextur
   clip:{value:new T.Vector2(camera.near,camera.far)},invP:{value:camera.projectionMatrixInverse},
   radius:{value:Math.min(0.42,span*.019)},unit:{value:model ? Math.min(span,1) : 1}};
 // </forge:light>
+// Negative alpha is reserved for horizontal water on the offscreen target.
+// Trace nearby visible banks. A miss retains the original sky highlight.
+const waterShader=[...buckets.values()].some(b=>b.kind==='shallows')?`
+  vec4 bank(vec4 water,vec3 p,sampler2D rgb,sampler2D depth,mat4 inv,mat4 view){
+    if(water.a>=0.)return water;
+    vec3 up=view[1].xyz;
+    float slope=-water.a-.61;
+    vec3 ray=reflect(normalize(p),up);
+    vec2 scale=vec2(inv[0][0],inv[1][1]);
+    vec3 tint=water.rgb;
+    float fade=1.-max(0.,dot(-normalize(p),up));
+    for(int i=1;i<=22;i++){
+      float t=float(i)*(.039+.015*float(i));
+      vec3 at=p+t*ray;
+      if(at.z>=-.01)break;
+      vec2 st=.5-.5*at.xy/(at.z*scale);
+      st+=vec2(.029,.014)*slope*min(1.,t*2.);
+      vec2 edge=min(st,1.-st);
+      if(min(edge.x,edge.y)<=0.)break;
+      float z=texture2D(depth,st).r;
+      if(z>=.999999)continue;
+      float dz=1./((z*2.-1.)*inv[2][3]+inv[3][3])+at.z;
+      if(dz>0.||dz<-.19-.35*t)continue;
+      vec4 hit=texture2D(rgb,st);
+      if(hit.a<=0.)continue;
+      float strength=smoothstep(.0,.05,min(edge.x,edge.y))*(.20+.46*fade);
+      tint=mix(tint,hit.rgb*vec3(.56,.77,.95)+vec3(.003,.035,.049),strength);
+      break;
+    }
+    return vec4(tint,1.);
+  }
+`:'';
+
+
+uniforms.bankView={value:camera.matrixWorldInverse};
 const finishing=new T.ShaderMaterial({uniforms,depthTest:false,depthWrite:false,
 vertexShader:'varying vec2 tex; void main(){tex=uv;gl_Position=vec4(position.xy,0.,1.);}',
 fragmentShader:`
   varying vec2 tex;
   uniform sampler2D pixels,depthTex;
+  uniform mat4 bankView;
+  ${waterShader}
   uniform vec2 clip; uniform mat4 invP;uniform float radius,unit;
   vec3 reconstruct(vec2 uv){
     float z=texture2D(depthTex,uv).x;
@@ -561,8 +823,9 @@ fragmentShader:`
   }
   void main(){
     vec4 surface=texture2D(pixels,tex);
-    vec3 c=surface.rgb;
     vec3 pos=reconstruct(tex);
+    ${waterShader?'surface=bank(surface,pos,pixels,depthTex,invP,bankView);':''}
+    vec3 c=surface.rgb;
     vec3 normal=normalize(cross(dFdx(pos),dFdy(pos)));
     float hash=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))));
     if(-pos.z<clip.y*.97){
@@ -707,17 +970,26 @@ gl.domElement.addEventListener('pointerup',e=>{
   const hit=ray.intersectObjects(renderables,false)[0];
   id('tip').hidden=!hit;
   if(!hit)return;
-  const {row,zone}=hit.object.userData.items[hit.instanceId];
+  const {row,zone,source}=hit.object.userData.items[hit.instanceId];
   id('item').textContent=[zone,row.id].filter(Boolean).join('/');
   const key=focusKey(row.id);
   id('desc').textContent=row.asset+' · '+row.material+(key ? ' · edit.json 键 '+key : '');
   const kind=hit.object.material.userData.nature;
-  const params=kind==='grove'||kind==='meadow'?row.params:{};
+  const params=kind==='grove'||kind==='meadow'||kind==='rock'?row.params:{};
+  const copyShape=id('copyShape');
+  copyShape.hidden=!Number.isInteger(row.seed)||![tieredTree,'forge/grass@1.1.0','forge/rock@1'].includes(source);
+  if(!copyShape.hidden){
+    const shapeSeed=row.params?.shapeSeed??row.seed;
+    copyShape.textContent='复制同形资产';
+    copyShape.onclick=()=>copy(copyShape,JSON.stringify({id:row.asset,source,params:{...row.params,shapeSeed}}));
+  }
   const edit=JSON.stringify(key ? {[key]:params} : {id:row.id,asset:row.asset,params});
   id('copy').textContent=key ? '复制 edit.json 模板' : '复制精修模板';
-  id('copy').onclick=async()=>{
-    try{await navigator.clipboard.writeText(edit);id('copy').textContent='已复制'}catch{ id('copy').textContent=edit }
-  };
+  async function copy(button,text){
+    try{await navigator.clipboard.writeText(text);button.textContent='已复制'}
+    catch{button.textContent=text}
+  }
+  id('copy').onclick=()=>copy(id('copy'),edit);
 });
 addEventListener('keydown',e=>{
   if(e.key.toLowerCase()==='h')document.body.classList.toggle('clean');
@@ -727,13 +999,14 @@ addEventListener('keydown',e=>{
 if(options.prints){
   const profiles=options.prints;
   const look=createPrintLook(T,bounds);
-  const colorPass=look.post(target,camera,orbit.target);
+  const colorPass=look.post(target,camera,orbit.target,waterShader);
   for(const mesh of renderables) look.bind(mesh,mesh.userData.items[0].row.protectInk);
   const panel=document.createElement('section');
   panel.id='prints';
   panel.setAttribute('aria-label','视觉选择');
   document.body.append(panel);
-  const selectors={};
+  const selectors={}, pins={};
+  let original=false;
   for(const [key,label,plain] of [['art','画风','原色'],['render','渲染','原光']]){
     const pick=document.createElement('select');
     pick.id='print-'+key;
@@ -749,24 +1022,42 @@ if(options.prints){
     const saved=options.vegetation?.[key];
     const index=profiles[key].findIndex(entry=>entry.id===saved);
     pick.value=index>=0?String(index):(profiles.auto||saved===''?'':'0');
-    pick.onchange=refresh;
+    pick.onchange=()=>{original=false;refresh()};
   }
   const reset=document.createElement('button');
   panel.append(reset);
   function refresh(){
     const [art,light]=['art','render'].map(k=>profiles[k][selectors[k].value]?.value);
+    const suggestion=profiles.art[selectors.art.value]?.vegetation;
+    const previous=tuning.crownFinish.value;
+    let coated=false;
+    for(const [part,pick] of Object.entries(pins)){
+      const name=pick.value||suggestion?.[part]||'base';
+      const level=original?0:surfaceCodes[name];
+      tuning[part+'Finish'].value=level;
+      coated ||= level!==0;
+    }
+    if(previous!==tuning.crownFinish.value)gl.shadowMap.needsUpdate=true;
     const active=look.set(art,light);
+    for(const mesh of renderables){
+      const mat=mesh.material;
+      if(mat.userData.layered && !!mat.userData.coated!==coated){
+        mat.userData.coated=coated;
+        mat.needsUpdate=true;
+      }
+    }
     cellSize=art?.print?.pixel??1;
     sizeTarget();
     screenQuad.material=active?colorPass:finishing;
-    reset.setAttribute('aria-pressed',String(!active));
-    reset.textContent=active?'看原稿':'恢复选择';
-    reset.hidden=profiles.auto&&!active&&!Object.values(last).some(Boolean);
+    reset.setAttribute('aria-pressed',String(!active&&!coated));
+    reset.textContent=active||coated?'看原稿':'恢复选择';
+    reset.hidden=profiles.auto&&!active&&!coated&&!original&&!Object.values(last).some(Boolean);
     schedule();
   }
   let last={};
   reset.onclick=()=>{
-    const restore=screenQuad.material===finishing;
+    const restore=reset.getAttribute('aria-pressed')==='true';
+    original=!restore;
     for(const [key,pick] of Object.entries(selectors)){
       if(!restore)last[key]=pick.value;
       pick.value=restore?(last[key]??'0'):'';
@@ -774,11 +1065,25 @@ if(options.prints){
     refresh();
   };
   const grove=[...buckets.values()].some(b=>b.kind==='grove');
+  const layered=[...buckets.values()].some(b=>b.layers);
   if(grove||fieldLight){
     const menu=document.createElement('details');
     menu.innerHTML='<summary>微调</summary><div><strong>植被光影</strong></div>';
     panel.append(menu);
     const box=menu.lastChild, controls=[];
+    if(layered)for(const [key,choices] of Object.entries(profiles.treeFinishes)){
+      const label=key==='crown'?'树冠':'树干';
+      const line=document.createElement('label'),pick=document.createElement('select');
+      pick.id='finish-'+key;
+      pick.setAttribute('aria-label',label+'材质');
+      pick.add(new Option('随画风',''));
+      for(const [value,title] of Object.entries(choices))pick.add(new Option(title,value));
+      pick.value=options.vegetation?.[key]??'';
+      pick.onchange=()=>{original=false;refresh()};
+      pins[key]=pick;
+      line.append(label,pick);
+      box.append(line);
+    }
     function change(key,value){
       tuning[key].value=value;
       if(key==='sunspots')gl.shadowMap.needsUpdate=true;
@@ -801,12 +1106,19 @@ if(options.prints){
     }
     const clear=document.createElement('button'),save=document.createElement('button');
     clear.textContent='恢复默认';
-    clear.onclick=()=>{for(const [,slider] of controls){slider.value=1;slider.oninput()}};
+    clear.onclick=()=>{
+      for(const pick of Object.values(pins))pick.value='';
+      for(const [,slider] of controls){slider.value=1;slider.oninput()}
+      refresh();
+    };
     save.textContent='保存设置';
     save.title='保存为可复用的机位配置文件';
     save.onclick=()=>{
       const settings={...options,vegetation:{}};
       delete settings.prints;
+      if(!original)for(const [key,pick] of Object.entries(pins)){
+        if(pick.value)settings.vegetation[key]=pick.value;
+      }
       for(const [key,slider] of controls)settings.vegetation[key]=Number(slider.value);
       for(const key of ['art','render']){
         const card=profiles[key][selectors[key].value];

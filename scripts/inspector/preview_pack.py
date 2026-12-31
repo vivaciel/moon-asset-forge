@@ -20,6 +20,35 @@ def program(path):
             'build/three.core.min.js', 'build/three.module.min.js',
             'examples/jsm/controls/OrbitControls.js', 'LICENSE')]
 
+# Optional defaults live on art cards. A view can pin either part or
+# select "base" to retain the ordinary print shader on that part.
+TREE_PAIRS = {
+    "cel@1": {"crown": "cel", "trunk": "cel"},
+    "mini@1": {"crown": "felt", "trunk": "felt"},
+    "dusk@1": {"crown": "enamel", "trunk": "metal"},
+    "wash@1": {"crown": "ink", "trunk": "ink"},
+}
+TREE_FINISHES = {
+    "crown": {"base": "原材质", "cel": "日光色块", "felt": "植绒", "enamel": "珐琅", "ink": "点叶"},
+    "trunk": {"base": "原材质", "cel": "暖木", "felt": "毛毡", "metal": "鎏金", "ink": "干墨"},
+}
+
+
+def tree_finishes(options, *, card=False):
+    cfg = options.get("vegetation", {})
+    if not isinstance(cfg, dict) or (card and cfg.keys() - TREE_FINISHES.keys()):
+        raise ValueError("expected vegetation object with crown or trunk")
+    pins = {}
+    for key, choices in TREE_FINISHES.items():
+        if key not in cfg:
+            continue
+        value = cfg[key]
+        if not isinstance(value, str) or value not in choices:
+            raise ValueError(f"vegetation.{key}: expected one of {', '.join(choices)}")
+        pins[key] = value
+    return pins
+
+
 def profiles(art, render, keep, *, auto=False):
     if str(HERE.parent) not in sys.path:
         sys.path.insert(0, str(HERE.parent))
@@ -31,7 +60,15 @@ def profiles(art, render, keep, *, auto=False):
             colors, finish = value
             value = {"palette": colors, "print": finish} if finish else colors
         name = doc.get("purpose", "")
-        return {"id":f.stem, "name": name.split("，")[0][:14] if isinstance(name, str) and name else f.stem, "value": value}
+        entry = {"id":f.stem, "name": name.split("，")[0][:14] if isinstance(name, str) and name else f.stem, "value": value}
+        if load is art_profile:
+            # Keep version-pinned art data portable. Artists can supply
+            # their own pairing (including an empty one) on a local card.
+            if "vegetation" in doc:
+                entry["vegetation"] = tree_finishes(doc, card=True)
+            elif isinstance(doc.get("id"), str) and doc["id"] in TREE_PAIRS:
+                entry["vegetation"] = TREE_PAIRS[doc["id"]]
+        return entry
     cards = []
     for f in art:
         try:
@@ -45,6 +82,7 @@ def profiles(art, render, keep, *, auto=False):
 
 
 def bundle(inputs, options, engine, *, branches=None):
+    tree_finishes(options)
     if branches is not None:
         if __package__:
             from .branches import apply_branches, branch_rows
@@ -92,6 +130,7 @@ def bundle(inputs, options, engine, *, branches=None):
         cards = sorted((HERE.parents[1]/"art").glob("*.json")) if HERE.parent.name == "scripts" else []
         options = dict(options, prints=profiles(cards, [], [], auto=True))
     if options.get("prints"):
+        options = dict(options, prints=dict(options["prints"], treeFinishes=TREE_FINISHES))
         # Resolve by exact ID once. Never select an ambiguous name across zones.
         rows = [(pack, row) for pack in packs for row in pack["nodes"]]
         for key in options["prints"]["keep"]:

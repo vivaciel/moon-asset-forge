@@ -28,3 +28,7 @@ CI 引用 actions/checkout@v4 与 actions/setup-python@v5，在运行器上安�
 - [创作流程](creation.md#为什么保留现有架构)列出 SceneCraft 的场景复用实验、OpenUSD 的分层覆盖、Unreal 的分层生成。它们用于比较工作方式。
 - [细节设计](detail.md)记录 Blender 的曲线转网格、点上实例与烘焙、Unreal 的层级细节等设计参考。[交换边界](design.md)记录 Unity、Unreal、Godot 与 Three.js 的格式资料。没有据此声称已接入这些引擎。
 - 数据核验分别走 [Python 标准库读 OBJ](../scripts/acceptance.py)、[Trimesh 读网格](../scripts/preview.py)和[实包观察](observation.md)。[Three.js 拾取对照](creation-review.md)属于历史实验。这些依赖、资料与实测结果和项目原创的生成算法分开列示。
+
+## 水面和高光的实现参考
+
+[Three.js r174 的 Water](https://github.com/mrdoob/three.js/blob/r174/examples/jsm/objects/Water.js) 和 [Water2](https://github.com/mrdoob/three.js/blob/r174/examples/jsm/objects/Water2.js) 可对照镜面相机和折射开销。[Three.js 环境光预过滤](https://github.com/mrdoob/three.js/blob/r174/src/extras/PMREMGenerator.js) 可对照不同粗糙度的环境反射。[Cozywater](https://github.com/LeanEntropy/cozywater) 和 [程序化水面示例](https://github.com/boona13/threejs-grass-water-shaders/blob/main/src/water/waterShader.glsl.ts) 用于比较岸边泡沫和解析天空。仓库里的材质实现为本项目编写，没有引入这些示例的代码、贴图或额外运行依赖。

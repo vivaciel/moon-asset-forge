@@ -240,7 +240,7 @@ export function createPrintLook(T, sceneBounds=null) {
   }
   // Plug into the host's existing full-screen pass. The input texture is
   // linear, with an ordinary perspective depth texture, no logarithmic Z.
-  function post(target, camera, aim=null) {
+  function post(target, camera, aim=null, waterShader='') {
     if(aim){u.inkAim.value=aim;hasAim=true}
     u.inkInv.value=camera.projectionMatrixInverse;
     const pass=new T.ShaderMaterial({
@@ -251,6 +251,7 @@ export function createPrintLook(T, sceneBounds=null) {
       fragmentShader:declarations+`
         uniform sampler2D printImage,printDepth;
         uniform mat4 printView;
+        ${waterShader}
         varying vec2 uv0;
         float distanceAt(vec2 st) {
           float z=texture2D(printDepth,st).r*2.-1.;
@@ -334,6 +335,7 @@ export function createPrintLook(T, sceneBounds=null) {
           bool keep=false;
           if(hit){
             vec4 sampleColor=texture2D(printImage,st);
+            ${waterShader?'sampleColor=bank(sampleColor,pos,printImage,printDepth,inkInv,printView);':''}
             color=toPaper(sampleColor.rgb);
             keep=sampleColor.a>1.5;
             float canopy=clamp((1.-sampleColor.a)*1.25,0.,1.);
@@ -352,7 +354,9 @@ export function createPrintLook(T, sceneBounds=null) {
                 float mark=smoothstep(.85,3.,crease)*smoothstep(.2,3.6,gap);
                 // Ink the silhouette, not the depth step of every little leaf.
                 mark*=1.-.95*canopy*(1.-smoothstep(86.,156.,gap));
-                edge=max(edge,mark);
+                // Painted foliage has its own edge marks (mask zero).
+              if(sampleColor.a==0.)mark*=.18;
+              edge=max(edge,mark);
                 if(inkRelief>0.){
                   // UV y points up, unlike image rows in the OBJ viewer.
                   float value=mark*sign(front-back)*dot(axis,vec2(-.55,.83));

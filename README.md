@@ -14,7 +14,7 @@ node forge.mjs build 窗 试色 --compare 窗 --art mini@1
 
 打开 `试色/preview.png`，左边原稿，右边彩绘微缩。选中右图后，改稿时加 `--like 试色` 沿用机位和画法。七张新画风卡随 GitHub 轻量版和 main 提供，Mooncakes 稳定版仍为 [0.2.2](https://github.com/vivaciel/moon-asset-forge/releases/tag/v0.2.2)。
 
-本地从源码打出的轻量包可用 `node forge.mjs search 自然植被 --preview` 离线挑树、草地和岩石。[看同一片林缘的配方和机位](studies/meadow/README.md)。
+本地从源码打出的轻量包可用 `node forge.mjs search 自然植被 --preview` 离线挑树、草地和岩石。[在交互稿里复制同形资产，单独换细节、材质或画风](studies/meadow/README.md#只借一层)。
 
 内置造型可离线使用，素材和画风按需下载。共用轮廓搜 `包边`，正反面搜 `双面`，重生成后搜 `保留精修`。[轻量包用法](scripts/portable/README.md) · [本地打包与验证](#验证)
 

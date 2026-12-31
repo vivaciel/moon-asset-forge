@@ -309,7 +309,7 @@ def blockouts(d):
 def viewer(d):
     # The viewer's bundler requires only the standard library. The optional
     # browser probe separately checks the real Three.js archive and shaders.
-    from inspector.preview_pack import bundle
+    from inspector.preview_pack import bundle, profiles
     from print_profiles import palette, settings
     art = call(*first("暮蓝"))
     assert art["next"] == ["build", "输入", "NEW", "--art", "art/dusk@1.json"]
@@ -344,6 +344,25 @@ def viewer(d):
         assert '"auto":true' in page and '"id":"cel@1"' in page
     assert 'export function createPrintLook' not in bundle([pack], {"finishes": {"default": "wood"}}, [])
     assert '"id":"cel@1"' not in bundle([pack], {"prints": {"art": [], "render": [], "keep": []}}, [])
+    # The matching is by exact card ID, not list order or filename.
+    card = read(ROOT / "art/mini@1.json")
+    name = d / "renamed.json"
+    save(name, card)
+    assert profiles([name], [], [])["art"][0]["vegetation"] == {"crown": "felt", "trunk": "felt"}
+    save(name, dict(card, vegetation={"trunk": "metal"}))
+    assert profiles([name], [], [])["art"][0]["vegetation"] == {"trunk": "metal"}
+    for bad in ({"crown":"metal"}, {"trunk":"enamel"}, {"crown":[]}, None):
+        try:
+            bundle([pack], {"vegetation": bad}, [])
+            raise AssertionError(bad)
+        except ValueError as exc:
+            assert "vegetation" in str(exc)
+    save(name, dict(card, vegetation={"crown":"bogus"}))
+    try:
+        profiles([name], [], [])
+        raise AssertionError("invalid finish")
+    except ValueError as exc:
+        assert "vegetation.crown" in str(exc)
     print("OK  interactive look optional, single ID or whole group kept, missing IDs rejected")
 
 
