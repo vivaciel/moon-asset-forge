@@ -30,7 +30,7 @@ node forge.mjs build 窗 试色 --compare 窗 --art mini@1
 
 **从气氛出发。** `node forge.mjs search 画风 古风` 能找到留白起雾的 `wash@1` 和按海拔分色的 `mineral@1`。换成 `逆光` 可选紫红晚霞 `silhouette@1` 或黑白雾光 `noir@1`。
 
-不知道有什么，就用 `node forge.mjs search 画风`。已知 ID 可直接用 `--art ID`，只试光影用 `--render ID`。换画风复用已有 OBJ，原稿、布局和顶点色都保留。[把自己的模型做成交互稿](docs/look.md#打开交互稿) · [让水面流动，自动生成浅滩与岸边泡沫](docs/look.md#单独换材质)
+不知道有什么，就用 `node forge.mjs search 画风`。已知 ID 可直接用 `--art ID`，只试光影用 `--render ID`。换画风复用已有 OBJ，原稿、布局和顶点色都保留。[把自己的模型做成交互稿](docs/look.md#打开交互稿) · [让浅滩起浪](docs/look.md#单独换材质) · [让草、树冠和云影随风动](docs/look.md#林地里的风)
 
 ## 只安装已发布的 CLI
 

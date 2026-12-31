@@ -334,6 +334,7 @@ def viewer(d):
             assert "--keep" in str(exc)
     assert 'export function createPrintLook' not in bundle([pack], {}, [])
     assert pack.read_bytes() == original
+    assert 'function windField(' not in page
     # New vegetation offers local looks without changing the initial colors.
     plant = d / "leaf.json"
     for version in ("1.4.0", "1.5.0"):
@@ -344,6 +345,19 @@ def viewer(d):
         assert '"auto":true' in page and '"id":"cel@1"' in page
     assert 'export function createPrintLook' not in bundle([pack], {"finishes": {"default": "wood"}}, [])
     assert '"id":"cel@1"' not in bundle([pack], {"prints": {"art": [], "render": [], "keep": []}}, [])
+    # Motion is optional. A calm landscape reproduces the static renderer,
+    # without removing an independently enabled river.
+    assert 'function windField(' in page
+    assert 'function windField(' in bundle([pack], {"wind": [-1.2, 0]}, [])
+    assert 'function windField(' not in bundle([pack], {"model": True}, [])
+    calm = bundle([pack], {"wind": [0, 0], "finishes": {"bay": "shallows"}}, [])
+    assert 'function windField(' not in calm and 'function shoreField(' in calm
+    for bad in ("left", [True, 0], [1], [0, float("inf")]):
+        try:
+            bundle([pack], {"wind": bad}, [])
+            raise AssertionError(bad)
+        except ValueError as exc:
+            assert "wind" in str(exc)
     # The matching is by exact card ID, not list order or filename.
     card = read(ROOT / "art/mini@1.json")
     name = d / "renamed.json"

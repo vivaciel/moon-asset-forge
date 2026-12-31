@@ -1,8 +1,8 @@
 """Bundle forge pack files into an offline inspection page. No scene-specific assets."""
 import argparse
 import hashlib
-import math
 import json
+import math
 from pathlib import Path
 import sys
 import tarfile
@@ -124,10 +124,14 @@ def bundle(inputs, options, engine, *, branches=None):
     # Offer the repository's existing cards locally. The plain light remains
     # selected until the author chooses one. No network or implicit path from
     # the recipe, and never override an explicit material or supplied cards.
-    if "prints" not in options and "default" not in (options.get("finishes") or {}) and any(
+    finishes = options.get('finishes') or {}
+    if not isinstance(finishes, dict):
+        raise ValueError('finishes needs a mapping from material to surface')
+    plants = "default" not in finishes and any(
             row.get("material") == "default" and pack["sources"].get(row["asset"])
             in ("forge/tree@1.4.0", "forge/tree@1.5.0", "forge/grass@1.1.0")
-            for pack in packs for row in pack["nodes"]):
+            for pack in packs for row in pack["nodes"])
+    if "prints" not in options and plants:
         cards = sorted((HERE.parents[1]/"art").glob("*.json")) if HERE.parent.name == "scripts" else []
         options = dict(options, prints=profiles(cards, [], [], auto=True))
     if options.get("prints"):
@@ -156,15 +160,18 @@ def bundle(inputs, options, engine, *, branches=None):
                     row["protectInk"] = True
     page = (HERE/'inspect.html').read_text()
     js = (HERE/'inspect.mjs').read_text()
-    finishes = options.get('finishes') or {}
-    if not isinstance(finishes, dict):
-        raise ValueError('finishes needs a mapping from material to surface')
-    if 'shallows' in finishes.values():
-        flow = options.get('flow')
-        if flow is not None and not (isinstance(flow, list) and len(flow) == 2 and all(
-                type(v) in (float, int) and math.isfinite(v) for v in flow)):
-            raise ValueError('flow needs [x, z] in metres per second')
+    water = 'shallows' in finishes.values()
+    for key in ('wind', 'flow') if water else ('wind',):
+        vector = options.get(key)
+        if vector is not None and not (isinstance(vector, list) and len(vector) == 2 and all(
+                type(v) in (float, int) and math.isfinite(v) for v in vector)):
+            raise ValueError(f'{key} needs [x, z] in metres per second')
+    if water:
         js = js.replace('/* SHORE */', (HERE/'shore.mjs').read_text(encoding='utf-8'))
+    outdoor = (plants or options.get('sky') == 'daylight' or
+               any(v in ('meadow', 'grove', 'ground') for v in finishes.values()))
+    if outdoor and not options.get('model') and options.get('wind') != [0, 0]:
+        js = js.replace('/* WIND */', (HERE/'wind.mjs').read_text(encoding='utf-8'))
     if options.get("prints"):
         js = js.replace("/* PRINT LOOK */", (HERE/'print_look.mjs').read_text(encoding="utf-8"))
     payload = json.dumps([packs, meshes, options, engine], ensure_ascii=False, separators=(',',':'))

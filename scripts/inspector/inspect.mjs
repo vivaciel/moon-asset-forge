@@ -33,7 +33,7 @@ const prototypes = new Map(), buckets = new Map(), materials = new Map(), unreso
 // <forge:batches>
 // The shared journey renderer keeps static surfaces. The live viewer
 // fills this only if a material explicitly opted into shallow water.
-let shore=null;
+let shore=null, wind=null;
 const tieredTree='forge/tree@1.5.0';
 const nature=new Map([['forge/tree@1.2.0','canopy'],['forge/tree@1.3.0','foliage'],
   ['forge/tree@1.4.0','grove'],[tieredTree,'grove'],
@@ -582,7 +582,15 @@ function finish(material, kind, layers, staggered){
         diffuseColor.rgb+=vec3(.015,.08,.1)*pow(1.-max(0.,dot(normalize(vViewPosition),normal)),3.);`
   };
   const finishID=['felt','enamel','metal'].includes(kind)?surfaceCodes[kind]:0;
-  if(!Object.hasOwn(effects,kind)&&!finishID)return;
+  if(!Object.hasOwn(effects,kind)&&!finishID){
+    // A generic object between two tufts receives the same cloud shadow.
+    material.onBeforeCompile=shader=>{
+      if(!wind)return;
+      shader.fragmentShader=noise2+shader.fragmentShader;
+      wind.shade(shader,kind);
+    };
+    return;
+  }
   // Don't pay for the extra varyings or change the original shader until
   // a card or a manual choice actually requests a second surface.
   const enabled=()=>layers&&!material.wireframe&&(tuning.crownFinish.value||tuning.trunkFinish.value);
@@ -596,7 +604,7 @@ function finish(material, kind, layers, staggered){
     const y=grove||kind==='canopy'||kind==='foliage'?'crownY':kind==='meadow'?'blade.w':'position.y';
     shader.vertexShader=(y==='crownY'?'attribute float crownY;':'')+'varying vec3 atScene; varying float localY;\n'+shader.vertexShader.replace(
       '#include <project_vertex>',
-      '#include <project_vertex>\nlocalY='+y+'; atScene=(modelMatrix*instanceMatrix*vec4(transformed,1.)).xyz;');
+      '#include <project_vertex>\nlocalY='+y+'; atScene=(modelMatrix*instanceMatrix*vec4(position,1.)).xyz;');
     if(kind==='meadow'){
       shader.vertexShader='attribute vec4 blade;\n'+shader.vertexShader.replace('#include <shadowmap_vertex>',`
         #if defined( USE_SHADOWMAP )
@@ -624,7 +632,7 @@ function finish(material, kind, layers, staggered){
         float fibers=.64*n2(uv2*6.)+.36*n2(uv2*32.);
         ${effects[kind]??''}
         ${tide&&kind==='sand'?wetSand:''}
-        ${kind==='meadow'||kind==='ground'&&fieldLight?`
+        ${!wind&&(kind==='meadow'||kind==='ground'&&fieldLight)?`
         // Soft cloud light crosses blades and the soil in world space.
         vec2 cloudUV=mat2(.28,.12,-.09,.41)*p.xz;
         float cloud=n2(cloudUV+vec2(6.64,13.52))+.33*n2(cloudUV*2.3+4.7);
@@ -710,6 +718,10 @@ function finish(material, kind, layers, staggered){
       shader.fragmentShader=shader.fragmentShader.replace(output,output+tideSurface);
     }
     if(coated||finishID)coat(shader,coated,finishID);
+    if(wind){
+      if(grove||kind==='meadow')wind.bend(shader,kind);
+      wind.shade(shader,kind);
+    }
   };
 }
 
@@ -718,8 +730,13 @@ function finish(material, kind, layers, staggered){
 const leafDepth=new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking});
 leafDepth.onBeforeCompile=shader=>{
   shader.uniforms.sunspots=tuning.sunspots;
+  if(wind)wind.bend(shader,'grove',true);
   shader.vertexShader='attribute float crownY; varying vec3 lightPoint;\n'+shader.vertexShader.replace(
-    '#include <project_vertex>', '#include <project_vertex>\nlightPoint=vec3(mvPosition.xy,crownY);');
+    '#include <project_vertex>', `
+      #include <project_vertex>
+      // Store the rest coordinate for the gaps, so dapple follows the leaves.
+      vec2 anchor=${wind?'(modelViewMatrix*instanceMatrix*vec4(position,1.)).xy':'mvPosition.xy'};
+      lightPoint=vec3(anchor,crownY);`);
   shader.fragmentShader=`
     uniform float sunspots;
     varying vec3 lightPoint;
@@ -730,6 +747,8 @@ leafDepth.onBeforeCompile=shader=>{
     if(lightPoint.z>.25 && .55*n2(p*3.2)+.30*n2(p*9.)+.15*n2(p*16.)>1.-.355*sunspots)discard;
   `);
 };
+const meadowDepth=leafDepth.clone();
+meadowDepth.onBeforeCompile=shader=>wind.bend(shader,'meadow',true);
 const layeredDepth=leafDepth.clone();
 layeredDepth.onBeforeCompile=shader=>{
   leafDepth.onBeforeCompile(shader);
@@ -770,6 +789,15 @@ for(const {rows,matKey,info,kind,staggered,layers} of buckets.values()){
 // </forge:batches>
 /* SHORE */
 if(typeof shoreField!=='undefined')shore=shoreField(T,renderables,options.flow);
+/* WIND */
+const clock=shore?.tideTime??{value:0};
+const plants=fieldLight||renderables.some(m=>m.material.userData.nature==='grove');
+if(typeof windField!=='undefined'&&(plants||renderables.some(m=>m.material.userData.nature==='ground'))){
+  wind=windField(T,clock,options.wind??[1.9,.56]);
+  if(wind)for(const batch of renderables){
+    if(batch.material.userData.nature==='meadow')batch.customDepthMaterial=meadowDepth;
+  }
+}
 if(unresolved.size)id('missing').textContent='未加载的外部资源 · '+[...unresolved].map(([k,total])=>k+' × '+total).slice(0,4).join(' / ');
 // <forge:light>
 const center=bounds.getCenter(v()), extent=bounds.getSize(v());
@@ -812,6 +840,7 @@ const dome=new T.Mesh(new T.SphereGeometry(1,32,18),new T.ShaderMaterial({
       if(${daylight}){
         col=mix(vec3(.73,.9,1.),vec3(.058,.35,.77),smoothstep(-.08,.46,dir.y));
         vec2 p=dir.xz/max(.035,.026+dir.y)*2.7;
+        /* CLOUD DRIFT */
         float clouds=.58*puff(p)+.25*puff(p*2.3)+.12*puff(p*5.9)+.05*puff(p*19.);
         float cover=smoothstep(.645,.75,clouds)*smoothstep(.04,.16,dir.y);
         col=mix(col,vec3(1.14,1.09,1.02),cover);
@@ -819,6 +848,7 @@ const dome=new T.Mesh(new T.SphereGeometry(1,32,18),new T.ShaderMaterial({
       gl_FragColor=vec4(col,1.);
     }`
 }));
+if(wind&&daylight)wind.drift(dome);
 dome.renderOrder=-1;
 dome.scale.setScalar(camera.far*.83);
 world.add(dome);
@@ -993,14 +1023,19 @@ function view(i){
   schedule();
 }
 presets.forEach((mode,i)=>button(mode.name,()=>view(i)));
-let setWaterTime;
-if(shore){
+let setTime;
+if(wind||shore){
+  const label=wind?'动态':'水面';
+  function advance(seconds){
+    clock.value=seconds;
+    if(wind&&plants)gl.shadowMap.needsUpdate=true;
+  }
   let playing=!matchMedia('(prefers-reduced-motion: reduce)').matches, last=0;
   const pause=button('',()=>{playing=!playing;sync()});
   function tick(now){
     if(!playing)return;
     if(!pending && now-last>=32){
-      shore.tideTime.value+=Math.min(.125,(now-last)*.001);
+      advance(clock.value+Math.min(.125,(now-last)*.001));
       last=now;
       draw();
     }
@@ -1009,17 +1044,17 @@ if(shore){
   let frame;
   function sync(){
     cancelAnimationFrame(frame);
-    pause.textContent=playing?'暂停水面':'播放水面';
+    pause.textContent=(playing?'暂停':'播放')+label;
     last=performance.now();
     if(playing&&!document.hidden)frame=requestAnimationFrame(tick);
   }
   document.addEventListener('visibilitychange',sync);
   sync();
-  setWaterTime=t=>{
-    if(!Number.isFinite(t))throw Error('水面时间需要有限的秒数');
+  setTime=t=>{
+    if(!Number.isFinite(t))throw Error('定格时间需要有限的秒数');
     playing=false;
     sync();
-    shore.tideTime.value=t;
+    advance(t);
     schedule();
   };
 }
@@ -1228,4 +1263,4 @@ if(options.prints){
 view(0);
 draw();
 schedule();
-window.inspectPack={view,draw,orbit,camera,stats:()=>state,setWaterTime};
+window.inspectPack={view,draw,orbit,camera,stats:()=>state,setTime,setWaterTime:shore?setTime:undefined};

@@ -51,6 +51,11 @@ options(
       "command": ":embed --text -i $input -o $output --name embedded_inspect",
     },
     {
+      "input": "../../scripts/inspector/wind.mjs",
+      "output": "embedded_wind.mbt",
+      "command": ":embed --text -i $input -o $output --name embedded_wind",
+    },
+    {
       "input": "../../scripts/inspector/shore.mjs",
       "output": "embedded_shore.mbt",
       "command": ":embed --text -i $input -o $output --name embedded_shore",
